@@ -131,7 +131,7 @@ This document summarizes the comprehensive modernization and upgrade of the Envy
   - Pointer alignment left
 
 #### Modern C++ Guide
-- **File**: `.github/MODERN_CPP_GUIDE.md`
+- **File**: `docs/10_dev/modern-cpp-guide.md` (formerly `.github/MODERN_CPP_GUIDE.md`)
 - **Purpose**: Guide for using modern C++ features
 - **Topics**:
   - Smart pointers
@@ -197,8 +197,9 @@ This document summarizes the comprehensive modernization and upgrade of the Envy
 - Technical discussion standards
 
 #### ROADMAP.md
-- **Project future planning**
-- Current focus areas
+- **Canonical**: `docs/10_dev/roadmap.md` / `docs/DEVELOPMENT_PLAN.md`
+- **Pointer**: `.github/ROADMAP.md` → archives under `docs/10_dev/archive/`
+- Current focus areas (see status matrix, not archived checkboxes)
 - Short/medium/long term goals
 - Technology debt tracking
 - Community priorities
@@ -220,7 +221,7 @@ This document summarizes the comprehensive modernization and upgrade of the Envy
   - Priority indication
 
 #### Pull Request Template
-- **File**: `.github/PULL_REQUEST_TEMPLATE.md`
+- **File**: `.github/pull_request_template.md`
 - **Purpose**: Standardize PR submissions
 - **Sections**:
   - Description and related issues
@@ -449,8 +450,8 @@ cd "Visual Studio"
 
 ### Development Resources
 - `.github/copilot-instructions.md` - AI assistant context
-- `.github/MODERN_CPP_GUIDE.md` - Modern C++ patterns
-- `.github/ROADMAP.md` - Future plans
+- `docs/10_dev/modern-cpp-guide.md` - Modern C++ patterns
+- `docs/10_dev/roadmap.md` - Future plans (`.github/ROADMAP.md` is a pointer)
 - `CHANGELOG.md` - Change history
 
 ### Configuration Files
