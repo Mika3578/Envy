@@ -1,6 +1,6 @@
-# DEVELOPMENT PLAN (LIVING)
+- **Last Updated:** 2026-12-06
 
-- **Last Updated:** 2026-11-26
+- **Changelog Entry:** 2026-12-06 — #459 / PR #465: remove the trailing `stdcpp17` overrides from Release|x64 in Envy, HashLib, TorrentEnvy, and Unpacker so the evaluated MSBuild `LanguageStandard` is `stdcpp20`. Envy/HashLib/TorrentEnvy pass `/std:c++20`; Unpacker `.c` sources still compile with `/TC`. Docs (`AGENTS.md`, `standards.md`) match the effective modes. No Win32, vcpkg, protocol, or plugin-standard changes.
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 
@@ -25,8 +25,6 @@
 - **Changelog Entry:** 2026-10-11 - #405: constrain package destinations with strict manifest/ZIP path checks, bounded construction, pinned non-reparse ancestors and complete-file staged replacement. Production-backed EnvyTests cover package types, malformed input, overwrite policy and alias escapes; the focused project supports AddressSanitizer. Essential #406 ownership and manifest-buffer fixes are included; package-wide expansion/time budgets remain open. Validation commands and limitations: `10_dev/unpacker-validation.md`.
 
 - **Governance observation:** 2026-10-11 - The live Protect develop ruleset (16457466) reports `required_approving_review_count: 0`, differing from AGENTS.md and the documented one-review policy. This security patch does not change governance or rely on that reduction; maintainer review, Draft promotion and manual squash merge remain required.
-
-- **Changelog Entry:** 2026-10-11 — #461: remove the trailing C++17 Release|x64 overrides in Envy, HashLib, TorrentEnvy, and Unpacker so the first-party C++20 policy is effective. Keep other configurations and build dependencies unchanged.
 
 - **Changelog Entry:** 2026-10-11 - #393: maintainer reports successful validation of ac29717 (EnvyTests 735/735, PeerXmlTests 18/18 and fixture HTTP 21/21); Release x64/Win32 CI builds passed. Correct the validation guide: loopback sources are rejected by the application's reserved-address policy, so fixture self-tests are not application integration evidence. Separate native parser coverage from admitted-peer application tests and document THEX/Tiger/legacy MD4 DIME type identifiers without changing protocol bytes or network protections. Historical Gnutella issues #453/#319 remain outside this PR.
 
