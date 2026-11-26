@@ -164,7 +164,10 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="modules\*.cpp">
+  <ClCompile Include="test_kad_udp_obfuscation.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  <ClCompile Include="modules\*.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
