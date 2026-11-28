@@ -92,6 +92,8 @@ bool CKademlia::Init()
 	m_lastFirewallTcpPort = (WORD)Settings.Connection.InPort;
 	m_firewall.OnKadStart(m_lastTimerCall, m_lastFirewallTcpPort);
 	m_udpFirewall.OnKadStart(m_lastTimerCall);
+	// eMule arms the first buddy search MIN2S(5) after Kad start.
+	m_buddy.HoldSearch(m_lastTimerCall);
 
 	theApp.Message(MSG_NOTICE, L"Kad2 initialized with ID: %02x%02x%02x%02x...",
 	               m_ownId[0], m_ownId[1], m_ownId[2], m_ownId[3]);
@@ -282,6 +284,7 @@ void CKademlia::OnTimer()
 		// A different listen port invalidates every UDP probe result,
 		// including a verified one.
 		m_udpFirewall.OnKadStart(now);
+		m_buddy.HoldSearch(now);
 		theApp.Message(MSG_DEBUG, L"Kad2: TCP firewall-check reset after port change");
 	}
 
@@ -292,6 +295,9 @@ void CKademlia::OnTimer()
 		               (unsigned)m_firewall.TcpState(), m_firewall.AckCount(), m_firewall.PublicIpHost());
 		// A TCP verdict re-runs the UDP tester (eMule RecheckFirewalled).
 		m_udpFirewall.ReCheck(now, false);
+		// eMule RecheckFirewalled(): no buddy search until MIN2S(5) after the
+		// new check, so the node is sure to still be firewalled.
+		m_buddy.HoldSearch(now);
 	}
 
 	const KadUdpFirewallState udpBefore = m_udpFirewall.State();

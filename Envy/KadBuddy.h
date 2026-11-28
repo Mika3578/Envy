@@ -83,6 +83,11 @@ constexpr DWORD KAD_BUDDY_PING_INTERVAL_MS = 10 * 60 * 1000;
 constexpr DWORD KAD_BUDDY_PING_INBOUND_GAP_MS = 3 * 60 * 1000;
 // eMule ClientList.cpp: buddy search re-armed at most every MIN2S(20).
 constexpr DWORD KAD_BUDDY_SEARCH_RETRY_MS = 20 * 60 * 1000;
+// Kademlia.cpp (eMuleBB e854150 line 155, aMule 87baca4): the first buddy search
+// is armed MIN2S(5) after Kad starts, and RecheckFirewalled() pushes the next
+// one to at least MIN2S(5) after the new firewall check so the node is sure to
+// still be firewalled when it asks.
+constexpr DWORD KAD_BUDDY_SEARCH_HOLD_MS = 5 * 60 * 1000;
 // FINDBUDDY_REQ recipients per round: eMule's SEARCHFINDBUDDY_TOTAL = 10
 // (Search.cpp sends one request to each answering contact until it has asked
 // that many). Only open, UDP-verified nodes without a buddy answer, so a
@@ -299,6 +304,8 @@ public:
 		m_buddy = KadBuddyRecord{};
 		m_buddyConnected = false;
 		m_searchArmedAt = 0;
+		m_holdFrom = 0;
+		m_holdMs = 0;
 		ClearTrack();
 		ClearTried();
 	}
@@ -343,7 +350,23 @@ public:
 			return false;
 		if (m_buddyConnected)
 			return false;
+		if (m_holdMs != 0 && !KadTickElapsed(now, m_holdFrom, m_holdMs))
+			return false;
 		return m_searchArmedAt == 0 || KadTickElapsed(now, m_searchArmedAt, KAD_BUDDY_SEARCH_RETRY_MS);
+	}
+
+	// Hold the next buddy search for at least KAD_BUDDY_SEARCH_HOLD_MS from
+	// now (Kad start, firewall re-check). A longer hold already running stays.
+	void HoldSearch(DWORD now)
+	{
+		if (m_holdMs != 0 && !KadTickElapsed(now, m_holdFrom, m_holdMs))
+		{
+			const DWORD remaining = m_holdMs - (now - m_holdFrom);
+			if (remaining >= KAD_BUDDY_SEARCH_HOLD_MS)
+				return;
+		}
+		m_holdFrom = now;
+		m_holdMs = KAD_BUDDY_SEARCH_HOLD_MS;
 	}
 
 	void NoteBuddySearchRound(DWORD now)
@@ -448,10 +471,23 @@ public:
 		m_buddy.connectedAt = now;
 	}
 
+	// A lost buddy re-arms the search at once (eMuleBB ClientList.cpp:745,
+	// aMule ClientList.cpp "lost our buddy": SetFindBuddy() without waiting for
+	// the 20-minute timer); the caller only searches while still firewalled.
+	// Only a bond that was really established re-arms: a candidate that never
+	// connected waits for the normal timer, so dead candidates cannot make the
+	// node ask ten contacts again on every failed dial.
 	void OnBuddyDisconnected()
 	{
+		const bool wasConnected = m_buddyConnected;
 		m_buddy = KadBuddyRecord{};
 		m_buddyConnected = false;
+		if (wasConnected)
+		{
+			m_searchArmedAt = 0;
+			m_holdFrom = 0;
+			m_holdMs = 0;
+		}
 	}
 
 	bool HasBuddyRecord() const
@@ -515,6 +551,8 @@ private:
 	KadBuddyRecord m_buddy;
 	bool m_buddyConnected;
 	DWORD m_searchArmedAt;
+	DWORD m_holdFrom;
+	DWORD m_holdMs;
 	DWORD m_tried[KAD_BUDDY_TRIED_MAX];
 	size_t m_triedNext;
 
