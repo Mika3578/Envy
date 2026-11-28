@@ -304,6 +304,61 @@ static bool test_wants_buddy_search_gates()
 	return !s.WantsBuddySearch(1200 + KAD_BUDDY_SEARCH_RETRY_MS + 1, true, true);
 }
 
+static bool test_buddy_search_hold_and_instant_retry()
+{
+	KadBuddySession s;
+	s.Reset();
+	// Kad start: the first search waits MIN2S(5) (eMuleBB Kademlia.cpp:155).
+	s.HoldSearch(1000);
+	if (s.WantsBuddySearch(1000, true, true) || s.WantsBuddySearch(1000 + KAD_BUDDY_SEARCH_HOLD_MS - 1, true, true))
+		return false;
+	if (!s.WantsBuddySearch(1000 + KAD_BUDDY_SEARCH_HOLD_MS, true, true))
+		return false;
+	// A firewall re-check later pushes the next search out again, but never earlier.
+	const DWORD t = 1000 + KAD_BUDDY_SEARCH_HOLD_MS + 10;
+	s.NoteBuddySearchRound(t);
+	s.HoldSearch(t + KAD_BUDDY_SEARCH_RETRY_MS - 1000); // re-check shortly before the 20 min retry
+	if (s.WantsBuddySearch(t + KAD_BUDDY_SEARCH_RETRY_MS, true, true))
+		return false;
+	if (!s.WantsBuddySearch(t + KAD_BUDDY_SEARCH_RETRY_MS - 1000 + KAD_BUDDY_SEARCH_HOLD_MS, true, true))
+		return false;
+	// A longer hold already running is kept (no shortening by a later call).
+	KadBuddySession h;
+	h.Reset();
+	h.HoldSearch(5000);
+	h.HoldSearch(5000 + 60 * 1000);
+	if (h.WantsBuddySearch(5000 + 60 * 1000 + KAD_BUDDY_SEARCH_HOLD_MS - 1, true, true))
+		return false;
+	return true;
+}
+
+static bool test_lost_bond_rearms_search_but_failed_candidate_does_not()
+{
+	KadBuddySession s;
+	s.Reset();
+	s.NoteBuddySearchRound(1000);
+	s.BeginFindBuddyRequest(kPeerA, 1000);
+	KadFindBuddyRes res = {};
+	BYTE xored[16];
+	KadKadIdToBuddyId(kKadId, xored);
+	memcpy(res.buddyId, xored, 16);
+	memcpy(res.clientHash, kKadId, 16);
+	res.tcpPort = kTcp;
+	if (s.OnFindBuddyResponse(kPeerA, res, kKadId, 1100) != KadBuddyCandidateStatus::Accepted)
+		return false;
+	// Candidate never connected: the 20-minute timer still applies.
+	s.OnBuddyDisconnected();
+	if (s.WantsBuddySearch(2000, true, true))
+		return false;
+	// Bond established, then lost: search again at once (eMuleBB ClientList.cpp:745).
+	s.BeginFindBuddyRequest(kPeerB, 2100);
+	if (s.OnFindBuddyResponse(kPeerB, res, kKadId, 2200) != KadBuddyCandidateStatus::Accepted)
+		return false;
+	s.OnBuddyConnected(kPeerB, 2300);
+	s.OnBuddyDisconnected();
+	return s.WantsBuddySearch(2400, true, true);
+}
+
 static bool test_out_track_dedupe_and_ttl()
 {
 	KadBuddySession s;
@@ -604,6 +659,8 @@ void register_kad_buddy_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_buddy_incoming_record", test_incoming_bond_records_requester);
 	suite.add_test("kad_buddy_bond_wrong_ip", test_bond_ignores_wrong_ip);
 	suite.add_test("kad_buddy_search_gates", test_wants_buddy_search_gates);
+	suite.add_test("kad_buddy_search_hold", test_buddy_search_hold_and_instant_retry);
+	suite.add_test("kad_buddy_lost_bond_rearm", test_lost_bond_rearms_search_but_failed_candidate_does_not);
 	suite.add_test("kad_buddy_out_track_ttl", test_out_track_dedupe_and_ttl);
 	suite.add_test("kad_buddy_res_unrequested_stale", test_res_unrequested_and_stale);
 	suite.add_test("kad_buddy_res_consumes_track", test_res_consumes_track_on_first_response);
