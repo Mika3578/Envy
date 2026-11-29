@@ -124,10 +124,13 @@ BOOL CUploadTransferED2K::Request(const Hashes::Ed2kHash& oED2K)
 	// queued: Enqueue dequeues first and would reset its position. Skip the
 	// re-add on contention; the ranking loop below keeps the client alive
 	// and a genuinely unqueued client is dropped by the next ranking pass.
+	// qpsTransientBusy on a never-queued request skips Enqueue: the ranking
+	// pass below keeps the client, and a genuinely unqueued client is dropped
+	// on the next ranking miss. That avoids Enqueue's dequeue-first reset.
 	QueuePositionState nQueueState = qpsNoQueue;
 	const int nQueuePosition = UploadQueues.GetPosition(this, FALSE, &nQueueState);
-	if (nQueuePosition < 0 && nQueueState != qpsTransientBusy &&
-	    nQueueState != qpsShutdown && !UploadQueues.Enqueue(this))
+	if (nQueuePosition < 0 && QueuePositionAllowsEnqueue(nQueueState) &&
+	    !UploadQueues.Enqueue(this))
 	{
 		theApp.Message( MSG_ERROR, IDS_UPLOAD_BUSY_QUEUE, (LPCTSTR)m_sName, (LPCTSTR)m_sAddress, L"ED2K" );
 
@@ -285,6 +288,9 @@ void CUploadTransferED2K::OnDropped()
 //////////////////////////////////////////////////////////////////////
 // CUploadTransferED2K queue drop hook
 
+// Virtual queue-drop hook. No production caller today (grep finds only the
+// declaration and this override); kept so a future kick path can act without
+// reintroducing the old drop-on-contention behaviour.
 void CUploadTransferED2K::OnQueueKick()
 {
 	m_nRanking = -1;

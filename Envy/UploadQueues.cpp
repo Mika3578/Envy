@@ -35,8 +35,11 @@ static char THIS_FILE[] = __FILE__;
 
 CUploadQueues UploadQueues;
 
-// Bounded lock waits for position lookups. Callers that hit the timeout
-// defer to their next periodic ranking pass instead of dropping the client.
+// Bounded lock waits for position lookups. Callers that pass a
+// QueuePositionState* and hit the timeout (qpsTransientBusy) must retry on
+// their next periodic ranking pass instead of dropping the client or calling
+// Enqueue. Callers that omit pState still see -1 and must not treat that as
+// "no queue" when they might already be seated.
 static const DWORD UPLOAD_QUEUE_NETWORK_LOCK_WAIT = 500; // ms
 static const DWORD UPLOAD_QUEUE_LOCK_WAIT = 250;         // ms
 
@@ -50,11 +53,11 @@ static const DWORD UPLOAD_QUEUE_CONTENTION_LOG_INTERVAL = 30000; // ms
 // CUploadQueues construction
 
 CUploadQueues::CUploadQueues()
-    : m_pTorrentQueue(new CUploadQueue())
-    , m_pHistoryQueue(new CUploadQueue())
-    , m_nContentionEvents(0)
-    , m_tLastContentionLog(-(LONG)UPLOAD_QUEUE_CONTENTION_LOG_INTERVAL)
-    , m_bDonkeyLimited(FALSE)
+	: m_pTorrentQueue(new CUploadQueue())
+	, m_pHistoryQueue(new CUploadQueue())
+	, m_nContentionEvents(0)
+	, m_tLastContentionLog(-(LONG)UPLOAD_QUEUE_CONTENTION_LOG_INTERVAL)
+	, m_bDonkeyLimited(FALSE)
 {
 	m_pHistoryQueue->m_bExpanded = FALSE;
 }

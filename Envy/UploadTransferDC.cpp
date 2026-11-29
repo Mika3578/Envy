@@ -435,8 +435,9 @@ BOOL CUploadTransferDC::RequestFile(CLibraryFile* pFile, QWORD nOffset, QWORD nL
 			pQueue->Dequeue( this );
 	}
 
-	int nPosition = UploadQueues.GetPosition( this, TRUE );
-	if ( nPosition < 0 && UploadQueues.Enqueue( this ) )
+	QueuePositionState nQueueState = qpsNoQueue;
+	int nPosition = UploadQueues.GetPosition( this, TRUE, &nQueueState );
+	if ( nPosition < 0 && QueuePositionAllowsEnqueue(nQueueState) && UploadQueues.Enqueue( this ) )
 	{
 		nPosition = UploadQueues.GetPosition( this, TRUE );
 	}

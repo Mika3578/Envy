@@ -36,6 +36,13 @@ enum QueuePositionState
 	qpsShutdown       // Envy is closing; teardown owns the transfer
 };
 
+/// True when a failed GetPosition may safely call Enqueue. Contention and
+/// shutdown must not Enqueue: it dequeues first and would reset a live seat.
+inline bool QueuePositionAllowsEnqueue(QueuePositionState state) noexcept
+{
+	return state != qpsTransientBusy && state != qpsShutdown;
+}
+
 class CUploadQueues
 {
 public:

@@ -910,7 +910,8 @@ BOOL CUploadTransferHTTP::QueueRequest()
 
 	if ( Uploads.CanUploadFileTo( &m_pHost.sin_addr, this ) )	//if ( Uploads.AllowMoreTo( &m_pHost.sin_addr ) )
 	{
-		if ( ( nPosition = UploadQueues.GetPosition( this, TRUE ) ) >= 0 )
+		QueuePositionState nQueueState = qpsNoQueue;
+		if ( ( nPosition = UploadQueues.GetPosition( this, TRUE, &nQueueState ) ) >= 0 )
 		{
 			ASSERT( m_pQueue != NULL );
 
@@ -929,7 +930,7 @@ BOOL CUploadTransferHTTP::QueueRequest()
 				return OpenFileSendHeaders();	// Queued, and ready to send
 			//else	// Queued, but must wait
 		}
-		else if ( UploadQueues.Enqueue( this ) )
+		else if ( QueuePositionAllowsEnqueue(nQueueState) && UploadQueues.Enqueue( this ) )
 		{
 			ASSERT( m_pQueue != NULL );
 			ASSERT( m_pQueue->CanAccept( m_nProtocol, m_sName, m_nSize, ( m_bFilePartial ? CUploadQueue::ulqPartial : CUploadQueue::ulqLibrary ), m_sFileTags ) );

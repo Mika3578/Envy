@@ -27,5 +27,7 @@ inline constexpr int UPLOAD_LOCK_ORDER_TRANSFERS = 3;
 
 static_assert(UPLOAD_LOCK_ORDER_NETWORK < UPLOAD_LOCK_ORDER_QUEUES,
               "CNetwork::m_pSection must be acquired before CUploadQueues::m_pSection");
+// Higher number = outer / already-held on the transfers thread: Transfers is
+// held before ranking acquires Network then UploadQueues (see comment above).
 static_assert(UPLOAD_LOCK_ORDER_QUEUES < UPLOAD_LOCK_ORDER_TRANSFERS,
-              "CUploadQueues::m_pSection precedes CTransfers::m_pSection on the transfers thread");
+              "CTransfers::m_pSection is already held before CUploadQueues::m_pSection on the transfers thread");
