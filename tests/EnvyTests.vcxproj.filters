@@ -110,6 +110,9 @@
     <ClCompile Include="test_kad_firewall_check_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test_kad_udp_firewall_tester_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="test_kad_routing_table.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -120,6 +123,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="test_kad_publish_wire_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test_handshake_run_policy_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="test_crash_report_policy_smoke.cpp">

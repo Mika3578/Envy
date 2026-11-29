@@ -40,6 +40,7 @@
 #define KADEMLIA2_FIREWALLED_ACK_RES 0x59 // empty; Kad < 7 UDP ACK (Kad >= 7 uses ED2K_C2C_KAD_FWTCPCHECK_ACK)
 #define KADEMLIA2_PING 0x60               // <TagList>
 #define KADEMLIA2_PONG 0x61               // <TagList>
+#define KADEMLIA2_FIREWALLUDP 0x62        // <errorcode 1><UDPPort_Used 2> UDP firewall-check result (eMule opcodes.h)
 
 // KADEMLIA2_REQ type value (not an opcode)
 #define KADEMLIA_FIND_VALUE 0x02 // Search for values/files in DHT
@@ -74,6 +75,7 @@ constexpr KadUdpOpcodeDisposition KadUdpOpcodeDispositionOf(std::uint8_t nOpcode
 	case KADEMLIA_FIREWALLED2_REQ:
 	case KADEMLIA2_FIREWALLED_RES:
 	case KADEMLIA2_FIREWALLED_ACK_RES:
+	case KADEMLIA2_FIREWALLUDP:
 		return KadUdpOpcodeDisposition::Dispatched;
 	case KADEMLIA2_HELLO_RES_ACK:
 	case KADEMLIA2_SEARCH_NOTES_REQ:
