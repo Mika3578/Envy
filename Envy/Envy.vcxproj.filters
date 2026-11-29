@@ -1997,6 +1997,9 @@
     <ClInclude Include="KadFirewallCheck.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="KadHello.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="KadRoutingTable.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2196,6 +2199,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SchemaChild.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SchemaIconPolicy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SchemaMember.h">
