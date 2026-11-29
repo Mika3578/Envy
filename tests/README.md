@@ -20,7 +20,7 @@ Modules register themselves, so a new module edits neither
    ```cpp
    void register_area_tests(TestSuite& suite)
    {
-   	suite.add_test("Area: behavior under test", test_behavior);
+       suite.add_test("Area: behavior under test", test_behavior);
    }
 
    ENVY_REGISTER_TEST_MODULE(register_area_tests);
