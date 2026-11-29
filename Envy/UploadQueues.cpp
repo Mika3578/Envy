@@ -53,11 +53,11 @@ static const DWORD UPLOAD_QUEUE_CONTENTION_LOG_INTERVAL = 30000; // ms
 // CUploadQueues construction
 
 CUploadQueues::CUploadQueues()
-	: m_pTorrentQueue(new CUploadQueue())
-	, m_pHistoryQueue(new CUploadQueue())
-	, m_nContentionEvents(0)
-	, m_tLastContentionLog(-(LONG)UPLOAD_QUEUE_CONTENTION_LOG_INTERVAL)
-	, m_bDonkeyLimited(FALSE)
+    : m_pTorrentQueue(new CUploadQueue())
+    , m_pHistoryQueue(new CUploadQueue())
+    , m_nContentionEvents(0)
+    , m_tLastContentionLog(-(LONG)UPLOAD_QUEUE_CONTENTION_LOG_INTERVAL)
+    , m_bDonkeyLimited(FALSE)
 {
 	m_pHistoryQueue->m_bExpanded = FALSE;
 }
