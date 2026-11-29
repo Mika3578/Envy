@@ -8,7 +8,7 @@
 // repository fails here instead of shipping broken embedded HTML.
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
-// License: GNU Affero General Public License v3.0 (AGPLv3)
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //
 
 #include "test_framework.h"
@@ -120,7 +120,9 @@ static bool gzip_resource_matches_source(const wchar_t* name)
 		html.append(chunk, sizeof(chunk) - stream.avail_out);
 		if (result == Z_STREAM_END)
 		{
-			ok = true;
+			// One compressor run writes exactly one member; bytes after its
+			// trailer mean the tracked file is not that output.
+			ok = stream.avail_in == 0;
 			break;
 		}
 		if (result != Z_OK || stream.avail_out != 0)
