@@ -38,8 +38,8 @@ int main(int argc, char** argv)
 #ifdef ENVY_TESTS_REQUIRE_MODULES_DIR
 	// EnvyTests compiles tests/modules/*.cpp through a wildcard item. This
 	// module lives there, so its absence means the wildcard matched nothing.
-	const bool bWildcardModule = std::any_of(modules.begin(), modules.end(), [](const TestModule& module)
-	                                         { return std::strcmp(module.name, "register_module_registry_smoke_tests") == 0; });
+	const bool bWildcardModule = std::any_of(modules.begin(), modules.end(), [](const TestModule& registered)
+	                                         { return std::strcmp(registered.name, "register_module_registry_smoke_tests") == 0; });
 	if (!bWildcardModule)
 	{
 		std::cout << "tests/modules/*.cpp was not compiled into EnvyTests (register_module_registry_smoke_tests missing)\n";
@@ -48,8 +48,8 @@ int main(int argc, char** argv)
 #endif
 
 	TestSuite suite;
-	for (const TestModule& module : modules)
-		module.entry(suite);
+	for (const TestModule& registered : modules)
+		registered.entry(suite);
 
 	int failures = suite.run_all_tests();
 

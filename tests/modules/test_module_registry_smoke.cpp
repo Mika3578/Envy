@@ -16,9 +16,9 @@
 
 static bool registry_contains(const char* name)
 {
-	for (const TestModule& module : test_module_registry())
+	for (const TestModule& registered : test_module_registry())
 	{
-		if (std::strcmp(module.name, name) == 0)
+		if (std::strcmp(registered.name, name) == 0)
 			return true;
 	}
 	return false;
@@ -33,9 +33,9 @@ static bool test_registry_contains_wildcard_module()
 /// Modules compiled outside tests/modules/ register the same way.
 static bool test_registry_contains_other_modules()
 {
-	for (const TestModule& module : test_module_registry())
+	for (const TestModule& registered : test_module_registry())
 	{
-		if (std::strcmp(module.name, "register_module_registry_smoke_tests") != 0)
+		if (std::strcmp(registered.name, "register_module_registry_smoke_tests") != 0)
 			return true;
 	}
 	return false;
