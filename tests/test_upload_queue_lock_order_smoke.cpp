@@ -9,7 +9,6 @@
 
 #include "test_framework.h"
 #include "../Envy/UploadQueueLockOrder.h"
-#include "../Envy/UploadQueues.h"
 
 static bool test_upload_queue_lock_order_network_before_queues()
 {

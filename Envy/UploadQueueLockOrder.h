@@ -9,6 +9,23 @@
 
 #pragma once
 
+// Explicit states for CUploadQueues::GetPosition(). Kept here so EnvyTests can
+// cover the enqueue policy without pulling the MFC UploadQueues header.
+enum QueuePositionState
+{
+	qpsReady,         // Queue position is valid
+	qpsTransientBusy, // A bounded lock wait timed out; retry later
+	qpsNoQueue,       // No valid queue tracks this upload
+	qpsShutdown       // Envy is closing; teardown owns the transfer
+};
+
+/// True when a failed GetPosition may safely call Enqueue. Contention and
+/// shutdown must not Enqueue: it dequeues first and would reset a live seat.
+inline bool QueuePositionAllowsEnqueue(QueuePositionState state) noexcept
+{
+	return state != qpsTransientBusy && state != qpsShutdown;
+}
+
 // How the sections actually nest:
 //   - The transfers thread runs transfers while holding
 //     CTransfers::m_pSection (recursive on that thread), and ranking inside

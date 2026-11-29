@@ -18,30 +18,18 @@
 
 #pragma once
 
+#include "UploadQueueLockOrder.h"
+
 class CUploadQueue;
 class CUploadTransfer;
 class CLibraryFile;
 class CDownload;
 
-// Explicit states for CUploadQueues::GetPosition(). Transient lock contention
-// is reported separately from a dead queue so ranking callers can retry on
-// their next periodic pass instead of dropping a legitimate upload client.
-// Callers that do not need the distinction keep the historical int result:
-// a non-negative queue position, or -1 for any failure state.
-enum QueuePositionState
-{
-	qpsReady,         // Queue position is valid
-	qpsTransientBusy, // A bounded lock wait timed out; retry later
-	qpsNoQueue,       // No valid queue tracks this upload
-	qpsShutdown       // Envy is closing; teardown owns the transfer
-};
-
-/// True when a failed GetPosition may safely call Enqueue. Contention and
-/// shutdown must not Enqueue: it dequeues first and would reset a live seat.
-inline bool QueuePositionAllowsEnqueue(QueuePositionState state) noexcept
-{
-	return state != qpsTransientBusy && state != qpsShutdown;
-}
+// QueuePositionState / QueuePositionAllowsEnqueue live in UploadQueueLockOrder.h
+// so ranking callers and EnvyTests share one definition. GetPosition still
+// reports transient lock contention separately from a dead queue so ranking
+// can retry; callers that omit pState keep the historical int result
+// (non-negative position, or -1 for any failure).
 
 class CUploadQueues
 {
