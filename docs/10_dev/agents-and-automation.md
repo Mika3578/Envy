@@ -144,12 +144,20 @@ To upgrade an action:
 
 Do not reintroduce mutable `@vN` tags for external actions.
 
-## GitHub `pull_request_target` execution policy (deadline 2026-11-02)
+## GitHub `pull_request_target` execution policy
 
-GitHub is tightening which repositories may run `pull_request_target` workflows
-on public repos unless an org/repo execution policy explicitly allows them.
-Use this checklist **before** adding or re-enabling any privileged workflow,
-and before the platform deadline.
+GitHub’s default public-repo Actions **event policy** blocks
+`pull_request_target` unless an org/repo policy explicitly allows it. Evaluate
+mode ended; **enforcement began 2026-12-02**. Blocked runs show
+`startup_failure` with annotation “configure an Actions policy” (see
+[Securely using pull_request_target](https://gh.io/securely-using-pull_request_target)).
+
+**Do not “fix” authorship-hygiene by switching it to `pull_request`.** A
+`pull_request` workflow definition is taken from the PR merge ref, so a PR could
+rename a no-op job to the required `authorship-hygiene` context and bypass the
+gate (`AGENTS.md`). Keep `pull_request_target` so the workflow YAML comes from
+the trusted base; keep loading the scanner from the base SHA only; never execute
+PR head code.
 
 Maintainer checklist:
 
@@ -158,35 +166,23 @@ Maintainer checklist:
    `.github/workflows/authorship-hygiene.yml`. Confirm each uses read-only or
    minimal scopes, does not `checkout` untrusted PR head code for execution,
    and does not treat review comments as commands.
-2. **Removed auto-merge:** `.github/workflows/dependabot-auto-merge.yml` is
-   deleted in this PR. Do not restore bot approval/auto-merge without a
-   separately reviewed design. Merge Dependabot PRs manually or via native
-   rules that do not execute PR-controlled scripts.
-3. **Repository settings:** GitHub → Settings → Actions → General → *Fork pull
-   request workflows* / workflow permissions. Record the chosen policy in
-   `docs/DEVELOPMENT_PLAN.md` when it changes.
+2. **Actions event policy (required for merges):** Settings → Actions →
+   Policies (or org equivalent) → allow `pull_request_target` for this
+   repository (or the two workflows above). Without this, required
+   `authorship-hygiene` never posts success and Protect develop cannot merge.
+3. **Fork pull request workflows / token permissions:** Settings → Actions →
+   General. Prefer read-only `GITHUB_TOKEN` defaults. Record material policy
+   choices in `docs/DEVELOPMENT_PLAN.md`.
 4. **New workflows:** Any future `pull_request_target` or `workflow_run` that
    could execute PR code requires explicit maintainer review of the final diff
    and a recorded decision — see `AGENTS.md` hard rules and
    [pr-workflow.md](pr-workflow.md) trust section.
-5. **Verification:** `rg pull_request_target .github/workflows` on `develop`
-   after merge; re-run this checklist when GitHub announces policy changes.
-
-### Follow-ups
-
-- Parser fuzzers / sanitizers on nightly (out of the PR gate).
-- clang-tidy with a real Windows `compile_commands.json`.
-- After CodeQL is complete on every PR for several merges: tighten Protect
-  develop Code Scanning thresholds for CodeQL/Gitleaks to the strictest
-  supported values (do not change thresholds before that evidence).
-- Evaluate `security-extended` / `security-and-quality` for C++/JS in a
-  measured advisory window before expanding blocking query suites.
-- Evaluate dependency auto-merge separately only after review/ruleset behavior
-  is stable. The repository currently creates dependency PRs automatically but
-  does not auto-approve or auto-merge them.
-- Before 2026-11-02: complete the
-  [`pull_request_target` maintainer checklist](#github-pull_request_target-execution-policy-deadline-2026-11-02)
-  and record any org/repo execution-policy choice.
+5. **Verification:** `rg pull_request_target .github/workflows` on `develop`;
+   open a throwaway PR and confirm `authorship-hygiene` completes (not
+   `startup_failure`). Re-run when GitHub announces policy changes.
+6. **After policy or scanner merges:** update or empty-commit open PR branches
+   so `pull_request_target` re-fires against the new base; do not assume old
+   failed/missing check results clear themselves.
 
 ## Automation reference
 
@@ -379,9 +375,12 @@ After merging an authorship-policy PR:
 
 1. Ensure the squash commit is on `origin/develop`.
 2. For each affected open PR (for example one that previously failed on a
-   trusted bot identity): update the PR branch with `develop`
-   (`gh pr update-branch <n>` or equivalent) **or** push an empty commit / use
-   Re-run jobs so `pull_request_target` fires with the new base SHA.
+   trusted bot identity, or that still shows a missing/`startup_failure`
+   `authorship-hygiene` context): update the PR branch with `develop`
+   (`gh pr update-branch <n>` or equivalent) **or** push an empty commit so
+   `pull_request_target` fires with the new base SHA. Prefer a new synchronize
+   event over “Re-run jobs” alone when the trigger or base policy changed —
+   reruns keep the original event payload.
 3. Confirm `authorship-hygiene` uses `Using authorship checker from base <new>`
    in the log and that FAIL/WARN outcomes match the new policy.
 4. Do not rewrite existing branch history unless a true FAIL (privacy/forgery)

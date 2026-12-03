@@ -1,6 +1,16 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-03
+
+- **Governance / Actions:** 2026-12-03 — GitHub enforced the default public
+  Actions event policy blocking `pull_request_target` (startup_failure on
+  authorship-hygiene / labeler). Keep those workflows on `pull_request_target`
+  (trusted base YAML; no PR-code execution). Maintainer must **allow**
+  `pull_request_target` via Settings → Actions → event policy so required
+  `authorship-hygiene` can post. Do not switch the gate to `pull_request`
+  (PR-controlled bypass). After allowing the event, restack or empty-commit
+  open PRs so the check re-fires. Details:
+  `docs/10_dev/agents-and-automation.md` (PRT policy section).
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 
