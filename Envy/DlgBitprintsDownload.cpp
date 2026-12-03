@@ -182,7 +182,7 @@ void CBitprintsDownloadDlg::OnLButtonDown(UINT /*nFlags*/, CPoint point)
 
 	if (rc.PtInRect(point))
 	{
-		// Match the Bitprints dialog footer label (…/releases in language files).
+		// Match the Bitprints dialog footer label (.../releases in language files).
 		ShellExecute(GetSafeHwnd(), L"open",
 		             CString(WEB_SITE) + L"/releases",
 		             NULL, NULL, SW_SHOWNORMAL);
