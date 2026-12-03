@@ -101,10 +101,30 @@ jobs:
           files=("${live[@]}")
           if [[ ${#files[@]} -eq 0 ]]; then
             if git diff --name-only "$base...$head" -- .cppcheck-suppressions | grep -q .; then
-              # Suppression-only change: still exercise the list so invalid
-              # or overly broad entries surface in the report.
-              echo "No first-party C/C++ files changed; exercising .cppcheck-suppressions on a representative file." | tee cppcheck-summary.txt
-              files=(Envy/RC4.cpp)
+              # Suppression-only change: pick an existing first-party file so
+              # renaming/deleting a hard-coded probe (e.g. Envy/RC4.cpp) does
+              # not silently analyze zero files while claiming one.
+              mapfile -t candidates < <(git ls-files 'Envy/*.cpp' 'TorrentEnvy/*.cpp' 'HashLib/*.cpp' | head -n 20)
+              representative=""
+              for c in "${candidates[@]}"; do
+                if [[ -f "$c" ]]; then
+                  representative="$c"
+                  break
+                fi
+              done
+              if [[ -z "$representative" ]]; then
+                echo "No first-party C/C++ files changed; suppression list changed but no representative file exists to probe." | tee cppcheck-summary.txt
+                {
+                  echo "## Cppcheck (advisory)"
+                  echo ""
+                  echo "Suppression list changed, but no representative first-party \`.cpp\` file was found to validate parsing."
+                  echo ""
+                  echo "Advisory only: this job never fails the build and is not a required check."
+                } >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+                exit 0
+              fi
+              echo "No first-party C/C++ files changed; validating .cppcheck-suppressions parsing on $representative." | tee cppcheck-summary.txt
+              files=("$representative")
             else
               echo "No first-party C/C++ files changed." | tee cppcheck-summary.txt
               {

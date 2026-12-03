@@ -124,12 +124,15 @@ or `scripts\bootstrap-vcpkg.cmd -CloneVcpkg -Triplet x86-windows-static`.
 
 Runs cppcheck over the changed first-party C/C++ files (`Envy/`,
 `TorrentEnvy/`, `HashLib/`; `.cpp`/`.h`/`.hpp`/`.cxx`/`.c`) on pull requests
-touching those paths and on pushes to `develop`. It is **advisory only**: it
-never fails the build, does not annotate the pull request, and is not part of
-the `Protect develop` ruleset. The raw report and a short summary are
-published as the `cppcheck-report` workflow artifact and in the job's step
-summary; suppression-list-only changes exercise `.cppcheck-suppressions` on a
-representative file so invalid or overly broad entries still surface.
+touching those paths and on pushes to `develop`. The run is capped at **60**
+live files; any files beyond that cap are not analyzed. It is **advisory
+only**: it never fails the build, does not annotate the pull request, and is
+not part of the `Protect develop` ruleset. The raw report and a short summary
+are published as the `cppcheck-report` workflow artifact and in the job's
+step summary. Suppression-list-only changes select one existing
+representative first-party file and run cppcheck against it to validate
+suppression-list **parsing** (syntax / match on that file); that probe does
+not prove every suppression entry is narrowly scoped.
 
 ## 🔧 Secondary Build: CMake (Limited)
 
