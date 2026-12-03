@@ -142,10 +142,20 @@ static bool gzip_resource_matches_source(const wchar_t* name)
 /// Register gzip resource integrity regressions for the staged build outputs.
 void register_gzip_resources_smoke_tests(TestSuite& suite)
 {
-	suite.add_test("Gzip resources: About.htm.gz inflates to the tracked source with a deterministic header",
-	               []
-	               { return gzip_resource_matches_source(L"About.htm"); });
-	suite.add_test("Gzip resources: Browser.htm.gz inflates to the tracked source with a deterministic header",
-	               []
-	               { return gzip_resource_matches_source(L"Browser.htm"); });
+	struct TrackedGzipHtmlResource
+	{
+		const char* title;
+		const wchar_t* file;
+	};
+	static const TrackedGzipHtmlResource tracked[] = {
+		{ "Gzip resources: About.htm.gz inflates to the tracked source with a deterministic header",
+		  L"About.htm" },
+		{ "Gzip resources: Browser.htm.gz inflates to the tracked source with a deterministic header",
+		  L"Browser.htm" },
+	};
+	for (const TrackedGzipHtmlResource& entry : tracked)
+	{
+		const wchar_t* file = entry.file;
+		suite.add_test(entry.title, [file]() { return gzip_resource_matches_source(file); });
+	}
 }
