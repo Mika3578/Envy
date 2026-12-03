@@ -118,8 +118,11 @@ reviews pushes automatically and its real `APPROVED` review counts toward the
 single required non-author approval on ordinary paths. After five automatic
 reviews it withdraws the approval until re-requested with
 `@sourcery-ai review` on the current head — re-request instead of assuming
-the approval persists across pushes (dismiss-stale also applies). Governance
-paths still need an independent human approval regardless of Sourcery.
+the approval persists across pushes (dismiss-stale also applies). Privileged
+governance paths still need an independent human approval; the live ruleset
+does **not** path-gate Sourcery the way Copilot's path allowlist does, so do
+**not** merge a governance/workflow/ruleset PR on a Sourcery-only approval
+(process rule for reviewers and the merge gate — see `AGENTS.md` rule 12).
 
 High-risk paths (extra bar before merge): G1/G2, ED2K/Kad, BitTorrent, NMDC/ADC,
 Network/NAT, packet parsing, crypto, threading/locking, serialization, Remote.

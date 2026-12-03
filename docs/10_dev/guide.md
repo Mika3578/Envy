@@ -110,10 +110,12 @@ solo-maintainer repository, that non-author approval may come from Sourcery
 settings explicitly allow its approvals to count and every changed file
 matches the path allowlist, or from an independent human; GitHub must record
 an actual `APPROVED` review (not a Comment review or approval
-assessment alone). Request Copilot when the PR is mergeable; see
-`docs/10_dev/devsecops-envy.md` § manual setup item 3 for toggles, request, and
-verification commands. All required checks and review threads must still be
-satisfied.
+assessment alone). Privileged governance paths (`AGENTS.md` rule 12) still
+require an independent human `APPROVED` — a Sourcery or Copilot approval
+alone must not satisfy the gate there. Request Copilot when the PR is
+mergeable; see `docs/10_dev/devsecops-envy.md` § manual setup item 3 for
+toggles, request, and verification commands. All required checks and review
+threads must still be satisfied.
 
 ## Build
 

@@ -36,10 +36,18 @@ even when they are not named required contexts.
 The approval count may be satisfied by Sourcery (`sourcery-ai[bot]`), by
 Copilot when repository settings permit approval/counting, the path policy
 covers the entire diff, and GitHub records APPROVED, or by an independent
-human. A COMMENTED review, quota error, summary heading or CLEAN outcome is
-not an approval. Governance/workflow/ruleset changes require explicit human
-review; use a non-author human reviewer when no eligible bot is available or
-the diff touches privileged governance paths.
+human. Sourcery auto-reviews pushes; after five automatic reviews it
+withdraws its approval until re-requested with `@sourcery-ai review` on the
+current head (same mergeable checklist as Copilot — not Draft, threads
+treated). A COMMENTED review, quota error, summary heading or CLEAN outcome is
+not an approval. Privileged governance paths (`AGENTS.md`,
+`.github/copilot-instructions.md`, `.github/skills/**`,
+`.github/settings.yml`, `.github/workflows/**`, `.github/rulesets/**`, and
+gate scripts under `.github/scripts/` that define merge/review policy —
+`AGENTS.md` rule 12) require an independent human `APPROVED`; Sourcery is
+not path-restricted by the ruleset, so do not merge those PRs on a
+Sourcery-only approval. Use a non-author human reviewer when no eligible
+bot is available or the diff touches those paths.
 Read every finding, including resolved threads and overview text, at current HEAD.
 
 ## Correction ownership and trust

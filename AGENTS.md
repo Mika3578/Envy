@@ -129,8 +129,14 @@ Branch model:
       manufacture approval with GitHub Actions or a self-approval workflow.
       Copilot cloud-agent PRs still need a non-Copilot reviewer. Sourcery
       auto-reviews pushes and withdraws its approval after five automatic
-      reviews until re-requested with `@sourcery-ai review`; re-request it
-      on the current head when its approval was withdrawn or dismissed;
+      reviews until re-requested with `@sourcery-ai review`. Re-request
+      Sourcery with `@sourcery-ai review` on the current head only when the
+      same mergeable checklist as Copilot below is satisfied (not Draft,
+      required checks green, branch up to date with `develop`, every review
+      thread treated, no outstanding `CHANGES_REQUESTED`) **and** its
+      approval was withdrawn or dismissed. Correction agents must not issue
+      `@sourcery-ai review` or any other automated review request while the
+      PR is Draft (see §5);
     - Request **GitHub Copilot Code Review** only when the pull request is
       **mergeable** toward `develop` (not a draft — assistants and correction
       agents must not request Copilot or any other review product in Draft;
@@ -471,12 +477,14 @@ run*) and §5 *Review comment handling* above are satisfied: not Draft,
 required checks green, mergeable toward `develop`, every thread treated and
 resolved, no mid-batch re-request. Correction agents must not request any
 review product while the PR is Draft and must not approve or merge.
-Privileged governance paths need an independent human `APPROVED` (`AGENTS.md`
-rule 12; skill Risk class). Sourcery reviews pushes automatically and can
-supply the counted approval on ordinary paths; after five automatic reviews
-it withdraws its approval until re-requested with `@sourcery-ai review` on
-the current head. A Sourcery or Copilot approval must never be the sole
-counted approval on a privileged governance PR (rule 12).
+  Privileged governance paths need an independent human `APPROVED` (`AGENTS.md`
+  rule 12; skill Risk class). Sourcery reviews pushes automatically and can
+  supply the counted approval on ordinary paths; after five automatic reviews
+  further auto-reviews are `Skipped` until re-requested with
+  `@sourcery-ai review` on a mergeable, thread-treated head. Correction
+  agents must not issue that request in Draft. A Sourcery or Copilot
+  approval must never be the sole counted approval on a privileged
+  governance PR (rule 12).
 
 ### Mandatory preflight before editing
 

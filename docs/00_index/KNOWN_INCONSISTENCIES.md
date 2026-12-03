@@ -34,9 +34,11 @@
   it is not a remaining UI gap. An AI comment/assessment alone is not an
   `APPROVED` review. Amazon Q Developer is being uninstalled (AWS support
   for its GitHub App ends 2027-01-30) and is no longer listed as an active
-  reviewer. Sourcery withdraws its approval after five automatic reviews
-  until re-requested with `@sourcery-ai review`. See
-  `docs/10_dev/CI_AUDIT_2026-09.md` and
+  reviewer. Sourcery's five-review limit caps **automatic** re-reviews
+  (further pushes then report `Skipped`); that is separate from
+  dismiss-stale on later pushes. After the cap, re-request with
+  `@sourcery-ai review` on the current head when a counted Sourcery
+  approval is still needed. See `docs/10_dev/CI_AUDIT_2026-09.md` and
   `docs/10_dev/devsecops-envy.md`.
 
 - **ED2K/Kad scope:** `ED2K_KAD_GAP_ANALYSIS` is a historical snapshot (routing-table items annotated 2026-09-19 after `KadRoutingTable.h`). `kad2-compatibility-report` covers opcode/format matching plus local routing maintenance. Neither is live interop. Canonical high-level status is `docs/10_dev/status.md`. The gap-analysis `FIREWALLED_REQ`/`RES` TagList/TargetID framing is outdated; eMule/aMule use exact 2-byte port / 4-byte IPv4 (`docs/30_protocols/kad/kad2-compatibility-report.md`).
