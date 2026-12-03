@@ -1050,17 +1050,18 @@ BOOL CBTInfo::LoadTorrentTree(const CBENode* pRoot)
 			}
 
 			const bool bSupportedScheme = StartsWith(strTracker, _P(L"http://")) || StartsWith(strTracker, _P(L"udp://"));
-			const bool bUsableTracker = strTracker.GetLength() >= 10 && bSupportedScheme && !IsDeadTracker(strTracker);
-			const BtSingleTracker selection = BtSelectSingleTracker(bPrivate, bUsableTracker);
-			if (selection == BtSingleTracker::Inactive)
+			const bool bLooksSupported = BtAnnounceLooksSupported(strTracker.GetLength(), bSupportedScheme);
+			const bool bUsableTracker = bLooksSupported && !IsDeadTracker(strTracker);
+			const BtSingleAnnouncePlan plan = BtPlanSingleAnnounce(bPrivate, bUsableTracker);
+			if (plan.retainRejectedAnnounce)
 			{
 				AddTracker(CBTTracker(strTracker));
-				SetTrackerMode(tNull);
+				SetTrackerMode(static_cast<int>(plan.mode));	// tNull
 			}
 			else
 			{
-				SetTracker(selection == BtSingleTracker::PublicDefault ? Settings.BitTorrent.DefaultTracker : strTracker);
-				m_nTrackerMode = tSingle;
+				SetTracker(plan.usePublicDefault ? Settings.BitTorrent.DefaultTracker : strTracker);
+				m_nTrackerMode = static_cast<int>(plan.mode);	// tSingle
 			}
 		}
 	}
