@@ -930,14 +930,19 @@ void CSettings::SmartUpgrade()
 	// The getenvy.com domain lapsed; drop the shipped Bitprints lookups from
 	// upgraded profiles. Matching the defunct host (not an exact default)
 	// also clears custom URLs still aimed at it; other custom URLs stay.
+	// DNS hostnames are case-insensitive, so compare a lower-cased copy.
 	CString sOldBitprintsHost(L"bitprints.");
 	sOldBitprintsHost += L"getenvy.com";
-	if (WebServices.BitprintsWebSubmit.Find(sOldBitprintsHost) >= 0)
-		WebServices.BitprintsWebSubmit.Empty();
-	if (WebServices.BitprintsWebView.Find(sOldBitprintsHost) >= 0)
-		WebServices.BitprintsWebView.Empty();
-	if (WebServices.BitprintsXML.Find(sOldBitprintsHost) >= 0)
-		WebServices.BitprintsXML.Empty();
+	auto ClearOldBitprintsURL = [&sOldBitprintsHost](CString& sURL)
+	{
+		CString sLower(sURL);
+		sLower.MakeLower();
+		if (sLower.Find(sOldBitprintsHost) >= 0)
+			sURL.Empty();
+	};
+	ClearOldBitprintsURL(WebServices.BitprintsWebSubmit);
+	ClearOldBitprintsURL(WebServices.BitprintsWebView);
+	ClearOldBitprintsURL(WebServices.BitprintsXML);
 
 	// Set next update check
 	//	if ( General.SmartVersion < INTERNAL_VERSION )

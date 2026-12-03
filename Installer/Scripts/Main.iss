@@ -750,6 +750,9 @@ Type: files; Name: "{userdesktop}\TorrentEnvy.lnk"; Tasks: not desktopicontorren
 Type: files; Name: "{commondesktop}\TorrentEnvy.lnk"; Tasks: not desktopicontorrents
 Type: files; Name: "{commondesktop}\Envy on GitHub.url"; Tasks: not desktopicongetenvy
 Type: files; Name: "{commondesktop}\Love GetEnvy.com.url"; Check: WasInstalled
+Type: files; Name: "{commondesktop}\Love GetEnvy.com.lnk"; Check: WasInstalled
+Type: files; Name: "{group}\Love GetEnvy.com.lnk"; Check: WasInstalled
+Type: files; Name: "{group}\Love GetEnvy.com.url"; Check: WasInstalled
 ;Type: filesandordirs; Name: "{userprograms}\Envy"; Check: InnoSetupUsed
 ;Type: filesandordirs; Name: "{commonprograms}\Envy"; Check: InnoSetupUsed
 Type: files; Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\Envy.lnk"; Tasks: not quicklaunch

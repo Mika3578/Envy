@@ -719,7 +719,7 @@
 			</menu>
 			<separator/>
 			<menu text="_Websites">
-				<item id="ID_HELP_HOMEPAGE" text="_Envy Site"/>
+				<item id="ID_HELP_HOMEPAGE" text="_Envy on GitHub"/>
 				<separator/>
 				<item id="ID_HELP_FORUMS" text="Envy _Forums"/>
 				<!--item id="ID_HELP_FORUMS_LOCAL" text="English _Local Forum"-->
@@ -794,7 +794,7 @@
 			</menu>
 			<separator/>
 			<menu text="_Websites">
-				<item id="ID_HELP_HOMEPAGE" text="_Envy Site"/>
+				<item id="ID_HELP_HOMEPAGE" text="_Envy on GitHub"/>
 				<separator/>
 				<item id="ID_HELP_FORUMS" text="Envy _Forums"/>
 				<!--item id="ID_HELP_FORUMS_LOCAL" text="_English Local Forum"-->
@@ -895,7 +895,7 @@
 			</menu>
 			<separator/>
 			<menu text="_Websites">
-				<item id="ID_HELP_HOMEPAGE" text="_Envy site"/>
+				<item id="ID_HELP_HOMEPAGE" text="_Envy on GitHub"/>
 				<separator/>
 				<item id="ID_HELP_FORUMS" text="Envy _Forums"/>
 				<!--item id="ID_HELP_FORUMS_LOCAL" text="_English Local Forum"-->

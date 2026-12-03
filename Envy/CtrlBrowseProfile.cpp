@@ -250,7 +250,9 @@ void CBrowseProfileCtrl::UpdateDocumentLeft(CHostBrowser* pBrowser, CGProfile* p
 	{
 		bContact = TRUE;
 		m_pdContactGetEnvy->SetText(str);
-		m_pdContactGetEnvy->m_sLink = CString(WEB_SITE); // ToDo: Update user profile link
+		// Former GetEnvy profile hosting is gone; keep the handle visible
+		// but do not invent a project-home link that ignores the identifier.
+		m_pdContactGetEnvy->m_sLink.Empty();
 	}
 
 	str = pProfile->GetContact(L"Facebook");
