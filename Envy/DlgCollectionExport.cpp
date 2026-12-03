@@ -284,8 +284,8 @@ BOOL CCollectionExportDlg::AddTemplate(LPCTSTR pszPath, LPCTSTR pszName)
 		strIcon = strIcon.Left( strIcon.GetLength() - 3 ) + L"ico";
 	}
 
-	if ( StartsWith( strURL, _P( L"http://" ) ) ||
-		 StartsWith( strURL, _P( L"https://" ) ) )
+	if (StartsWith(strURL, _P(L"http://")) ||
+	    StartsWith(strURL, _P(L"https://")))
 		; // Do nothing
 	else if ( StartsWith( strURL, _P( L"www." ) ) )
 		strURL = L"http://" + strURL;
