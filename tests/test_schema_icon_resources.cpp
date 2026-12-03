@@ -8,6 +8,7 @@
 //
 
 #include "test_framework.h"
+#include "test_repository_root.h"
 #include "../Envy/SchemaIconPolicy.h"
 
 #include <array>
@@ -25,38 +26,10 @@
 #pragma comment(lib, "user32.lib")
 #endif
 
-/// Find checked-in schema resources above the executable or current working directory.
-static std::filesystem::path find_schema_directory()
-{
-	std::filesystem::path executable;
-#ifdef _WIN32
-	wchar_t buffer[MAX_PATH] = {};
-	const DWORD length = GetModuleFileNameW(nullptr, buffer, _countof(buffer));
-	if (length != 0 && length < _countof(buffer))
-		executable = std::filesystem::path(buffer).parent_path();
-#endif
-
-	// Tests may change the working directory; anchor the repository lookup to this executable first.
-	const std::filesystem::path roots[] = { executable, std::filesystem::current_path() };
-	for (const std::filesystem::path& root : roots)
-	{
-		std::filesystem::path path = root;
-		for (int nLevel = 0; nLevel < 8 && !path.empty(); ++nLevel)
-		{
-			const std::filesystem::path schemas = path / L"Schemas";
-			if (std::filesystem::is_directory(schemas))
-				return schemas;
-			path = path.parent_path();
-		}
-	}
-
-	return std::filesystem::path();
-}
-
 /// Require every XML icon reference to resolve, including the Collection descriptor resource.
 static bool test_schema_descriptor_icons_exist()
 {
-	const std::filesystem::path schemas = find_schema_directory();
+	const std::filesystem::path schemas = find_repository_subdirectory(L"Schemas");
 	if (schemas.empty())
 		return false;
 
@@ -281,7 +254,7 @@ static bool test_schema_manifest_completeness()
 /// The project must write the manifest the runtime reads and delete only entries it recorded earlier.
 static bool test_stage_schemas_target_matches_runtime()
 {
-	std::filesystem::path path = find_schema_directory();
+	std::filesystem::path path = find_repository_subdirectory(L"Schemas");
 	if (path.empty()) return false;
 	std::ifstream file(path.parent_path() / L"Envy" / L"Envy.vcxproj", std::ios::binary);
 	if (!file) return false;
@@ -346,7 +319,7 @@ static bool load_icon_with_windows(const std::filesystem::path& path, bool& has1
 /// download-group combo never falls back to the generic icon because of an unreadable resource.
 static bool test_schema_icons_load_with_windows()
 {
-	const std::filesystem::path schemas = find_schema_directory();
+	const std::filesystem::path schemas = find_repository_subdirectory(L"Schemas");
 	if (schemas.empty()) return false;
 	int checked = 0;
 	for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(schemas))

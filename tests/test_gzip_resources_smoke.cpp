@@ -12,15 +12,11 @@
 //
 
 #include "test_framework.h"
+#include "test_repository_root.h"
 
 #include <cstring>
-#include <filesystem>
 #include <fstream>
 #include <string>
-
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 // The test binary links the vendored zlib core statically (see
 // EnvyTests.vcxproj) instead of importing it from zlibwapi.dll: the DLL is
@@ -30,32 +26,6 @@
 // suite - never inflates in a test. Without ZLIB_DLL the declarations
 // below bind to the locally compiled C implementation on every platform.
 #include <zlib.h>
-
-/// Locate the repository root above the executable or the working directory.
-static std::filesystem::path find_repository_root()
-{
-	std::filesystem::path executable;
-#ifdef _WIN32
-	wchar_t buffer[MAX_PATH] = {};
-	const DWORD length = GetModuleFileNameW(nullptr, buffer, _countof(buffer));
-	if (length != 0 && length < _countof(buffer))
-		executable = std::filesystem::path(buffer).parent_path();
-#endif
-
-	const std::filesystem::path roots[] = { executable, std::filesystem::current_path() };
-	for (const std::filesystem::path& root : roots)
-	{
-		std::filesystem::path path = root;
-		for (int nLevel = 0; nLevel < 8 && !path.empty(); ++nLevel)
-		{
-			if (std::filesystem::is_directory(path / L"Envy" / L"Res"))
-				return path;
-			path = path.parent_path();
-		}
-	}
-
-	return std::filesystem::path();
-}
 
 /// Read a whole file as bytes; false reports a missing or unreadable file.
 static bool read_file_bytes(const std::filesystem::path& path, std::string& data)
@@ -83,14 +53,14 @@ static void normalize_newlines(std::string& data)
 /// Inflate one gzip member and require exact equality with the tracked source.
 static bool gzip_resource_matches_source(const wchar_t* name)
 {
-	const std::filesystem::path root = find_repository_root();
-	if (root.empty())
+	const std::filesystem::path resDir = find_repository_subdirectory(L"Envy/Res");
+	if (resDir.empty())
 		return false;
 
 	std::string rawHtml, gzData;
-	if (!read_file_bytes(root / L"Envy" / L"Res" / name, rawHtml))
+	if (!read_file_bytes(resDir / name, rawHtml))
 		return false;
-	if (!read_file_bytes(root / L"Envy" / L"Res" / (std::wstring(name) + L".gz"), gzData))
+	if (!read_file_bytes(resDir / (std::wstring(name) + L".gz"), gzData))
 		return false;
 
 	// The -n flag writes this header prefix (magic, deflate, no optional

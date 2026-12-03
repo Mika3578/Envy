@@ -199,6 +199,9 @@
     <ClInclude Include="test_framework.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="test_repository_root.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="test_envy_rc_fixture.h">
       <Filter>Header Files</Filter>
     </ClInclude>
