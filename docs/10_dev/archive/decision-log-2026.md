@@ -48,3 +48,10 @@ Source of truth: The canonical decision register is [`docs/DECISIONS.md`](../../
 4. ~~Should remote API documentation be strict contract-first or implementation-first?~~ **Resolved 2026-09-19:** OpenAPI describes **implemented** routes plus explicitly `planned` ones (`x-envy-status`). No fictional served surface. See `docs/api/openapi.yaml`.
 5. ~~REST versus JSON-RPC for a future Envy daemon API?~~ **Resolved 2026-09-19 (D-017/D-018):** native **REST** `/api/v1` (OpenAPI). qBittorrent-shaped REST subset for *arr. Transmission JSON-RPC is not the first adapter. aria2 JSON-RPC is a reference only.
 6. Which Preview/stable release carries the Win32 Stage B cut-over (#454), and which prior release is documented as the 32-bit fallback?
+
+- **2026-10-01 review finalization:** Explicit disposition of complete Copilot
+  overviews is mandatory, including Previously missed and Suppressed findings.
+  Governance remains subject to maintainer review and manual squash; PR history
+  cleanup preserves trees and budgets with scoped authorization. Review-loop
+  assessments use read-only permissions and cannot publish authoritative state.
+  Runtime validation and a valid non-author approval remain external checkpoints.
