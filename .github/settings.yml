@@ -43,7 +43,12 @@ repository:
 # Mirrors the live repository label inventory (verified 2026-11-26 via the
 # Labels API) so a Probot Settings apply is a no-op instead of introducing
 # labels automation does not use. Automation consumers:
-# - .github/labeler.yml applies the file/area labels below.
+# - .github/labeler.yml applies the file labels below (`build`, `ci`, `core`,
+#   `bittorrent`, `plugins`, `installer`, `translations`, `skins`,
+#   `third-party`, `documentation`, `dependencies`) — not the retained
+#   `area: build` / `area: ci/cd` triage labels.
+# - .github/dependabot.yml applies `npm`, `vcpkg`, and `github-actions`
+#   (with `dependencies`) on ecosystem update PRs.
 # - .github/scripts/pr-phase.py and .github/workflows/build.yml read
 #   stage:live-test to switch Draft PRs onto full Windows validation.
 labels:
