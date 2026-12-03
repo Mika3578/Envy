@@ -306,28 +306,29 @@ bool test_limiter_clock_regression_and_boundaries()
 
 bool test_bodyless_request_gate()
 {
-	const uint8_t bootstrap[] = { 0xE4, 0x01 }, ping[] = { 0xE4, 0x60 };
-	if (!KadIsBodylessRequest(bootstrap, 2) || !KadIsBodylessRequest(ping, 2))
+	const uint8_t bootstrap[] = { 0xE4, 0x01 }, ping[] = { 0xE4, 0x60 }, fwAck[] = { 0xE4, 0x59 };
+	if (!KadIsBodylessRequest(bootstrap, 2) || !KadIsBodylessRequest(ping, 2) || !KadIsBodylessRequest(fwAck, 2))
 		return false;
 	// Any other Kad opcode, including ones that reach a larger reply or the ED2K server-result path.
 	for (unsigned op = 0; op < 256; ++op)
 	{
 		const uint8_t d[] = { 0xE4, static_cast<uint8_t>(op) };
-		if (KadIsBodylessRequest(d, 2) != (op == 0x01 || op == 0x60))
+		if (KadIsBodylessRequest(d, 2) != (op == 0x01 || op == 0x60 || op == 0x59))
 			return false;
 	}
 	// Every other protocol byte (eDonkey, eMule, packed Kad, RevConnect, Gnutella...) at two bytes.
 	for (unsigned proto = 0; proto < 256; ++proto)
-		for (unsigned op : { 0x01u, 0x60u, 0x99u, 0x9Bu })
+		for (unsigned op : { 0x01u, 0x60u, 0x59u, 0x99u, 0x9Bu })
 		{
 			const uint8_t d[] = { static_cast<uint8_t>(proto), static_cast<uint8_t>(op) };
 			if (proto != 0xE4 && KadIsBodylessRequest(d, 2))
 				return false;
 		}
 	// Only exactly two bytes; null and other lengths are refused.
-	const uint8_t longer[] = { 0xE4, 0x01, 0x00 };
+	const uint8_t longer[] = { 0xE4, 0x01, 0x00 }, longerAck[] = { 0xE4, 0x59, 0x00 };
 	return !KadIsBodylessRequest(bootstrap, 1) && !KadIsBodylessRequest(bootstrap, 0) &&
-	       !KadIsBodylessRequest(longer, 3) && !KadIsBodylessRequest(nullptr, 2);
+	       !KadIsBodylessRequest(longer, 3) && !KadIsBodylessRequest(longerAck, 3) &&
+	       !KadIsBodylessRequest(fwAck, 1) && !KadIsBodylessRequest(nullptr, 2);
 }
 
 bool test_write_failure_leaves_buffer_untouched()
@@ -341,6 +342,18 @@ bool test_write_failure_leaves_buffer_untouched()
 		if (b != 0xAB)
 			return false;
 	return true;
+}
+
+// CKademlia::WriteHelloBody uses KadWriteHello with KADEMLIA_VERSION (8) and tag count 0,
+// so Envy never sets TAG_KADMISCOPTIONS bit 2 and does not solicit HELLO_RES_ACK (0x22).
+bool test_outbound_hello_does_not_request_res_ack()
+{
+	uint8_t body[KadHelloFixedBytes];
+	const size_t len = KadWriteHello(body, sizeof(body), kId, 0x1236, 8);
+	if (len != KadHelloFixedBytes || body[19] != 0)
+		return false;
+	KadHello parsed{};
+	return KadParseHello(body, len, parsed) && parsed.version == 8 && !parsed.RequestsAck() && parsed.miscOptions == 0;
 }
 } // namespace
 
@@ -365,4 +378,5 @@ void register_kad_hello_tests(TestSuite& suite)
 	suite.add_test("kad_inbound_limiter_clock_regression", test_limiter_clock_regression_and_boundaries);
 	suite.add_test("kad_bodyless_request_gate", test_bodyless_request_gate);
 	suite.add_test("kad_hello_write_failure_untouched", test_write_failure_leaves_buffer_untouched);
+	suite.add_test("kad_hello_outbound_no_res_ack", test_outbound_hello_does_not_request_res_ack);
 }

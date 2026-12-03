@@ -2000,6 +2000,12 @@
     <ClInclude Include="KadHello.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="KadOpcodes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="HandshakeRunPolicy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="KadRoutingTable.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2076,6 +2082,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Ed2kLockOrder.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="KadPublishWire.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="EnvyThreadPolicy.h">
@@ -2199,6 +2208,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SchemaChild.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SchemaIconPolicy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SchemaMember.h">
