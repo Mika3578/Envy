@@ -125,8 +125,8 @@ void CTorrentTrackersPage::UpdateInterface()
 		// A private/rejected announce is retained with mode tNull and one
 		// list item. Do not promote it to tSingle from item count alone -
 		// that would re-activate the tracker when the page is accepted.
-		if ( m_wndTrackerMode.GetCurSel() != CBTInfo::tNull )
-			m_wndTrackerMode.SetCurSel( CBTInfo::tSingle );
+		if (m_wndTrackerMode.GetCurSel() != CBTInfo::tNull)
+			m_wndTrackerMode.SetCurSel(CBTInfo::tSingle);
 	}
 	m_wndTrackerMode.EnableWindow( nCount > 1 );
 
@@ -182,10 +182,10 @@ BOOL CTorrentTrackersPage::ApplyTracker()
 			// Preserve the UI mode for a one-item list (including tNull for a
 			// retained rejected announce). Only invent MultiFinding when the
 			// list has multiple trackers and the combo is not already multi.
-			if ( nCount == 0 )
+			if (nCount == 0)
 				m_nOriginalMode = CBTInfo::tNull;
-			else if ( nCount > 1 )
-				m_nOriginalMode = ( nNewTrackerMode > CBTInfo::tSingle ) ? nNewTrackerMode : CBTInfo::tMultiFinding;
+			else if (nCount > 1)
+				m_nOriginalMode = (nNewTrackerMode > CBTInfo::tSingle) ? nNewTrackerMode : CBTInfo::tMultiFinding;
 			else
 				m_nOriginalMode = nNewTrackerMode;
 			m_sOriginalTrackers.RemoveAll();

@@ -1056,12 +1056,12 @@ BOOL CBTInfo::LoadTorrentTree(const CBENode* pRoot)
 			if (plan.retainRejectedAnnounce)
 			{
 				AddTracker(CBTTracker(strTracker));
-				SetTrackerMode(static_cast<int>(plan.mode));	// tNull
+				SetTrackerMode(static_cast<int>(plan.mode)); // tNull
 			}
 			else
 			{
 				SetTracker(plan.usePublicDefault ? Settings.BitTorrent.DefaultTracker : strTracker);
-				m_nTrackerMode = static_cast<int>(plan.mode);	// tSingle
+				m_nTrackerMode = static_cast<int>(plan.mode); // tSingle
 			}
 		}
 	}

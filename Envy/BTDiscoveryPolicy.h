@@ -12,8 +12,8 @@ enum class BtSingleTracker
 // Values match CBTInfo::tNull / CBTInfo::tSingle without pulling MFC headers.
 enum class BtTrackerModeIntent
 {
-	Inactive = 0,	// CBTInfo::tNull — retain announce URL, do not contact
-	Single = 1		// CBTInfo::tSingle — active single tracker
+	Inactive = 0, // CBTInfo::tNull — retain announce URL, do not contact
+	Single = 1    // CBTInfo::tSingle — active single tracker
 };
 
 struct BtSingleAnnouncePlan
