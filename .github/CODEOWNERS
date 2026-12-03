@@ -1,26 +1,17 @@
-# Default owner for everything in the repo.
-# Replace with concrete maintainer handles when known.
-*                                @mika3578
+# Privileged governance only — keeps require_code_owner_review useful
+# without blocking ordinary product/docs/test PRs (AGENTS.md rule 12).
+# Leave Envy/**, tests, skins, languages, and other product paths unowned.
 
-# Build & CI
-/.github/                         @mika3578
-/Visual Studio/                   @mika3578
-*.vcxproj                         @mika3578
-*.vcxproj.filters                 @mika3578
-*.sln                             @mika3578
-*.props                           @mika3578
-*.targets                         @mika3578
-vcpkg.json                        @mika3578
+# Agent / review policy
+/AGENTS.md                        @mika3578
+/.github/copilot-instructions.md  @mika3578
+/.github/skills/                  @mika3578
 
-# Core application
-/Envy/                            @mika3578
+# CI, settings, rulesets, gate scripts
+/.github/settings.yml             @mika3578
+/.github/workflows/               @mika3578
+/.github/rulesets/                @mika3578
+/.github/scripts/                 @mika3578
 
-# Third-party / vendored - changes should be rare and reviewed carefully.
-/Services/                        @mika3578
-/Plugins/                         @mika3578
-/HashLib/                         @mika3578
-
-# Documentation
-*.md                              @mika3578
-/Templates/                       @mika3578
-/Languages/                       @mika3578
+# CODEOWNERS itself (scope changes are governance)
+/.github/CODEOWNERS               @mika3578
