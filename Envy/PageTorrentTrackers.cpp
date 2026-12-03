@@ -123,7 +123,7 @@ void CTorrentTrackersPage::UpdateInterface()
 	else if ( nCount == 1 )
 	{
 		// A private/rejected announce is retained with mode tNull and one
-		// list item. Do not promote it to tSingle from item count alone —
+		// list item. Do not promote it to tSingle from item count alone -
 		// that would re-activate the tracker when the page is accepted.
 		if ( m_wndTrackerMode.GetCurSel() != CBTInfo::tNull )
 			m_wndTrackerMode.SetCurSel( CBTInfo::tSingle );
