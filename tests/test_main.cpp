@@ -50,14 +50,18 @@ void register_transfer_state_smoke_tests(TestSuite& suite);
 void register_kad_search_res_delivery_smoke_tests(TestSuite& suite);
 void register_kad_search_source_request_smoke_tests(TestSuite& suite);
 void register_kad_firewall_check_smoke_tests(TestSuite& suite);
+void register_kad_udp_firewall_tester_smoke_tests(TestSuite& suite);
 void register_kad_bootstrap_cold_start_smoke_tests(TestSuite& suite);
 void register_kad_routing_table_tests(TestSuite& suite);
 void register_kad_hello_tests(TestSuite& suite);
+void register_handshake_run_policy_smoke_tests(TestSuite& suite);
 void register_crash_report_policy_smoke_tests(TestSuite& suite);
 void register_ed2k_lowid_callback_smoke_tests(TestSuite& suite);
 void register_albumfolder_mountcollection_smoke_tests(TestSuite& suite);
 void register_btinfo_piece_hash_smoke_tests(TestSuite& suite);
+void register_schema_icon_resource_tests(TestSuite& suite);
 
+/// Register all unit-test modules and return a nonzero exit code if any test fails.
 int main(int argc, char** argv)
 {
 	(void)argc;
@@ -101,15 +105,18 @@ int main(int argc, char** argv)
 	register_kad_search_res_delivery_smoke_tests(suite);
 	register_kad_search_source_request_smoke_tests(suite);
 	register_kad_firewall_check_smoke_tests(suite);
+	register_kad_udp_firewall_tester_smoke_tests(suite);
 	register_kad_bootstrap_cold_start_smoke_tests(suite);
 	register_kad_routing_table_tests(suite);
 	register_kad_hello_tests(suite);
+	register_handshake_run_policy_smoke_tests(suite);
 	register_crash_report_policy_smoke_tests(suite);
 	register_ed2k_lowid_callback_smoke_tests(suite);
 	register_albumfolder_mountcollection_smoke_tests(suite);
 	register_btinfo_piece_hash_smoke_tests(suite);
 	register_library_filesystem_smoke_tests(suite);
 	register_library_scan_state_smoke_tests(suite);
+	register_schema_icon_resource_tests(suite);
 
 	int failures = suite.run_all_tests();
 
