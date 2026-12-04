@@ -145,3 +145,5 @@ void register_storage_paths_smoke_tests(TestSuite& suite)
 	suite.add_test("storage_paths_recovery_choice", test_storage_recovery_offers_default_only_when_customised);
 	suite.add_test("storage_paths_probe_access_denied", test_storage_probe_rejects_access_denied_directory);
 }
+
+ENVY_REGISTER_TEST_MODULE(register_storage_paths_smoke_tests);
