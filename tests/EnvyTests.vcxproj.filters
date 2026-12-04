@@ -119,6 +119,12 @@
     <ClCompile Include="test_kad_hello.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test_kad_opcodes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test_kad_publish_wire_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="test_handshake_run_policy_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -131,6 +137,7 @@
     <ClCompile Include="test_btinfo_piece_hash_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test_bt_discovery_policy.cpp">
     <ClCompile Include="test_schema_icon_resources.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -153,6 +160,11 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\Unpacker\PackagePath.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="modules\*.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
