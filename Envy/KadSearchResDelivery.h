@@ -694,3 +694,60 @@ inline void KadAppendHighIdSourceEntry(
 		KadAppendCompactIntTag(buf, KAD_ED2K_TAG_UINT8, 0xEE, 0x42);
 	}
 }
+
+// Outbound SEARCH_RES page size (aMule SendValidSourceResult / SendValidKeywordResult).
+constexpr WORD KAD_SEARCH_RES_PAGE_MAX = 50;
+
+// One result for outbound SEARCH_RES. Endpoint identity is encoded as compact
+// ED2K name-ID tags (same form as Kad2 PUBLISH / inbound parser), never as the
+// legacy fixed IP/UDP/TCP WriteEntryTags slice.
+struct KadSearchResEmitEntry
+{
+	BYTE answerId[KAD_ID_SIZE]{};
+	BYTE sourceType = KAD_SOURCE_TYPE_HIGHID;
+	DWORD sourceIp = 0;
+	WORD tcpPort = 0;
+	WORD udpPort = 0;
+};
+
+inline void KadAppendSearchResSourceEntry(
+    std::vector<BYTE>& buf,
+    const KadSearchResEmitEntry& entry)
+{
+	KadAppendIdBytes(buf, entry.answerId);
+	BYTE nTags = 3;
+	if (entry.udpPort != 0)
+		++nTags;
+	buf.push_back(nTags);
+	KadAppendCompactIntTag(buf, KAD_ED2K_TAG_UINT8, KAD_TAG_SOURCETYPE, entry.sourceType);
+	KadAppendCompactIntTag(buf, KAD_ED2K_TAG_INT, KAD_TAG_SOURCEIP, entry.sourceIp);
+	KadAppendCompactIntTag(buf, KAD_ED2K_TAG_UINT16, KAD_TAG_SOURCEPORT, entry.tcpPort);
+	if (entry.udpPort != 0)
+		KadAppendCompactIntTag(buf, KAD_ED2K_TAG_UINT16, KAD_TAG_SOURCEUPORT, entry.udpPort);
+}
+
+// Build a complete KADEMLIA2_SEARCH_RES body. Caller skips sending when nCount==0
+// (aMule does not emit empty zero-count SEARCH_RES packets).
+inline bool KadBuildSearchResBody(
+    std::vector<BYTE>& buf,
+    const BYTE* pSenderId,
+    const BYTE* pTargetId,
+    const KadSearchResEmitEntry* pEntries,
+    WORD nCount)
+{
+	buf.clear();
+	if (!pSenderId || !pTargetId)
+		return false;
+	if (nCount > 0 && !pEntries)
+		return false;
+	if (nCount > KAD_SEARCH_RES_PAGE_MAX)
+		return false;
+
+	KadAppendIdBytes(buf, pSenderId);
+	KadAppendIdBytes(buf, pTargetId);
+	KadAppendWordLE(buf, nCount);
+	for (WORD i = 0; i < nCount; ++i)
+		KadAppendSearchResSourceEntry(buf, pEntries[i]);
+	return true;
+}
+
