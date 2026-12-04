@@ -478,3 +478,5 @@ void register_kad_udp_obfuscation_tests(TestSuite& suite)
 	suite.add_test("kad_udp_clear_passthrough", test_clear_packets_pass_through);
 	suite.add_test("kad_udp_capacity_and_null_inputs", test_capacity_and_null_inputs);
 }
+
+ENVY_REGISTER_TEST_MODULE(register_kad_udp_obfuscation_tests);
