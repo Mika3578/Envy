@@ -269,3 +269,12 @@ working log previously kept in this section (2026-04-22 to 2026-10-01) moved
 to [`docs/10_dev/archive/decision-log-2026.md`](10_dev/archive/decision-log-2026.md);
 consult it for context behind table rows and for operational decisions that
 were never promoted to the table.
+
+## Open Questions
+
+1. ~~Should this project explicitly remain Windows-only, or is cross-platform parity still a target?~~ **Resolved 2026-09-18 (D-012):** long-term multi-OS via EnvyCore; Windows remains the only supported product OS until Linux/macOS meet support criteria in `PORTABILITY_PLAN.md`. Headless/API still proceeds on Windows first (#161).
+2. What is the acceptable backward-compatibility policy for legacy protocols/features? Working default: preserve G1/G2/DC/BitTorrent; ED2K/Kad changes must remain eMule/aMule-compatible unless versioned as optional Envy extensions.
+3. Which dependency update cadence (monthly/quarterly) is realistic for maintainers?
+4. ~~Should remote API documentation be strict contract-first or implementation-first?~~ **Resolved 2026-09-19:** OpenAPI describes **implemented** routes plus explicitly `planned` ones (`x-envy-status`). No fictional served surface. See `docs/api/openapi.yaml`.
+5. ~~REST versus JSON-RPC for a future Envy daemon API?~~ **Resolved 2026-09-19 (D-017/D-018):** native **REST** `/api/v1` (OpenAPI). qBittorrent-shaped REST subset for *arr. Transmission JSON-RPC is not the first adapter. aria2 JSON-RPC is a reference only.
+6. Which Preview/stable release carries the Win32 Stage B cut-over (#454), and which prior release is documented as the 32-bit fallback?
