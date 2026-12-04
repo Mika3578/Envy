@@ -98,3 +98,5 @@ void register_search_filter_mask_smoke_tests( TestSuite& suite )
 	suite.add_test( "search_filter_mask_constants_distinct",
 		test_search_filter_mask_constants_distinct );
 }
+
+ENVY_REGISTER_TEST_MODULE(register_search_filter_mask_smoke_tests);
