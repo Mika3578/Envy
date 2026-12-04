@@ -47,3 +47,5 @@ void register_ed2k_file_request_outcome_smoke_tests( TestSuite& suite )
 	suite.add_test( "ed2k_file_request_genuine_not_found",
 		test_outcome_genuine_not_found );
 }
+
+ENVY_REGISTER_TEST_MODULE(register_ed2k_file_request_outcome_smoke_tests);
