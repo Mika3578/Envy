@@ -850,9 +850,7 @@ BOOL CDownloadTransferHTTP::ReadResponseLine()
 		m_bRedirect = TRUE;
 		SetState( dtsHeaders );
 	}
-	else if (m_bTigerFetch &&
-	         (strCode == L"400" || strCode == L"403" || strCode == L"404" ||
-	          strCode == L"410" || strCode == L"501" || strCode == L"503"))
+	else if (m_bTigerFetch && IsOptionalThexRefusalStatus(strCode))
 	{
 		// An optional THEX endpoint refused or does not support the request.
 		// This is a metadata-only failure: it must not fail the source or the
