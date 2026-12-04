@@ -14,10 +14,15 @@
 // TAG_SERVERPORT 0xFA, TAG_BUDDYHASH 0xF8, TAG_ENCRYPTION 0xF3.
 //
 // Framing compatibility:
-// - Envy↔eMule / Envy↔aMule: consume the inbound layout above; fail closed when
-//   declared Count does not consume the whole body (no trailing-byte smuggle).
-// - Envy↔Envy: the same Kad2 frame is used; there is no Envy-private SEARCH_RES
-//   dialect and no legacy alternate body layout to fall back to.
+// - Envy↔eMule / Envy↔aMule (inbound): consume the Kad2 layout above; fail closed
+//   when declared Count does not consume the whole body (no trailing-byte smuggle).
+//   No parser fallback to any other body layout.
+// - Envy producer (OnSearchKeyRequest / OnSearchSourceRequest): still emits a
+//   non-Kad2 private body (<TargetID 16><Count uint8> then legacy WriteEntryTags
+//   slices with fixed IP/UDP/TCP fields). That dialect is NOT accepted by this
+//   parser, so Envy↔Envy SEARCH_RES delivery can drop results until the producer
+//   is aligned (issue #427 / branch fix/kad-search-res-producer-framing). Do not
+//   add an inbound fallback for that private layout.
 // - Delivery also requires an outstanding request for the same peer, kind, and
 //   TargetID (FIND_NODE-style), so a peer asked for one hash cannot deliver
 //   results claimed for another.
