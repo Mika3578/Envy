@@ -236,7 +236,7 @@ private:
 	// Store management
 	bool StoreEntry(const KadIdKey& key, const KadStoredEntry& entry);
 	void CleanupExpiredEntries();
-	void WriteEntryTags(CEDPacket* pPacket, const KadStoredEntry& entry);
+	bool EmitSearchRes(const SOCKADDR_IN* pHost, const KadId& targetId, const std::vector<KadStoredEntry>& entries, size_t nFirst);
 
 	// Utility methods
 	bool SendPacket(const SOCKADDR_IN* pHost, CEDPacket* pPacket);
