@@ -1,7 +1,13 @@
 name: Pull request labeler
 
+# Runs on pull_request, not pull_request_target (blocked by GitHub's default
+# Actions event policy since 2026-12-02, and not allowed here: D-025). Same-repo
+# PRs get a write-capable GITHUB_TOKEN; fork PRs get a read-only one, so they are
+# skipped and labeled by hand. The labels managed here are path labels only
+# (.github/labeler.yml); none of them gates a merge or a validation lane, so the
+# PR-controlled labeler.yml is acceptable for this workflow.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -14,6 +20,7 @@ env:
 
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -213,7 +213,7 @@ Build matrix (~8m) and Static Analysis (~9m) finish earlier
 | --- | --- |
 | Default `permissions` least-privilege | Mostly yes; Build/Dep-review need `pull-requests: write` for comments |
 | Action SHA pins | Yes (full commit SHA pins with version comments; Dependabot owns updates) |
-| `pull_request_target` | `labeler.yml` + `authorship-hygiene.yml` only (no untrusted checkout of PR HEAD for execution; see `docs/10_dev/agents-and-automation.md` 2026-11-02 checklist) |
+| `pull_request_target` | None (D-025). GitHub's default policy blocks it since 2026-12-02; `labeler.yml` runs on `pull_request`, `authorship-hygiene.yml` was removed. See `docs/10_dev/agents-and-automation.md` |
 | Cache poisoning | vcpkg binary cache writable from PR jobs — GitHub restricts cache writes from forks; same-repo PRs share cache (accepted risk) |
 | gitleaks binary | Version + SHA256 pinned in `security.yml` |
 | Secrets in PR workflows | Uses `GITHUB_TOKEN` only for listed scopes |

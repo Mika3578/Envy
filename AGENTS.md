@@ -112,10 +112,12 @@ Branch model:
     automation path can set the squash body without dumping the full PR text.
     GitHub will merge only when the live **Protect develop** ruleset is
     satisfied, including:
-    - at least one GitHub review with state **APPROVED** from a reviewer
-      other than the PR author (Protect develop live requirement). In this
-      solo-maintainer repository, **GitHub Copilot Code Review may satisfy
-      that approval** only when repository Copilot settings allow Copilot to
+    - The live Protect develop ruleset has `required_approving_review_count: 0`
+      (D-026): GitHub does not enforce an approving review in this
+      solo-maintainer repository. Automated reviews, thread resolution and the
+      maintainer's final manual Ready/squash decision remain the control.
+      Where a non-author `APPROVED` review is wanted, **GitHub Copilot Code
+      Review may provide it** only when repository Copilot settings allow Copilot to
       approve **and** count toward merge requirements, the path allowlist
       matches every changed file (privileged governance paths must stay
       outside that allowlist — see below), and GitHub records an actual
@@ -219,10 +221,12 @@ Branch model:
     documents the software and its architecture, not the tool or agent that
     produced a change. Git history and GitHub PRs/issues keep process
     history; source comments keep technical meaning. The
-    `authorship-hygiene` check classifies findings as **FAIL** (blocks CI),
-    **WARN** (annotates, does not block), or **PASS**. Details:
+    authorship scanner (`.github/scripts/check-agent-attribution.py`) classifies
+    findings as **FAIL** (must be fixed before the manual squash), **WARN**
+    (advisory), or **PASS**. It is no longer a required GitHub check (D-025);
+    run it on the merge candidate before squash. Details:
     `docs/10_dev/agents-and-automation.md` (Authorship hygiene policy).
-    - **FAIL (blocking):** personal/non-allowlisted emails in contribution
+    - **FAIL (fix before merge):** personal/non-allowlisted emails in contribution
       metadata or added text; forged or mismatched bot identities; malicious
       or unreadable critical scanner inputs. Do not weaken these for merge
       convenience.

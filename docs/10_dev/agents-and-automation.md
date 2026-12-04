@@ -90,8 +90,11 @@ phase classifier failure/cancellation cannot become successful build evidence.
 
 CodeRabbit / reviewdog / Bugbot are **advisory** and must not be the sole
 merge blocker. Live native review policy on Protect develop (re-verified
-2026-09-20) is **≥1 APPROVED** review from a non-author reviewer. In this
-solo-maintainer repo, GitHub Copilot Code Review may satisfy it only when
+2026-09-20) was **≥1 APPROVED** review from a non-author reviewer; the
+**live** value is now `required_approving_review_count: 0` (see D-026 in
+`docs/DECISIONS.md`: GitHub does not enforce an approving review, the control is
+the maintainer's manual Ready and squash merge). Where a review is requested,
+GitHub Copilot Code Review may stand in as the automated reviewer only when
 approval/counting are enabled in the Copilot repository UI, any path
 allowlist matches every changed file, and GitHub records an actual
 `APPROVED` review. An assessment is not an approval. See
@@ -146,43 +149,49 @@ Do not reintroduce mutable `@vN` tags for external actions.
 
 ## GitHub `pull_request_target` execution policy
 
-GitHub’s default public-repo Actions **event policy** blocks
-`pull_request_target` unless an org/repo policy explicitly allows it. Evaluate
-mode ended; **enforcement began 2026-12-02**. Blocked runs show
-`startup_failure` with annotation “configure an Actions policy” (see
-[Securely using pull_request_target](https://gh.io/securely-using-pull_request_target)).
+GitHub's default Actions event policy for public repositories **blocks
+`pull_request_target`** unless an applicable Actions event policy explicitly
+allows it; enforcement began on 2026-12-02 (blocked runs end in
+`startup_failure`). Envy does **not** allow it (D-025): no workflow in this
+repository uses `pull_request_target` or `workflow_run`.
+See [GitHub changelog, 2026-11-02](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2)
+and [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
 
-**Do not “fix” authorship-hygiene by switching it to `pull_request`.** A
-`pull_request` workflow definition is taken from the PR merge ref, so a PR could
-rename a no-op job to the required `authorship-hygiene` context and bypass the
-gate (`AGENTS.md`). Keep `pull_request_target` so the workflow YAML comes from
-the trusted base; keep loading the scanner from the base SHA only; never execute
-PR head code.
+Rules that follow from that decision:
 
-Maintainer checklist:
+1. **No privileged PR trigger.** Do not add `pull_request_target` or
+   `workflow_run` workflows. A new one needs an explicit maintainer decision
+   recorded in `docs/DECISIONS.md` and review of the final diff.
+2. **No PR-controlled required gate posing as a trust control.** A normal
+   `pull_request` workflow definition comes from the PR merge ref, so a PR can
+   rename a no-op job to any required context. Required checks are therefore
+   *technical* checks (build, test, lint, scanners). Trust decisions stay
+   with the maintainer's manual Ready and squash merge (D-026).
+3. **Authorship / privacy scan.** The `authorship-hygiene` workflow was removed
+   (D-025). The scanner `.github/scripts/check-agent-attribution.py` and its
+   self-test (run by `build.yml`) stay. Run it on the merge candidate before the
+   manual squash (see *Authorship hygiene policy* below).
+4. **Labeler.** `labeler.yml` runs on `pull_request` for same-repository PRs
+   only. Labels it manages are path labels (see `.github/labeler.yml`); none of
+   them gates a merge or a validation lane. Fork PRs are not labeled
+   automatically (their token is read-only); the maintainer labels them by hand.
+5. **Verification.** `rg "pull_request_target|workflow_run" .github/workflows`
+   must return nothing on `develop`. Re-evaluate when GitHub changes the policy
+   or offers a base-trusted required-workflow mechanism for user-owned
+   repositories.
 
-1. **Inventory** workflows on `pull_request_target`. After governance
-   simplification the only ones are `.github/workflows/labeler.yml` and
-   `.github/workflows/authorship-hygiene.yml`. Confirm each uses read-only or
-   minimal scopes, does not `checkout` untrusted PR head code for execution,
-   and does not treat review comments as commands.
-2. **Actions event policy (required for merges):** Settings → Actions →
-   Policies (or org equivalent) → allow `pull_request_target` for this
-   repository (or the two workflows above). Without this, required
-   `authorship-hygiene` never posts success and Protect develop cannot merge.
-3. **Fork pull request workflows / token permissions:** Settings → Actions →
-   General. Prefer read-only `GITHUB_TOKEN` defaults. Record material policy
-   choices in `docs/DEVELOPMENT_PLAN.md`.
-4. **New workflows:** Any future `pull_request_target` or `workflow_run` that
-   could execute PR code requires explicit maintainer review of the final diff
-   and a recorded decision — see `AGENTS.md` hard rules and
-   [pr-workflow.md](pr-workflow.md) trust section.
-5. **Verification:** `rg pull_request_target .github/workflows` on `develop`;
-   open a throwaway PR and confirm `authorship-hygiene` completes (not
-   `startup_failure`). Re-run when GitHub announces policy changes.
-6. **After policy or scanner merges:** update or empty-commit open PR branches
-   so `pull_request_target` re-fires against the new base; do not assume old
-   failed/missing check results clear themselves.
+### Follow-ups
+
+- Parser fuzzers / sanitizers on nightly (out of the PR gate).
+- clang-tidy with a real Windows `compile_commands.json`.
+- After CodeQL is complete on every PR for several merges: tighten Protect
+  develop Code Scanning thresholds for CodeQL/Gitleaks to the strictest
+  supported values (do not change thresholds before that evidence).
+- Evaluate `security-extended` / `security-and-quality` for C++/JS in a
+  measured advisory window before expanding blocking query suites.
+- Evaluate dependency auto-merge separately only after review/ruleset behavior
+  is stable. The repository currently creates dependency PRs automatically but
+  does not auto-approve or auto-merge them.
 
 ## Automation reference
 
@@ -309,14 +318,10 @@ authority. All changes to workflows, gate scripts, AGENTS/review instructions,
 settings and security/authorship rules require explicit maintainer review of
 the final diff. This PR is itself in that category.
 
-The existing authorship workflow is retained: read-only permissions, scanner
-loaded from the base SHA via the Contents API (no `actions/checkout` of the PR
-workspace), PR commits/text inspected as data in a throwaway git mirror. Loading
-the scanner fails closed on every API, permission, transient, or 404 error;
-the scanner is on `develop`, so there is no bootstrap pass. Its
-`pull_request_target` path does not run PR code and it runs only on PR
-lifecycle/content changes; review/comment events do not retrigger it. This is not a universal
-trusted-policy guarantee. No new privileged trigger is introduced. Build errors use summaries/artifacts rather
+The former `authorship-hygiene` workflow (a `pull_request_target` job that loaded
+the scanner from the base SHA) was removed in D-025 because GitHub's default
+policy now blocks that trigger and Envy does not allow it. No privileged trigger
+exists. The scanner stays as a script (see *Authorship hygiene policy*). Build errors use summaries/artifacts rather
 than PR comments, removing the build token's PR write permission and extra
 subscription events. Approval tools disabled in Cursor are a product control;
 GitHub `pull-requests: write` itself does not distinguish comment from approval.
@@ -324,12 +329,24 @@ Verify actual tool/token exposure instead of claiming a prompt is a hard ACL.
 
 ## Authorship hygiene policy
 
-Canonical CI entry points:
+Entry points (no required GitHub check since D-025):
 
-- Workflow: `.github/workflows/authorship-hygiene.yml`
 - Scanner: `.github/scripts/check-agent-attribution.py`
-- Self-test: `.github/scripts/check-agent-attribution.selftest.sh` (also run from
-  `build.yml`)
+- Self-test: `.github/scripts/check-agent-attribution.selftest.sh` (run from
+  `build.yml`, so scanner regressions stay covered)
+- Local commit-message hook: `scripts/git-hooks/commit-msg` (installed by
+  `scripts/configure-git-noreply.sh`)
+- Pre-merge run on the merge candidate (maintainer or assistant, before the
+  manual squash):
+  `python3 .github/scripts/check-agent-attribution.py --from "$(git rev-parse origin/develop)" --to "$(git rev-parse HEAD)" --diff --pr-title <file> --pr-body <file>`
+  (the scanner requires full 40-character SHAs; title and body are read from files)
+
+The former `authorship-hygiene` workflow was retired (D-025): signature
+verification was already WARN-only, `pull_request_target` is blocked by GitHub's
+default policy, and a `pull_request` replacement would be PR-controlled. What the
+workflow added beyond native protection is the personal-email/privacy scan of PR
+text and added lines. That scan is now a pre-merge step; the manual curated
+squash (rule 16) remains the control that decides what enters `develop`.
 
 ### Severity levels
 
@@ -367,23 +384,15 @@ hard-code PR numbers or SHAs as exceptions.
 
 ### Revalidation after policy merge
 
-The workflow always loads the scanner from the **PR base SHA**. A policy change
-does not affect other open PRs until it is squash-merged into `develop` (or
-another base) and those PRs re-run against the new base.
+The scanner is run from the checked-out merge candidate, so a policy change
+applies to a PR as soon as that PR contains (or is updated with) the new
+`develop`.
 
 After merging an authorship-policy PR:
 
 1. Ensure the squash commit is on `origin/develop`.
-2. For each affected open PR (for example one that previously failed on a
-   trusted bot identity, or that still shows a missing/`startup_failure`
-   `authorship-hygiene` context): update the PR branch with `develop`
-   (`gh pr update-branch <n>` or equivalent) **or** push an empty commit so
-   `pull_request_target` fires with the new base SHA. Prefer a new synchronize
-   event over “Re-run jobs” alone when the trigger or base policy changed —
-   reruns keep the original event payload.
-3. Confirm `authorship-hygiene` uses `Using authorship checker from base <new>`
-   in the log and that FAIL/WARN outcomes match the new policy.
-4. Do not rewrite existing branch history unless a true FAIL (privacy/forgery)
+2. Update affected open PR branches with `develop` before their pre-merge run.
+3. Do not rewrite existing branch history unless a true FAIL (privacy/forgery)
    remains after revalidation.
 
 ### Open-source practice notes (non-binding)
