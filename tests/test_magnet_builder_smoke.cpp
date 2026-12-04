@@ -63,6 +63,36 @@ static bool test_magnet_no_btih_without_bth()
 	return ! contains( strMagnet, L"urn:btih" );
 }
 
+// A malformed BTH is never advertised as a btih topic; the two valid v1
+// encodings (40 hex, 32 base32) are accepted in either letter case.
+static bool test_magnet_rejects_malformed_bth()
+{
+	const wchar_t* aBad[] =
+	{
+		L"zz",											// too short, not a hash
+		L"fedcba9876543210fedcba9876543210fedcba9",		// 39 hex
+		L"fedcba9876543210fedcba9876543210fedcba980",	// 41 hex
+		L"fedcba9876543210fedcba9876543210fedcba9g",	// 40 chars, non-hex
+		L"MFRGGZDFMZTWQ2LKNNWG23TPOBYXE431",			// 32 chars, '1' is not base32
+		L"fedcba98 6543210fedcba9876543210fedcba98",	// embedded space
+	};
+
+	for ( size_t i = 0 ; i < sizeof( aBad ) / sizeof( aBad[0] ) ; ++i )
+	{
+		const std::wstring strMagnet = BuildMagnetQuery( L"f", L"1", NULL, NULL, NULL, NULL, aBad[i] );
+		if ( contains( strMagnet, L"urn:btih" ) )
+			return false;
+	}
+
+	const std::wstring strBase32 = BuildMagnetQuery( L"f", L"1", NULL, NULL, NULL, NULL,
+		L"MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U" );
+	const std::wstring strUpperHex = BuildMagnetQuery( L"f", L"1", NULL, NULL, NULL, NULL,
+		L"FEDCBA9876543210FEDCBA9876543210FEDCBA98" );
+
+	return contains( strBase32, L"xt=urn:btih:MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U" ) &&
+		contains( strUpperHex, L"xt=urn:btih:FEDCBA9876543210FEDCBA9876543210FEDCBA98" );
+}
+
 // A bitprint supersedes lone SHA-1 or Tiger topics; SHA-1 alone still emits.
 static bool test_magnet_bitprint_priority()
 {
@@ -122,6 +152,8 @@ void register_magnet_builder_smoke_tests( TestSuite& suite )
 		test_magnet_md5_and_btih_distinct );
 	suite.add_test( "magnet_no_btih_without_bth",
 		test_magnet_no_btih_without_bth );
+	suite.add_test( "magnet_rejects_malformed_bth",
+		test_magnet_rejects_malformed_bth );
 	suite.add_test( "magnet_bitprint_priority",
 		test_magnet_bitprint_priority );
 	suite.add_test( "magnet_shape_and_order",
