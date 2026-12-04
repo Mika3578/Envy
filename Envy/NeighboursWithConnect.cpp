@@ -1018,6 +1018,11 @@ void CNeighboursWithConnect::Maintain()
 		// If we don't have enough hubs for this protocol
 		if ( nCount[ nProtocol ][ ntHub ] < nLimit[ nProtocol ][ ntHub ] )
 		{
+			// An ED2K server login before UPnP has mapped the listen port gets a
+			// LowID: wait for the mapping result, at most PORT_MAPPING_LOGIN_WAIT_MS.
+			if ( nProtocol == PROTOCOL_ED2K && Network.IsAwaitingPortMapping() )
+				continue;
+
 			// Don't try to connect to G1 right away, wait a few seconds to reduce the number of connections
 			if ( nProtocol != PROTOCOL_G2 && Settings.Gnutella2.Enabled )
 			{

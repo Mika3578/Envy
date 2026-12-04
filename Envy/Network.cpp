@@ -34,6 +34,7 @@
 #include "UPnPFinder.h"
 #include "Firewall.h"
 #include "NetworkJobValidate.h"
+#include "PortMappingConnectPolicy.h"
 
 #include "CrawlSession.h"
 #include "SearchManager.h"
@@ -118,6 +119,7 @@ CNetwork::CNetwork()
 	, m_bConnected			( false )
 	, m_bUPnPPortsForwarded	( TRI_UNKNOWN )
 	, m_tUPnPMap			( 0 )
+	, m_tPortMappingWait	( 0 )
 {
 	m_pHost.sin_family = AF_INET;
 	m_sAddress.Format( L"0.0.0.0:%u" + Settings.Connection.InPort );
@@ -858,6 +860,12 @@ void CNetwork::OnRun()
 					// Bind first, then start async NAT (D-011 / #141)
 					if ( Settings.Connection.EnableUPnP )
 					{
+						const DWORD tMapStart = GetTickCount();
+						m_tPortMappingWait = tMapStart ? tMapStart : 1;
+						if ( Settings.eDonkey.Enabled )
+							theApp.Message( MSG_INFO, L"eDonkey server login deferred until UPnP port mapping completes (at most %u s).",
+								PORT_MAPPING_LOGIN_WAIT_MS / 1000u );
+
 						oLock.Unlock();
 						MapPorts();
 						continue;
@@ -1625,6 +1633,20 @@ void CNetwork::DeletePorts()
 
 	m_bUPnPPortsForwarded = TRI_UNKNOWN;
 	m_tUPnPMap = 0;
+	m_tPortMappingWait = 0;
+}
+
+bool CNetwork::IsAwaitingPortMapping() const
+{
+	// MapPorts() moves to the next method tier after a failure, so a failure
+	// below UPNP_MAX is still pending; only a failure of the last tier is final.
+	PortMappingProgress eProgress = PortMappingProgress::Pending;
+	if ( m_bUPnPPortsForwarded == TRI_TRUE )
+		eProgress = PortMappingProgress::Mapped;
+	else if ( m_bUPnPPortsForwarded == TRI_FALSE && m_nUPnPTier >= UPNP_MAX )
+		eProgress = PortMappingProgress::GaveUp;
+
+	return PortMappingDefersServerLogin( Settings.Connection.EnableUPnP, m_tPortMappingWait, GetTickCount(), eProgress );
 }
 
 void CNetwork::OnMapSuccess()
