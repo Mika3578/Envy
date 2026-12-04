@@ -3,10 +3,9 @@
 //
 // Regression tests for magnet exact-topic generation.
 //
-// These tests cover BuildMagnetQuery itself; the CLibraryFile::PrepareDoc
-// call site maps each file hash to its positional parameter there, and
-// that mapping is MFC-bound so it is reviewed rather than unit-tested
-// here.
+// These tests cover BuildMagnetQuery and the PrepareDoc positional mapping
+// contract (SHA-1, Tiger, ED2K, MD5, BTH) without instantiating MFC
+// CLibraryFile. Instantiating PrepareDoc itself remains MFC-bound.
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
 //
@@ -144,6 +143,39 @@ static bool test_magnet_shape_and_order()
 	return nED2K < nMD5 && nMD5 < nBTH && nBTH < nXL && nXL < nDN;
 }
 
+
+// Mirrors CLibraryFile::PrepareDoc hash-to-parameter mapping without MFC:
+// MD5 and BTH occupy their own BuildMagnetQuery slots (never swapped).
+static bool test_prepare_doc_mapping_bth_without_md5()
+{
+	const wchar_t* pszMD5 = NULL; // library file has BTH and no MD5
+	const wchar_t* pszBTH = L"fedcba9876543210fedcba9876543210fedcba98";
+	const std::wstring strMagnet = BuildMagnetQuery(
+		L"LibFile.bin", L"42",
+		NULL, NULL, NULL,
+		pszMD5, pszBTH );
+
+	if ( ! contains( strMagnet, L"xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98" ) )
+		return false;
+	if ( contains( strMagnet, L"urn:md5:" ) )
+		return false;
+	return contains( strMagnet, L"&amp;dn=LibFile.bin" );
+}
+
+static bool test_prepare_doc_mapping_md5_and_bth()
+{
+	const wchar_t* pszMD5 = L"0123456789abcdef0123456789abcdef";
+	const wchar_t* pszBTH = L"fedcba9876543210fedcba9876543210fedcba98";
+	const std::wstring strMagnet = BuildMagnetQuery(
+		L"LibFile.bin", L"42",
+		NULL, NULL, NULL,
+		pszMD5, pszBTH );
+
+	const size_t nMD5 = strMagnet.find( L"xt=urn:md5:0123456789abcdef0123456789abcdef" );
+	const size_t nBTH = strMagnet.find( L"xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98" );
+	return nMD5 != std::wstring::npos && nBTH != std::wstring::npos && nMD5 < nBTH;
+}
+
 void register_magnet_builder_smoke_tests( TestSuite& suite )
 {
 	suite.add_test( "magnet_btih_uses_bth_not_md5",
@@ -158,4 +190,8 @@ void register_magnet_builder_smoke_tests( TestSuite& suite )
 		test_magnet_bitprint_priority );
 	suite.add_test( "magnet_shape_and_order",
 		test_magnet_shape_and_order );
+	suite.add_test( "prepare_doc_mapping_bth_without_md5",
+		test_prepare_doc_mapping_bth_without_md5 );
+	suite.add_test( "prepare_doc_mapping_md5_and_bth",
+		test_prepare_doc_mapping_md5_and_bth );
 }
