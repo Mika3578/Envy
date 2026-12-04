@@ -73,3 +73,5 @@ void register_download_group_classification_smoke_tests(TestSuite& suite)
 			DownloadGroupFirstListedCompletionFolder( { L"", L"" } ).empty();
 	});
 }
+
+ENVY_REGISTER_TEST_MODULE(register_download_group_classification_smoke_tests);
