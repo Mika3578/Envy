@@ -13,6 +13,15 @@
 // TAG_SOURCEPORT 0xFD, TAG_SOURCEUPORT 0xFC, TAG_SERVERIP 0xFB,
 // TAG_SERVERPORT 0xFA, TAG_BUDDYHASH 0xF8, TAG_ENCRYPTION 0xF3.
 //
+// Framing compatibility:
+// - Envy↔eMule / Envy↔aMule: consume the inbound layout above; fail closed when
+//   declared Count does not consume the whole body (no trailing-byte smuggle).
+// - Envy↔Envy: the same Kad2 frame is used; there is no Envy-private SEARCH_RES
+//   dialect and no legacy alternate body layout to fall back to.
+// - Delivery also requires an outstanding request for the same peer, kind, and
+//   TargetID (FIND_NODE-style), so a peer asked for one hash cannot deliver
+//   results claimed for another.
+//
 // Search kind is taken from outstanding outbound search context, never inferred
 // solely from which tags happen to be present.
 //
