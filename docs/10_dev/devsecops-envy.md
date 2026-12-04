@@ -1,7 +1,8 @@
 # Envy DevSecOps map (cost-minimal, Windows-first)
 
-**Last Updated:** 2026-10-03
+**Last Updated:** 2026-12-04
 **Repo:** [Mika3578/Envy](https://github.com/Mika3578/Envy) (not upstream GetEnvy/Envy)
+**Required-check policy:** [ci-governance.md](ci-governance.md) (D-025)
 **Full measured CI audit:** [CI_AUDIT_2026-09.md](CI_AUDIT_2026-09.md)
 
 ## Principle
@@ -36,11 +37,13 @@ secret scanning.
 
 ## Merge blockers (develop ruleset)
 
-Target required status checks: Build x64 Release, Build Win32 Release,
-Lint build files, Vcpkg manifest sanity, Format Check, secret-scan,
-Analyze (c-cpp), Dependency review, and SonarCloud Code Analysis. Documentation Check and the
-duplicate gitleaks status remain visible as advisory checks; Protect develop
-does not require them as status contexts.
+**Nine** maintainer-retained required status checks (D-025): Build x64 Release,
+Build Win32 Release, Lint build files, Vcpkg manifest sanity, Format Check,
+secret-scan, Analyze (c-cpp), SonarCloud Code Analysis, and Dependency review.
+`authorship-hygiene` is **non-required**. Documentation Check and any duplicate
+Gitleaks status remain advisory; do not add a second Gitleaks required context
+beside `secret-scan` / Code Scanning. Promotion criteria and live drift:
+[ci-governance.md](ci-governance.md).
 
 SonarCloud Automatic Analysis exclusions for vendored trees:
 `docs/10_dev/sonarcloud-exclusions.md` / `.sonarcloud.properties`. Do not

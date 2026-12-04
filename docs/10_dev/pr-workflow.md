@@ -1,8 +1,10 @@
 # Pull request workflow and CI governance
 
-Last verified: 2026-10-01. Root `AGENTS.md` is canonical. The live Protect develop
-ruleset (16457466) is authoritative; the audit script reports drift without
-applying settings.
+Last verified: 2026-12-04. Root `AGENTS.md` is canonical. Required-check policy
+and promotion criteria: `docs/10_dev/ci-governance.md` (D-025). The live Protect
+develop ruleset (16457466) is authoritative until a maintainer applies the
+desired patch; `.github/scripts/audit-ruleset.py` reports drift without applying
+settings.
 
 ## Lifecycle and merge gates
 
@@ -23,10 +25,12 @@ bypass actors. Preserve these gates; this PR does not retire them.
 
 ## Required checks and reviews
 
-The eight required contexts are Build x64 Release, Build Win32 Release, Lint
-build files, Vcpkg manifest sanity, Format Check, secret-scan, Analyze (c-cpp),
-and SonarCloud Code Analysis. Code scanning and GitHub Code Quality are additional
-native rules, not replacements for those status contexts.
+The **nine** maintainer-retained required contexts are Build x64 Release, Build
+Win32 Release, Lint build files, Vcpkg manifest sanity, Format Check,
+secret-scan, Analyze (c-cpp), SonarCloud Code Analysis, and Dependency review.
+`authorship-hygiene` remains advisory (non-required). Code scanning and GitHub
+Code Quality are additional native rules, not replacements for those status
+contexts. Full table and promotion criteria: `docs/10_dev/ci-governance.md`.
 
 After every push, use `gh pr checks NUMBER --repo Mika3578/Envy --required
 --watch --fail-fast --interval 5`. Read failing job/provider diagnostics before

@@ -38,7 +38,8 @@
           { "context": "Format Check", "integration_id": 15368 },
           { "context": "secret-scan", "integration_id": 15368 },
           { "context": "Analyze (c-cpp)", "integration_id": 15368 },
-          { "context": "SonarCloud Code Analysis", "integration_id": 12526 }
+          { "context": "SonarCloud Code Analysis", "integration_id": 12526 },
+          { "context": "Dependency review", "integration_id": 15368 }
         ]
       }
     },
@@ -71,8 +72,14 @@
   "bypass_actors": [],
   "_envy_notes": {
     "ruleset_id": 16457466,
+    "required_contexts_policy": "Maintainer-retained nine contexts only (D-025 / docs/10_dev/ci-governance.md). Do not add authorship-hygiene, a duplicate Gitleaks status, Documentation Check, or AI promotional-signature gates.",
+    "authorship_hygiene": "Keep authorship-hygiene non-required. Workflow may still run and FAIL the job on privacy/forgery; it must not be a Protect develop required context. Live may temporarily still list it until a maintainer ruleset patch.",
     "sonarcloud": "Keep SonarCloud Code Analysis in required_status_checks until a separately reviewed governance PR retires it. Live ruleset already requires it (integration_id 12526).",
+    "dependency_review": "Dependency review is one of the nine retained required contexts (Actions integration_id 15368).",
+    "secret_scan": "secret-scan already covers Gitleaks; do not add a second required Gitleaks context beside Code Scanning alerts.",
     "code_quality_rule": "Keep the active GitHub Code Quality severity=all gate. This PR does not retire or weaken it.",
+    "code_scanning_thresholds": "Desired JSON keeps medium_or_higher / errors_and_warnings; live may already use all/all. Tighten or align only in a reviewed governance PR after evidence.",
+    "apply_live": "Versioned desired JSON is the policy mirror. Do not patch the live ruleset from automation; maintainer applies after review (issue #93).",
     "repository_settings": {
       "allow_auto_merge": false,
       "squash_merge_commit_title": "PR_TITLE",

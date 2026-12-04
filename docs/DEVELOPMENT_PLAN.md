@@ -1,6 +1,15 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-04
+
+- **Changelog Entry:** 2026-12-04 — CI governance sync (D-025): record the
+  maintainer-retained **nine** Protect develop required contexts (builds x64/
+  Win32, Lint build files, Vcpkg manifest sanity, Format Check, secret-scan,
+  Analyze (c-cpp), SonarCloud Code Analysis, Dependency review); keep
+  `authorship-hygiene` non-required; forbid duplicate Gitleaks and AI
+  promotional-signature required gates; document promotion criteria and the
+  CI evolution roadmap against existing issues only. Versioned mirrors updated;
+  live ruleset untouched (#93). Canonical: `docs/10_dev/ci-governance.md`.
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 
@@ -290,14 +299,16 @@
 - **Branch protection:** `Protect develop` requires pull requests, linear
   history, conversation resolution, code
   scanning (CodeQL+Gitleaks), passing required checks, squash-only, and blocks
-  force-pushes/deletions. Desired status contexts are listed in
-  `.github/rulesets/protect-develop.desired.json` (live may still list Sonar
-  until post-merge migration). There is **no** PR Gate poller — native workflow
-  conclusions are the merge gate. See `docs/10_dev/pr-workflow.md`.
-- **Approval mismatch (verified 2026-10-07):** live `Protect develop` requires
-  zero approving reviews; repository policy still requires one independent
-  approval and a human approval for privileged governance paths. This PR
-  records the discrepancy without changing the live ruleset.
+  force-pushes/deletions. Desired **nine** status contexts (D-025) are listed in
+  `.github/rulesets/protect-develop.desired.json` and explained in
+  `docs/10_dev/ci-governance.md`. Live may temporarily still require
+  `authorship-hygiene` until a maintainer ruleset patch (#93). There is **no**
+  PR Gate poller — native workflow conclusions are the merge gate. See
+  `docs/10_dev/pr-workflow.md`.
+- **Approval mismatch (re-verified 2026-12-04):** live `Protect develop` still
+  reports zero approving reviews; repository policy still requires one
+  independent approval and a human approval for privileged governance paths.
+  Docs/desired JSON record the discrepancy without changing the live ruleset.
 - CI uses a two-speed model: change-aware PR jobs for Windows/Remote/deps plus
   full integration on `develop` / scheduled analysis. Every PR always runs
   CodeQL Analyze (c-cpp), (javascript-typescript), (python), and (actions), plus blocking Format
@@ -363,6 +374,30 @@ Policy: specification first, interoperability implementation second. See D-008 i
 ### Blocked / At Risk
 - Full CMake parity with Visual Studio build graph.
 - Dependency refresh for older vendored components without regressions.
+
+## CI evolution roadmap
+
+Durable sequencing for future CI controls. **Do not implement these gates in
+this governance sync.** Promote a check to required only after the criteria in
+`docs/10_dev/ci-governance.md` (D-025). Reuse existing issues — never open
+duplicates for the same track.
+
+1. **Progressive fuzzing** for untrusted parsers/network/file inputs — [#229](https://github.com/Mika3578/Envy/issues/229). Start advisory/nightly; seed corpora from parser regressions.
+2. **AddressSanitizer / UndefinedBehaviorSanitizer** where targets actually compile — [#229](https://github.com/Mika3578/Envy/issues/229) with the portable test seam [#91](https://github.com/Mika3578/Envy/issues/91). Do not force sanitizers onto full MFC MSBuild until compatible.
+3. **Parser and protocol regression tests** (deterministic, first-party) — [#91](https://github.com/Mika3578/Envy/issues/91).
+4. **Interop evidence** (operator or future deterministic harnesses; never treat dry-run alone as live peer proof):
+   - ED2K / Kad — [#160](https://github.com/Mika3578/Envy/issues/160)
+   - Gnutella / Gnutella2 — [#162](https://github.com/Mika3578/Envy/issues/162)
+   - BitTorrent — [#507](https://github.com/Mika3578/Envy/issues/507)
+   - NMDC / DC — [#508](https://github.com/Mika3578/Envy/issues/508)
+5. **MFC-independent portable tests** and EnvyCore boundary — [#91](https://github.com/Mika3578/Envy/issues/91), [#161](https://github.com/Mika3578/Envy/issues/161) (D-013 / D-015).
+6. **Retire `Build Win32 Release` as a required context** only after Stage B validation then Stage C removal — [#454](https://github.com/Mika3578/Envy/issues/454) then [#455](https://github.com/Mika3578/Envy/issues/455) (D-024). Coordinate the Protect develop context removal in the same governance change; never drop the live required check first.
+7. **Progressive Linux x64 and macOS ARM64 CI** — advisory until portable code compiles and tests stay green; then consider promotion under D-025. Platforms: D-012 / D-015 / `docs/20_arch/PORTABILITY_PLAN.md`; extraction [#161](https://github.com/Mika3578/Envy/issues/161).
+
+Related (not a compile gate): independent merge-readiness verifier — [#506](https://github.com/Mika3578/Envy/issues/506).
+
+A Draft deferred Windows build context is **never** evidence of a successful
+compilation or EnvyTests run.
 
 ## Roadmap
 
@@ -454,7 +489,8 @@ Do not reuse [#102](https://github.com/Mika3578/Envy/issues/102) (CI runner late
 ### Phase 2 — Build/Quality Convergence (P1)
 - [x] Define CMake migration boundary and milestones — **clarified 2026-09-18**: full-app CMake low priority; portable `EnvyCore`/HashLib/tests/headless CMake is foundational (D-015 / `PORTABILITY_PLAN.md`). Implementation still open under #91/#161.
 - [ ] Reduce duplicated CI workflow logic (2d)
-- [ ] Promote selected static-analysis checks to required gates (2d)
+- [ ] Promote selected static-analysis checks to required gates only via D-025 / `docs/10_dev/ci-governance.md` (2d)
+- [ ] Execute the [CI evolution roadmap](#ci-evolution-roadmap) tracks without duplicating issues; keep new jobs advisory until promotion criteria are met
 - [ ] Bootstrap non-Windows CI only after portable tests exist (Linux x86_64, then macOS ARM64); keep jobs advisory until green
 
 ### Phase 3 — Architecture Hardening (P2)
@@ -547,6 +583,7 @@ eMule/aMule interop. No Kad code changes in the SecureIdent safe-disable work.
 - Archive legacy `.vcproj` files once migration is complete
 
 ## Decisions Log
+- **2026-12-04 / D-025:** Nine Protect develop required contexts retained; `authorship-hygiene` non-required; CI promotion criteria + evolution roadmap documented in `docs/10_dev/ci-governance.md` (live ruleset untouched; #93).
 - **2026-09-19:** Remote automation (D-017, D-018): native REST `/api/v1` as source of truth; inbound API on Windows HTTP Server API (`http.sys`) dedicated port, not `CRemote`/P2P HTTP; outbound Torznab via `CHttpRequest`; first *arr adapter is a qBittorrent Web API v2 **subset**. Details: `docs/20_arch/AUDIT_REMOTE_API_2026-09.md`.
 - **2026-09-19 / #354:** Hybrid crash reporting — **x64** uses BugSplat SDK v8.0.0 (`ThirdParty/BugSplat`, `/MT` static lib + out-of-process monitor); **Win32** keeps Crashpad (vcpkg, local DB, upload off). Not Sentry Native, Breakpad, CrashRpt, or homemade `MiniDumpWriteDump`. Canonical: `docs/10_dev/crash-reporting.md` (D-019, D-020).
 - **2026-09-18:** Adopt cross-platform foundations (D-012…D-015): EnvyCore + platform abstraction + retained MFC Windows frontend; Linux/macOS `planned` not `supported`; Win32 legacy Stage A only; CMake portable slice prioritized over full-app CMake. Canonical doc: `docs/20_arch/PORTABILITY_PLAN.md`. Open question #1 resolved toward multi-OS **as a long-term target**, with Windows-first delivery.

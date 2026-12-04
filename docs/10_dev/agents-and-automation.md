@@ -1,6 +1,6 @@
 # Envy Development Agents & Automation
 
-**Last Updated:** 2026-10-03
+**Last Updated:** 2026-12-04
 
 ## What exists today
 
@@ -68,17 +68,19 @@ must not recreate Code Scanning "configuration not found"). Format Check uses
 LLVM `clang-format-diff` on `base...head` hunks under `Envy/`, `TorrentEnvy/`,
 `HashLib/` with pinned `clang-format-18`.
 
-### Required `develop` contexts (live ruleset)
+### Required `develop` contexts (desired policy)
 
-Do not rename these without a maintainer ruleset update. Use the correct
-GitHub App `integration_id` when editing the ruleset (Actions `15368`,
-SonarCloud `12526`, GHAS/gitleaks `57789`).
+Canonical table, promotion criteria, and live-vs-desired drift notes:
+[`ci-governance.md`](ci-governance.md) (D-025). Do not rename contexts without
+a maintainer ruleset update. Use the correct GitHub App `integration_id` when
+editing the ruleset (Actions `15368`, SonarCloud `12526`).
 
-The target native contexts are `Build x64 Release`, `Build Win32 Release`,
-`Lint build files`, `Vcpkg manifest sanity`, `Format Check`, `secret-scan`,
-`Analyze (c-cpp)`, `Dependency review`, and `SonarCloud Code Analysis`. Documentation Check and
-the GHAS gitleaks status remain visible but are advisory duplicates; the live
-Protect develop ruleset no longer requires them as status contexts.
+The **nine** maintainer-retained native contexts are `Build x64 Release`,
+`Build Win32 Release`, `Lint build files`, `Vcpkg manifest sanity`,
+`Format Check`, `secret-scan`, `Analyze (c-cpp)`, `SonarCloud Code Analysis`,
+and `Dependency review`. `authorship-hygiene` runs for privacy/provenance but
+**must stay non-required**. Documentation Check and any duplicate Gitleaks
+status remain advisory; do not re-add them beside `secret-scan` / Code Scanning.
 
 Cheap Draft PRs still **emit** `Build x64 Release` and
 `Build Win32 Release` as success no-ops on `ubuntu-latest` when `pr-phase`
@@ -174,7 +176,10 @@ Maintainer checklist:
 
 ### Follow-ups
 
-- Parser fuzzers / sanitizers on nightly (out of the PR gate).
+- CI evolution (fuzzing, sanitizers, parser/interop/portable tests, Win32
+  retirement, Linux/macOS CI) is sequenced in `docs/DEVELOPMENT_PLAN.md` and
+  `docs/10_dev/ci-governance.md` against existing issues only — no duplicate
+  trackers.
 - clang-tidy with a real Windows `compile_commands.json`.
 - After CodeQL is complete on every PR for several merges: tighten Protect
   develop Code Scanning thresholds for CodeQL/Gitleaks to the strictest
@@ -184,9 +189,9 @@ Maintainer checklist:
 - Evaluate dependency auto-merge separately only after review/ruleset behavior
   is stable. The repository currently creates dependency PRs automatically but
   does not auto-approve or auto-merge them.
-- Before 2026-11-02: complete the
+- Keep the
   [`pull_request_target` maintainer checklist](#github-pull_request_target-execution-policy-deadline-2026-11-02)
-  and record any org/repo execution-policy choice.
+  current when GitHub Actions event policy changes (authorship + labeler).
 
 ## Automation reference
 
@@ -328,6 +333,13 @@ Verify actual tool/token exposure instead of claiming a prompt is a hard ACL.
 
 ## Authorship hygiene policy
 
+**Merge-gate role:** advisory only under D-025. Protect develop must **not**
+list `authorship-hygiene` as a required status context. The workflow may still
+run on PRs; FAIL outcomes fail the job for privacy/forgery, but AI promotional
+signatures stay WARN and must not become a required check. Privacy controls
+(GitHub noreply identity, local commit-msg allowlisting) remain. Details:
+[`ci-governance.md`](ci-governance.md).
+
 Canonical CI entry points:
 
 - Workflow: `.github/workflows/authorship-hygiene.yml`
@@ -448,5 +460,6 @@ the PR and ignored `.local/DEV_TRACKER.md`; summarize strategic blockers in
 
 ## Related
 
+- [CI governance](ci-governance.md) · [DevSecOps map](devsecops-envy.md) · [PR workflow](pr-workflow.md)
 - [Guide](guide.md) · [Build](build.md) · [Status](status.md) · [AI Coding Guide](ai-coding-guide.md)
 - [GitHub Issues](https://github.com/Mika3578/Envy/issues) · [Discussions](https://github.com/Mika3578/Envy/discussions)

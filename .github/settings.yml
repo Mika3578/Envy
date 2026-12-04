@@ -234,7 +234,9 @@ branches:
         require_code_owner_reviews: false
       required_status_checks:
         strict: true
-        # Exact contexts required by the live Protect develop ruleset.
+        # Maintainer-retained nine contexts (D-025 / docs/10_dev/ci-governance.md).
+        # Intentionally omits authorship-hygiene (advisory) and duplicate Gitleaks.
+        # Live Protect develop may drift until a maintainer ruleset patch (#93).
         contexts:
           - "Build x64 Release"
           - "Build Win32 Release"

@@ -108,13 +108,18 @@ changed lines — mandatory for any edit touching legacy-encoded sources.
 
 ## Check → workflow map
 
-| Check | Workflow / job | Runs on Linux CI? |
-| --- | --- | --- |
-| `Lint build files` (incl. all self-tests above) | `build.yml` → `lint-build-files` | yes |
-| `Format Check` | `code-quality.yml` → `lint-check` | yes |
-| `Vcpkg manifest sanity` | `dependency-review.yml` | yes |
-| `secret-scan` (gitleaks) | `security.yml` | yes |
-| `Analyze (c-cpp)` | `codeql.yml` (PRs use `build-mode: none`) | yes |
-| `Build x64 Release` / `Build Win32 Release` | `build.yml` (Windows steps deferred in Draft) | no (Windows runners) |
-| `Static Analysis` (MSVC `/analyze`) | `code-quality.yml` | no |
-| Sonar / Gitleaks scans | external / `code_scanning` ruleset | n/a |
+| Check | Workflow / job | Runs on Linux CI? | Required (D-025)? |
+| --- | --- | --- | --- |
+| `Lint build files` (incl. all self-tests above) | `build.yml` → `lint-build-files` | yes | yes |
+| `Format Check` | `code-quality.yml` → `lint-check` | yes | yes |
+| `Vcpkg manifest sanity` | `dependency-review.yml` | yes | yes |
+| `Dependency review` | `dependency-review.yml` | yes | yes |
+| `secret-scan` (gitleaks) | `security.yml` | yes | yes |
+| `Analyze (c-cpp)` | `codeql.yml` (PRs use `build-mode: none`) | yes | yes |
+| `SonarCloud Code Analysis` | SonarCloud App | n/a | yes |
+| `Build x64 Release` / `Build Win32 Release` | `build.yml` (Windows steps deferred in Draft) | no (Windows runners) | yes (deferred ≠ build) |
+| `authorship-hygiene` | `authorship-hygiene.yml` | yes | **no** (advisory) |
+| `Static Analysis` (MSVC `/analyze`) | `code-quality.yml` | no | no |
+| Code Scanning Gitleaks alerts | ruleset `code_scanning` | n/a | native rule, not a duplicate status context |
+
+Policy detail: `docs/10_dev/ci-governance.md`.
