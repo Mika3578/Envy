@@ -31,20 +31,20 @@
 // must not be advertised as one.
 inline bool IsWellFormedBtih(const wchar_t* pszBTH)
 {
-	if ( ! pszBTH ) return false;
+	if (!pszBTH) return false;
 
 	size_t nLength = 0;
 	bool bHex = true, bBase32 = true;
-	for ( const wchar_t* p = pszBTH ; *p ; ++p, ++nLength )
+	for (const wchar_t* p = pszBTH; *p; ++p, ++nLength)
 	{
 		const wchar_t c = *p;
-		if ( ! ( ( c >= L'0' && c <= L'9' ) || ( c >= L'a' && c <= L'f' ) || ( c >= L'A' && c <= L'F' ) ) )
+		if (!((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') || (c >= L'A' && c <= L'F')))
 			bHex = false;
-		if ( ! ( ( c >= L'A' && c <= L'Z' ) || ( c >= L'a' && c <= L'z' ) || ( c >= L'2' && c <= L'7' ) ) )
+		if (!((c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || (c >= L'2' && c <= L'7')))
 			bBase32 = false;
 	}
 
-	return ( nLength == 40 && bHex ) || ( nLength == 32 && bBase32 );
+	return (nLength == 40 && bHex) || (nLength == 32 && bBase32);
 }
 
 inline std::wstring BuildMagnetQuery(
