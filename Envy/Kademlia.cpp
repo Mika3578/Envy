@@ -327,7 +327,21 @@ void CKademlia::OnTimer()
 	KadIdCopy(refreshTarget, action.refreshTarget);
 	const bool doPing = action.ping;
 	const bool doRefresh = action.refresh;
+	const bool udpFwDialsQueued = !m_pendingUdpFwDials.empty();
 	oLock.Unlock();
+
+	// Only CEDClients::OnRun dials the queued UDP firewall test contacts, on the
+	// Transfers thread, and CTransfers::OnCheckExit stops that thread when there
+	// are no downloads and no ED2K/DC clients. Restart it while dials wait. The
+	// Transfers lock is taken after the Kad lock is released: CEDClients::OnRun
+	// holds EDClients and Transfers when it takes the Kad lock. A busy lock is
+	// retried on the next tick.
+	if (udpFwDialsQueued && Network.IsConnected())
+	{
+		CSingleLock oTransfersLock(&Transfers.m_pSection, FALSE);
+		if (oTransfersLock.Lock(50))
+			Transfers.StartThread();
+	}
 
 	if (doPing)
 	{
@@ -1756,6 +1770,16 @@ void CKademlia::ClearPendingUdpFwDials()
 	m_pendingUdpFwDials.clear();
 }
 
+// Called with the Kad lock held. Dials selected before the tester's last round
+// reset can neither be matched nor counted (KadUdpFwDropStaleDials).
+void CKademlia::DropStaleUdpFwDials()
+{
+	const size_t dropped = KadUdpFwDropStaleDials(m_pendingUdpFwDials, m_udpFirewall.Round());
+	if (dropped != 0)
+		theApp.Message(MSG_DEBUG, L"Kad2: dropped %u UDP firewall test contact(s) queued in an earlier round",
+		               (unsigned)dropped);
+}
+
 void CKademlia::ExpireUdpFirewallSearchTargets(DWORD now)
 {
 	for (size_t i = 0; i < KAD_UDPFW_SEARCH_TARGET_SLOTS; ++i)
@@ -1973,6 +1997,8 @@ void CKademlia::QueryNextUdpFirewallClient(DWORD now)
 	if (!m_bInitialized || Settings.Experimental.LAN_Mode != FALSE)
 		return;
 
+	DropStaleUdpFwDials();
+
 	const DWORD ownIpHost = ntohl(Network.m_pHost.sin_addr.S_un.S_addr);
 	auto inRoutingZone = [this](DWORD ipHost)
 	{ return RoutingZoneHasIp(ipHost); };
@@ -2005,6 +2031,7 @@ bool CKademlia::TakePendingUdpFwDial(KadUdpFwDial& out)
 		ClearPendingUdpFwDials();
 		return false;
 	}
+	DropStaleUdpFwDials();
 	if (m_pendingUdpFwDials.empty())
 		return false;
 	out = m_pendingUdpFwDials.front();

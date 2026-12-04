@@ -62,6 +62,8 @@
 #include <windows.h>
 #include "KadFirewallCheck.h"
 
+#include <algorithm>
+
 // KADEMLIA2_FIREWALLUDP (eMule opcodes.h:618).
 constexpr BYTE KAD_OP_FIREWALLUDP = 0x62;
 // OP_FWCHECKUDPREQ (0xA7) rides ED2K C2C TCP; the handler and sender use
@@ -707,3 +709,22 @@ private:
 		return oldest;
 	}
 };
+
+// Queued dials (any item with a DWORD probeRound member, such as
+// CKademlia::KadUdpFwDial) belong to the round that selected them. A fresh
+// round (Kad start, listen-port change, ReCheck) clears the used-client list,
+// so an answer to a dial of an earlier round can no longer be matched and
+// would be dropped as Unrequested. Left in the queue, such dials also fill the
+// KAD_UDPFW_CLIENTS_TO_ASK slots: QueryNextClient then begins and cancels
+// every candidate of the new round, its lookups run out and the round never
+// gets a probe. Returns the number of dials removed.
+template<class DialVector>
+size_t KadUdpFwDropStaleDials(DialVector& dials, DWORD currentRound)
+{
+	const size_t before = dials.size();
+	dials.erase(std::remove_if(dials.begin(), dials.end(),
+	                           [currentRound](const typename DialVector::value_type& dial)
+	                           { return dial.probeRound != currentRound; }),
+	            dials.end());
+	return before - dials.size();
+}
