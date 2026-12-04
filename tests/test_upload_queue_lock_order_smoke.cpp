@@ -37,3 +37,5 @@ void register_upload_queue_lock_order_smoke_tests( TestSuite& suite )
 	suite.add_test( "upload_queue_position_allows_enqueue_policy",
 		test_queue_position_allows_enqueue_policy );
 }
+
+ENVY_REGISTER_TEST_MODULE(register_upload_queue_lock_order_smoke_tests);
