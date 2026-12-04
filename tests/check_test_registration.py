@@ -14,7 +14,9 @@ tests/modules/*.cpp wildcard) and reports, in MSBuild error format:
     registered in the same file;
   * a registration without a matching entry point in the same file;
   * a module registered from more than one file;
-  * an explicit ``register_*(suite)`` call left in test_main.cpp.
+  * an explicit ``register_*(suite)`` call left in test_main.cpp;
+  * two ClCompile items that share a case-insensitive object-file stem
+    (including out-of-tree and non-.cpp sources such as Unpacker/*.c).
 """
 
 from __future__ import annotations
@@ -28,7 +30,14 @@ PROJECT = TESTS_DIR / "EnvyTests.vcxproj"
 MAIN = "test_main.cpp"
 
 ITEM = re.compile(r'<ClCompile\s+Include="([^"]+)"')
-ENTRY = re.compile(r"^(?P<static>static\s+)?void\s+(?P<name>register_\w+)\s*\(\s*TestSuite\s*&[^)]*\)\s*(?:\{.*)?$", re.M)
+# Entry points may break the parameter list across lines. Do not anchor the
+# closing parenthesis to a single physical line, or an unregistered multiline
+# signature is missed and its tests never run.
+ENTRY = re.compile(
+    r"(?P<static>static\s+)?void\s+(?P<name>register_\w+)\s*"
+    r"\(\s*TestSuite\s*&[^)]*\)",
+    re.M,
+)
 REGISTRATION = re.compile(r"^\s*ENVY_REGISTER_TEST_MODULE\(\s*(?P<name>\w+)\s*\)\s*;", re.M)
 EXPLICIT_CALL = re.compile(r"^\s*(?P<name>register_\w+)\s*\(\s*suite\s*\)\s*;", re.M)
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
@@ -45,34 +54,49 @@ def line_of(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
-def project_sources() -> list[pathlib.Path]:
+def resolve_project_item(include: str) -> list[pathlib.Path]:
+    """Expand one ClCompile Include path relative to tests/."""
+    include = include.replace("\\", "/")
+    if "*" in include:
+        return sorted(TESTS_DIR.glob(include))
+    return [TESTS_DIR / include]
+
+
+def project_compile_items() -> list[pathlib.Path]:
+    """Every ClCompile path EnvyTests builds (for object-stem collisions)."""
     sources: list[pathlib.Path] = []
     for include in ITEM.findall(PROJECT.read_text(encoding="utf-8-sig")):
-        include = include.replace("\\", "/")
-        if include.startswith("..") or not include.endswith(".cpp"):
-            continue
-        if "*" in include:
-            sources.extend(sorted(TESTS_DIR.glob(include)))
-        else:
-            sources.append(TESTS_DIR / include)
+        sources.extend(resolve_project_item(include))
     return sources
+
+
+def module_sources(compile_items: list[pathlib.Path]) -> list[pathlib.Path]:
+    """In-tree .cpp sources that may define/register EnvyTests modules."""
+    return [
+        path
+        for path in compile_items
+        if path.suffix.lower() == ".cpp" and ".." not in path.relative_to(TESTS_DIR).parts
+    ]
 
 
 def main() -> int:
     errors: list[str] = []
     registered_in: dict[str, pathlib.Path] = {}
     object_names: dict[str, pathlib.Path] = {}
+    compile_items = project_compile_items()
 
     def error(path: pathlib.Path, line: int, message: str) -> None:
         errors.append(f"{path}({line}): error ENVYTESTREG: {message}")
 
-    for path in project_sources():
-        # EnvyTests writes every object file into one IntDir, so a module in
-        # tests/modules/ must not reuse the file name of another source.
+    # EnvyTests writes every object file into one IntDir, so stems collide
+    # across directory and extension (e.g. Unpacker/Extract.c vs modules/extract.cpp).
+    for path in compile_items:
         stem = path.stem.lower()
         if stem in object_names and object_names[stem] != path:
             error(path, 1, f"file name collides with {object_names[stem]} in the EnvyTests object directory")
         object_names.setdefault(stem, path)
+
+    for path in module_sources(compile_items):
         if not path.is_file():
             error(PROJECT, 1, f"compiled test source {path.name} does not exist")
             continue
