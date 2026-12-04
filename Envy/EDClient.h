@@ -120,7 +120,7 @@ public:
 	BOOL m_bUdpFwCheckClient;
 	BOOL m_bUdpFwCheckRequested;
 	DWORD m_nUdpFwCheckRound; // tester round captured at dial; stale closes must match
-	WORD m_nKadUDP; // Kad UDP port from the Hello UDPPORTS tag (high word), 0 = none
+	WORD m_nKadUDP;           // Kad UDP port from the Hello UDPPORTS tag (high word), 0 = none
 
 	BOOL		m_bOpenChat;
 	BOOL		m_bCommentSent;
