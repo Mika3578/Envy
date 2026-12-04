@@ -405,3 +405,5 @@ void register_kad_bootstrap_rotation_tests(TestSuite& suite)
 	suite.add_test("kad_bootstrap_batch_limit", test_batch_limit_bounds_the_budget);
 	suite.add_test("kad_bootstrap_backoff_survives_cap", test_backoff_survives_reaching_the_cap);
 }
+
+ENVY_REGISTER_TEST_MODULE(register_kad_bootstrap_rotation_tests);

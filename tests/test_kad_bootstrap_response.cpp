@@ -858,3 +858,5 @@ void register_kad_bootstrap_response_tests(TestSuite& suite)
 	suite.add_test("kad_response_spoof_keeps_timeout", test_spoofed_replies_do_not_hide_a_timeout);
 	suite.add_test("kad_response_twenty_silent_candidates_backoff", test_twenty_silent_candidates_follow_the_backoff_schedule);
 }
+
+ENVY_REGISTER_TEST_MODULE(register_kad_bootstrap_response_tests);
