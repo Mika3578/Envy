@@ -287,8 +287,6 @@
       <PreprocessorDefinitions>NOCRYPT;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemGroup>
-<ClCompile Include="..\Services\zlib\ioapi.c;..\Services\zlib\unzip.c;..\Services\zlib\zutil.c;..\Services\zlib\adler32.c;..\Services\zlib\crc32.c;..\Services\zlib\inftrees.c;..\Services\zlib\inffast.c;..\Services\zlib\inflate.c" />
-<ClInclude Include="test_repository_root.h" />
   <!-- New test modules go in tests\modules\ and are picked up here, so adding
        one edits neither this project nor test_main.cpp. Add the file on disk
        rather than through the IDE, which may expand the wildcard. -->
@@ -297,6 +295,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="test_framework.h" />
+    <ClInclude Include="test_repository_root.h" />
     <ClInclude Include="test_envy_rc_fixture.h" />
   </ItemGroup>
   <!-- A module whose entry point is never registered would compile and run no

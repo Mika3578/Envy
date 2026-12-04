@@ -129,3 +129,5 @@ void register_gzip_resources_smoke_tests(TestSuite& suite)
 		suite.add_test(entry.title, [file]() { return gzip_resource_matches_source(file); });
 	}
 }
+
+ENVY_REGISTER_TEST_MODULE(register_gzip_resources_smoke_tests);
