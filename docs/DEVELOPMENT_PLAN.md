@@ -16,12 +16,6 @@
 4. Record consequential decisions as a row in `docs/DECISIONS.md`.
 5. Close or refresh **Open Questions** explicitly.
 
-## Update Protocol
-1. Update **Last Updated** date on every meaningful change.
-2. Add a one-line entry to the changelog section above.
-3. Reflect status changes in **Current Status** and **Roadmap**.
-4. Record consequential technical decisions in **Decisions Log**.
-5. Close or refresh **Open Questions** explicitly.
 ## Repository Status (develop)
 
 Branch, merge-policy and protection details live in
