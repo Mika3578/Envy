@@ -10,7 +10,7 @@ Use this playbook to keep PRs small, reviewable, and operationally safe.
   - testing not performed
   - environment limitations
 - Never silently remove tests, coverage, workflows, docs, artifacts, or legacy files.
-- Update `CHANGELOG.md` under `[Unreleased]` for release/user-visible
+- Add a `changelog.d/<id>.<category>.md` fragment for release/user-visible changes (do not edit `CHANGELOG.md` directly; see `changelog.d/README.md`)
   behavior. Docs/rules/CI-only PRs may skip it when the PR states why
   and still updates `docs/DEVELOPMENT_PLAN.md` for strategic scope.
 - Update `docs/DEVELOPMENT_PLAN.md` for strategic/scope decisions.
@@ -97,7 +97,7 @@ Summary; do not enable auto-merge while that body must be supplied manually.
 - Report unchanged behavior intent and verification depth.
 
 ### Documentation expectations
-- Update plan/tracker/changelog if scope or sequencing changes.
+- Update plan/tracker and add a changelog fragment if scope or sequencing changes.
 
 ### Risk review expectations
 - Avoid broad refactors without explicit approved scope.
