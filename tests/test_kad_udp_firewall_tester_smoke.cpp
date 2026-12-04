@@ -582,6 +582,88 @@ static bool test_udpfw_query_next_never_exceeds_clients_to_ask()
 	return t.QueryNextClient(200, 0, kOwnId, none, dial) && dials == 3;
 }
 
+// Mirrors CKademlia::KadUdpFwDial: only probeRound matters to the helper.
+struct TestUdpFwDial
+{
+	DWORD ipHost = 0;
+	DWORD probeRound = 0;
+};
+
+static bool test_udpfw_drop_stale_dials_keeps_current_round_in_order()
+{
+	std::vector<TestUdpFwDial> dials = { { kPeerA, 1 }, { kPeerB, 2 }, { kPeerC, 1 }, { 0x0F0F0F0Fu, 2 } };
+	if (KadUdpFwDropStaleDials(dials, 2) != 2 || dials.size() != 2)
+		return false;
+	if (dials[0].ipHost != kPeerB || dials[1].ipHost != 0x0F0F0F0Fu)
+		return false;
+	// Nothing stale: nothing removed.
+	if (KadUdpFwDropStaleDials(dials, 2) != 0 || dials.size() != 2)
+		return false;
+	std::vector<TestUdpFwDial> empty;
+	return KadUdpFwDropStaleDials(empty, 7) == 0 && empty.empty();
+}
+
+// Live run of develop a7ac581: two dials were queued, the listen port changed
+// (OnKadStart) before the Transfers thread dialled them, and the stale pair
+// kept the queue full. Every candidate of the new round was begun and cancelled
+// by the full-queue dial callback, so the round never got a probe.
+static bool test_udpfw_round_reset_with_stale_queue_reselects_after_drop()
+{
+	KadUdpFirewallTester t;
+	t.OnKadStart(0);
+	std::vector<TestUdpFwDial> queue;
+	auto none = [](DWORD)
+	{ return false; };
+	auto enqueue = [&](const KadUdpFwPossible& c)
+	{
+		// Same cap as CKademlia::QueryNextUdpFirewallClient.
+		if (queue.size() >= KAD_UDPFW_CLIENTS_TO_ASK)
+			return false;
+		TestUdpFwDial d;
+		d.ipHost = c.ipHost;
+		d.probeRound = t.Round();
+		queue.push_back(d);
+		return true;
+	};
+
+	t.AddPossible(make_possible(kPeerA));
+	t.AddPossible(make_possible(kPeerB));
+	while (t.QueryNextClient(10, 0, kOwnId, none, enqueue))
+	{
+	}
+	if (queue.size() != KAD_UDPFW_CLIENTS_TO_ASK)
+		return false;
+	const DWORD oldRound = t.Round();
+
+	// Port change: fresh round, the queued pair is now stale.
+	t.OnKadStart(20);
+	if (t.Round() == oldRound || !t.NeedsProbeRequests())
+		return false;
+
+	// Without the drop the full queue swallows every candidate of the round.
+	t.AddPossible(make_possible(kPeerC));
+	if (t.QueryNextClient(30, 0, kOwnId, none, enqueue) || t.PossibleCount() != 0 || t.RunningCount() != 0)
+		return false;
+
+	// With the drop the new round's candidates are selected again.
+	if (KadUdpFwDropStaleDials(queue, t.Round()) != KAD_UDPFW_CLIENTS_TO_ASK || !queue.empty())
+		return false;
+	t.AddPossible(make_possible(0x0F0F0F0Fu));
+	t.AddPossible(make_possible(kPeerC));
+	while (t.QueryNextClient(40, 0, kOwnId, none, enqueue))
+	{
+	}
+	if (queue.size() != KAD_UDPFW_CLIENTS_TO_ASK || t.RunningCount() != KAD_UDPFW_CLIENTS_TO_ASK)
+		return false;
+	for (const TestUdpFwDial& d : queue)
+	{
+		if (d.probeRound != t.Round())
+			return false;
+	}
+	// An answer from a contact dialled in the earlier round stays unrequested.
+	return t.OnProbeResult(kPeerA, true, false, 50) == KadUdpFwResultStatus::Unrequested;
+}
+
 static bool test_udpfw_query_next_skips_ips_of_earlier_rounds_only_within_round()
 {
 	KadUdpFirewallTester t;
@@ -664,6 +746,8 @@ void register_kad_udp_firewall_tester_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_udpfw_query_next_cap", test_udpfw_query_next_never_exceeds_clients_to_ask);
 	suite.add_test("kad_udpfw_query_next_round_history", test_udpfw_query_next_skips_ips_of_earlier_rounds_only_within_round);
 	suite.add_test("kad_udpfw_timeout_from_search_start", test_udpfw_timeout_runs_from_search_start_without_any_probe);
+	suite.add_test("kad_udpfw_drop_stale_dials", test_udpfw_drop_stale_dials_keeps_current_round_in_order);
+	suite.add_test("kad_udpfw_round_reset_stale_queue", test_udpfw_round_reset_with_stale_queue_reselects_after_drop);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_kad_udp_firewall_tester_smoke_tests);
