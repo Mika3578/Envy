@@ -189,3 +189,5 @@ void register_dc_hub_uri_smoke_tests( TestSuite& suite )
 	suite.add_test( "dc_hub_unknown_scheme_never_a_host", test_unknown_scheme_never_a_host );
 	suite.add_test( "dc_hub_overlong_rejected", test_overlong_rejected );
 }
+
+ENVY_REGISTER_TEST_MODULE(register_dc_hub_uri_smoke_tests);
