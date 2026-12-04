@@ -195,3 +195,5 @@ void register_magnet_builder_smoke_tests( TestSuite& suite )
 	suite.add_test( "prepare_doc_mapping_md5_and_bth",
 		test_prepare_doc_mapping_md5_and_bth );
 }
+
+ENVY_REGISTER_TEST_MODULE(register_magnet_builder_smoke_tests);
