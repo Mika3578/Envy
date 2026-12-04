@@ -1020,7 +1020,7 @@ void CNeighboursWithConnect::Maintain()
 		{
 			// An ED2K server login before UPnP has mapped the listen port gets a
 			// LowID: wait for the mapping result, at most PORT_MAPPING_LOGIN_WAIT_MS.
-			if ( nProtocol == PROTOCOL_ED2K && Network.IsAwaitingPortMapping() )
+			if (nProtocol == PROTOCOL_ED2K && Network.IsAwaitingPortMapping())
 				continue;
 
 			// Don't try to connect to G1 right away, wait a few seconds to reduce the number of connections
