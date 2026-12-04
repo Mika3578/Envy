@@ -56,6 +56,20 @@ git config "$SCOPE" user.name "$login"
 git config "$SCOPE" user.email "$email"
 git config "$SCOPE" user.useConfigOnly true
 
+# Install into the repository hooks dir (git-common-dir/hooks), not
+# core.hooksPath. Global privacy wrappers that set hooksPath typically chain
+# to this path after their own checks.
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+hook_src="$script_dir/git-hooks/commit-msg"
+if [[ -f "$hook_src" ]] && git rev-parse --git-dir >/dev/null 2>&1; then
+	common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
+	hooks_dir="$common_dir/hooks"
+	mkdir -p "$hooks_dir"
+	cp "$hook_src" "$hooks_dir/commit-msg"
+	chmod +x "$hooks_dir/commit-msg"
+	echo "Installed local commit-msg hook (non-allowlisted trailer emails)."
+fi
+
 echo "Configured $SCOPE git identity:"
 echo "  user.name=$login"
 echo "  user.email=${userid}+${login}@users.noreply.github.com"

@@ -73,6 +73,9 @@ fx() { printf '%s@%s.%s' "$1" "$2" "$3"; }
 
 git init -q "$TMP/repo"
 cd "$TMP/repo"
+# Ignore a developer machine's global core.hooksPath (privacy wrappers).
+mkdir -p "$TMP/no-hooks"
+git config core.hooksPath "$TMP/no-hooks"
 git config user.email "ci@users.noreply.github.com"
 git config user.name "CI"
 git config commit.gpgsign false
@@ -167,6 +170,12 @@ if ! printf '%s\n' "$SCAN_OUT" | grep -q "attribution trailer Co-authored-by use
 	echo "$SCAN_OUT"
 	exit 1
 fi
+
+# --message-file path used by the local commit-msg hook.
+printf 'fix: personal coauthor\n\nCo-authored-by: Helper <%s>\n' "$(fx eve.test gmail com)" >"$TMP/msg-personal.txt"
+expect_fail "message-file rejects personal Co-authored-by" --message-file "$TMP/msg-personal.txt"
+printf 'fix: noreply coauthor\n\nCo-authored-by: Helper <58137747+tester@users.noreply.github.com>\n' >"$TMP/msg-noreply.txt"
+expect_pass "message-file allows human noreply Co-authored-by" --message-file "$TMP/msg-noreply.txt"
 
 echo three >file.txt
 git add file.txt

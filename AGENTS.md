@@ -255,7 +255,12 @@ Branch model:
       identity. Trusted automation accounts (GitHub Apps / verified runners
       on the scanner allowlist) are accepted with the provenance rules above;
       git name/email alone is forgeable and is not treated as cryptographic
-      authentication.
+      authentication. Agent environments (including Cursor cloud / cloud
+      agents) **must** run `scripts/configure-git-noreply.sh` before the first
+      commit on a clone. That script sets the noreply identity and installs a
+      local `commit-msg` hook that rejects attribution trailers
+      (`Co-authored-by`, …) whose email is not a GitHub noreply or allowlisted
+      address — the same allowlist as `authorship-hygiene`.
     - **Do not** publish personal email addresses in commits, PR titles or
       bodies, GitHub comments you write as the contributor, documentation,
       tests, CI scripts, or source comments. CI uses a positive allowlist

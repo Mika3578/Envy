@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Local commit-msg hook: reject non-allowlisted attribution trailer emails.
+# Installed by scripts/configure-git-noreply.sh. Same allowlist as
+# authorship-hygiene (.github/scripts/check-agent-attribution.py).
+set -euo pipefail
+
+msg_file="${1:?commit-msg hook requires the message file path}"
+
+root="$(git rev-parse --show-toplevel)"
+checker="$root/.github/scripts/check-agent-attribution.py"
+
+if [[ ! -f "$checker" ]]; then
+	echo "commit-msg: authorship checker missing at $checker" >&2
+	exit 1
+fi
+
+# Prefer python3; fall back to py -3 on Windows developer machines.
+if command -v python3 >/dev/null 2>&1; then
+	py=(python3)
+elif command -v py >/dev/null 2>&1; then
+	py=(py -3)
+else
+	echo "commit-msg: python3 is required to scan the commit message" >&2
+	exit 1
+fi
+
+exec "${py[@]}" "$checker" --message-file "$msg_file"

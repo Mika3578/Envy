@@ -972,6 +972,11 @@ def main() -> int:
         help="JSON object keyed by full SHA with GitHub provenance fields "
         "(author_login, author_type, verified, reason)",
     )
+    parser.add_argument(
+        "--message-file",
+        help="Scan a single commit message file (git commit-msg hook). "
+        "Rejects attribution trailers whose email is not allowlisted.",
+    )
     args = parser.parse_args()
     findings: list[Finding] = []
     meta_by_sha: dict[str, CommitGithubMeta] = {}
@@ -983,6 +988,13 @@ def main() -> int:
     if github_repo and not GITHUB_REPO_RE.fullmatch(github_repo):
         report(findings, SEVERITY_FAIL, "github repo must be owner/name")
         github_repo = None
+
+    if args.message_file:
+        msg_text = read_bounded_input_file(
+            args.message_file, "commit message", findings
+        )
+        if msg_text is not None:
+            scan_text(findings, "commit message", msg_text)
 
     if args.from_sha:
         try:

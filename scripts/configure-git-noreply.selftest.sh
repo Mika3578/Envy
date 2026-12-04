@@ -46,6 +46,9 @@ run_in_repo() {
 	local input="$2"
 	rm -rf "$tmp/repo"
 	git init -q "$tmp/repo"
+	# Ignore a developer machine's global core.hooksPath (privacy wrappers).
+	mkdir -p "$tmp/no-hooks"
+	git -C "$tmp/repo" config core.hooksPath "$tmp/no-hooks"
 	echo 0 > "$tmp/state"
 	(
 		cd "$tmp/repo"
@@ -67,6 +70,17 @@ expect_email() {
 # gh returns a usable identity: no prompt, canonical noreply email configured.
 run_in_repo ok ""
 expect_email "583231+octocat@users.noreply.github.com"
+
+# Local commit-msg hook must land in git-common-dir/hooks (chain target).
+hook_path="$(git -C "$tmp/repo" rev-parse --path-format=absolute --git-common-dir)/hooks/commit-msg"
+if [[ ! -x "$hook_path" ]]; then
+	echo "commit-msg hook was not installed at $hook_path" >&2
+	exit 1
+fi
+if ! grep -q "check-agent-attribution.py" "$hook_path"; then
+	echo "commit-msg hook does not invoke the authorship checker" >&2
+	exit 1
+fi
 
 # JSON error body, literal null, multi-line output and a non-numeric id all
 # fall through to the prompt, which then configures the same identity.
