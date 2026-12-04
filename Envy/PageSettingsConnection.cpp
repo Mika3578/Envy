@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "TransferSettingsLimits.h"
 #include "TransferConnectionCapacity.h"
+#include "ConnectionPortPolicy.h"
 #include "PageSettingsConnection.h"
 #include "DlgHelp.h"
 #include "Network.h"
@@ -264,9 +265,12 @@ void CConnectionSettingsPage::OnOK()
 
 	bool bOldEnableUPnP = Settings.Connection.EnableUPnP;
 	DWORD nOldInPort = Settings.Connection.InPort;
+	const bool bOldRandomPort = Settings.Connection.RandomPort;
+	const bool bRandomPort = ( m_bInRandom && m_nInPort == 0 );
 	Settings.Connection.FirewallState = m_wndCanAccept.GetCurSel();
 	Settings.Connection.InHost = m_sInHost;
-	Settings.Connection.InPort = m_nInPort < 65535 ? m_nInPort : 65535;
+	Settings.Connection.InPort = ConnectionSettingsInPortToStore( bOldRandomPort, bRandomPort, nOldInPort,
+		static_cast< DWORD >( m_nInPort < 65535 ? m_nInPort : 65535 ) );
 
 	// Obsolete for reference & deletion
 	//if ( m_bEnableUPnP && ( (DWORD)m_nInPort != Settings.Connection.InPort || ! Settings.Connection.EnableUPnP ) )
@@ -277,7 +281,7 @@ void CConnectionSettingsPage::OnOK()
 	//		Network.UPnPFinder->StartDiscovery();
 	//}
 
-	Settings.Connection.RandomPort = (m_bInRandom && m_nInPort == 0);
+	Settings.Connection.RandomPort = bRandomPort;
 	Settings.Connection.EnableUPnP = m_bEnableUPnP != FALSE;
 	Settings.Connection.InBind = m_bInBind != FALSE;
 	Settings.Connection.OutHost = m_sOutHost;
