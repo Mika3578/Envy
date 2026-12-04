@@ -176,10 +176,12 @@ accepts HASH16, STRING, UINT64/32/16/8, FLOAT32, and BSOB. An unknown
 type rejects the packet. A TagList is `<Count 1>` followed by that many
 tags.
 
-Envy's current `WriteEntryTags` / `ReadEntryTags` uses a private layout
-`<SourceID 16><IP 4><UDP 2><TCP 2><TagCount 1>[<TagId 1><TagLen 2><raw>]*`.
-That structure has no counterpart in the clients above and must not
-survive #427.
+Outbound `KADEMLIA2_SEARCH_RES` uses the eMule/aMule body
+(`<SenderID 16><TargetID 16><Count uint16>` then
+`<AnswerID 16><TagList>` per result) via `KadBuildSearchResBody` /
+`EmitSearchRes` (#427). The retired private `WriteEntryTags` slice
+(`<SourceID 16><IP 4><UDP 2><TCP 2><TagCount 1>[<TagId 1><TagLen 2><raw>]*`)
+must not reappear on the wire; the inbound parser still rejects it.
 
 ### PUBLISH packets
 
@@ -273,8 +275,9 @@ the table.
 ## Recommended implementation order
 
 1. Merge #526 (correct opcodes; fail closed on PUBLISH).
-2. **#427** — standard TagList codec, with golden vectors, used first
-   for SEARCH answers. Retire `WriteEntryTags` / `ReadEntryTags`.
+2. **#427** — outbound SEARCH_RES uses Kad2 `SenderID`/`TargetID`/`Count`
+   uint16 + `AnswerID` TagList (`KadBuildSearchResBody`); private
+   `WriteEntryTags` retired on the wire.
 3. **#428** — outbound `PUBLISH_SOURCE` (`0x44`) for a HighID node only
    (types 1/4). No storer yet.
 4. Outbound keyword publish (`0x43`), still no storer.
