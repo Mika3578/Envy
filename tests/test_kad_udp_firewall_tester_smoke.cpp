@@ -252,7 +252,7 @@ static bool test_udpfw_duplicate_result_ignored()
 static bool test_udpfw_client_closed_counts_failure()
 {
 	KadUdpFirewallTester t = make_running(1000);
-	if (t.OnProbeClientClosed(kPeerA, 1100) != KadUdpFwResultStatus::Accepted)
+	if (t.OnProbeClientClosed(kPeerA, t.Round(), 1100) != KadUdpFwResultStatus::Accepted)
 		return false;
 	// The remaining client answers success: round still opens.
 	if (t.OnProbeResult(kPeerB, true, false, 1200) != KadUdpFwResultStatus::Succeeded)
@@ -423,6 +423,17 @@ static bool test_udpfw_search_retry_only_without_candidates()
 	t.AddPossible(make_possible(kPeerA));
 	if (t.WantsNodeSearch(1000 + 3 * KAD_UDPFW_SEARCH_RETRY_MS))
 		return false;
+	// An in-flight probe also blocks another lookup (search budget).
+	KadUdpFirewallTester inflight;
+	inflight.OnKadStart(2000);
+	inflight.NoteNodeSearchStarted(2000);
+	if (!inflight.BeginProbeRequest(kPeerA, 2010))
+		return false;
+	if (inflight.WantsNodeSearch(2000 + KAD_UDPFW_SEARCH_RETRY_MS))
+		return false;
+	inflight.CancelProbeRequest(kPeerA);
+	if (!inflight.WantsNodeSearch(2000 + KAD_UDPFW_SEARCH_RETRY_MS))
+		return false;
 	// Bounded: three lookups per round.
 	KadUdpFirewallTester u;
 	u.OnKadStart(0);
@@ -433,6 +444,22 @@ static bool test_udpfw_search_retry_only_without_candidates()
 		u.NoteNodeSearchStarted(i * KAD_UDPFW_SEARCH_RETRY_MS);
 	}
 	return !u.WantsNodeSearch(10 * KAD_UDPFW_SEARCH_RETRY_MS);
+}
+
+static bool test_udpfw_stale_close_wrong_round_ignored()
+{
+	KadUdpFirewallTester t;
+	t.OnKadStart(1000);
+	const DWORD round1 = t.Round();
+	if (!t.BeginProbeRequest(kPeerA, 1010))
+		return false;
+	t.ReCheck(2000, false);
+	if (!t.BeginProbeRequest(kPeerA, 2010))
+		return false;
+	// Late close from the previous round must not finish the fresh probe.
+	if (t.OnProbeClientClosed(kPeerA, round1, 2020) != KadUdpFwResultStatus::Unrequested)
+		return false;
+	return t.RunningCount() == 1 && t.FinishedCount() == 0;
 }
 
 static bool test_udpfw_search_stops_when_round_finished()
@@ -628,6 +655,7 @@ void register_kad_udp_firewall_tester_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_udpfw_status_distinct", test_udpfw_result_status_values_distinct);
 	suite.add_test("kad_udpfw_search_once_per_round", test_udpfw_search_is_wanted_once_per_round);
 	suite.add_test("kad_udpfw_search_retry", test_udpfw_search_retry_only_without_candidates);
+	suite.add_test("kad_udpfw_stale_close_wrong_round", test_udpfw_stale_close_wrong_round_ignored);
 	suite.add_test("kad_udpfw_search_stops_when_done", test_udpfw_search_stops_when_round_finished);
 	suite.add_test("kad_udpfw_search_lifetime", test_udpfw_search_lifetime);
 	suite.add_test("kad_udpfw_possible_list", test_udpfw_possible_newest_first_bounded_deduped);

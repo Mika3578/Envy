@@ -369,7 +369,7 @@ public:
 	// True when a lookup for fresh test contacts should start now: the first
 	// one of a round as soon as the round runs (eMule Connected() /
 	// ReCheckFirewallUDP), later ones only when no answer has produced a
-	// candidate yet, nothing is in flight and the retry spacing passed.
+	// candidate yet, no probe is in flight, and the retry spacing passed.
 	bool WantsNodeSearch(DWORD now) const
 	{
 		if (!IsRunning())
@@ -378,7 +378,7 @@ public:
 			return true;
 		if (m_searchCount >= KAD_UDPFW_MAX_SEARCHES_PER_ROUND)
 			return false;
-		if (!NeedsProbeRequests() || m_possibleCount != 0)
+		if (!NeedsProbeRequests() || m_possibleCount != 0 || m_running != 0)
 			return false;
 		return KadTickElapsed(now, m_lastSearchAt, KAD_UDPFW_SEARCH_RETRY_MS);
 	}
@@ -502,6 +502,7 @@ public:
 		*slot = KadUdpFwUsedClient{};
 		slot->ipHost = ipHost;
 		slot->requestedAt = now;
+		slot->round = m_round;
 		slot->occupied = true;
 		++m_running;
 		// The first real request of a round starts the timeout clock.
@@ -576,9 +577,17 @@ public:
 	}
 
 	// eMule Disconnected() with KS_FWCHECK_UDP: the probe-request connection
-	// dropped after the request was sent — a valid failed test.
-	KadUdpFwResultStatus OnProbeClientClosed(DWORD ipHost, DWORD now)
+	// dropped after the request was sent — a valid failed test. The round id
+	// captured when the client was dialed must still match: after ReCheck the
+	// same IP may be asked again, and a late close from the previous client
+	// must not finish the fresh probe.
+	KadUdpFwResultStatus OnProbeClientClosed(DWORD ipHost, DWORD probeRound, DWORD now)
 	{
+		KadUdpFwUsedClient* slot = FindUsed(ipHost);
+		if (slot == nullptr)
+			return KadUdpFwResultStatus::Unrequested;
+		if (slot->round != probeRound)
+			return KadUdpFwResultStatus::Unrequested;
 		return OnProbeResult(ipHost, false, false, now);
 	}
 
@@ -622,6 +631,7 @@ private:
 	{
 		DWORD ipHost = 0;
 		DWORD requestedAt = 0;
+		DWORD round = 0;
 		bool answered = false;
 		bool succeeded = false;
 		bool occupied = false;

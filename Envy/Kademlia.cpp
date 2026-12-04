@@ -111,8 +111,10 @@ void CKademlia::Stop()
 	memset(m_ownId, 0, KAD_ID_SIZE);
 	m_firewall.OnKadStop();
 	m_udpFirewall.OnKadStop();
-	m_pendingUdpFwDials.clear();
+	ClearPendingUdpFwDials();
 	memset(m_udpFwSearchTarget, 0, KAD_ID_SIZE);
+	for (size_t i = 0; i < KAD_UDPFW_SEARCH_TARGET_SLOTS; ++i)
+		m_udpFwSearchTargets[i] = KadUdpFwSearchTarget{};
 	m_lastFirewallTcpPort = 0;
 
 	theApp.Message(MSG_NOTICE, L"Kad2 stopped");
@@ -734,8 +736,12 @@ void CKademlia::OnFindNodeResponse(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 
 	// Answers to the NODEFWCHECKUDP lookup are test candidates only. eMule does not
 	// add them to the routing zone (the point is an IP we never sent UDP to) and does
-	// not query them further (KademliaUDPListener.cpp Process_KADEMLIA2_RES).
-	const bool udpFwSearch = !IsZeroId(m_udpFwSearchTarget) && memcmp(targetId, m_udpFwSearchTarget, KAD_ID_SIZE) == 0;
+	// not query them further (KademliaUDPListener.cpp Process_KADEMLIA2_RES). Match
+	// against every still-live firewall lookup target so a retry that overwrote
+	// m_udpFwSearchTarget cannot reclassify a late test answer as a normal FIND_NODE.
+	const DWORD now = GetTickCount();
+	ExpireUdpFirewallSearchTargets(now);
+	const bool udpFwSearch = IsUdpFirewallSearchTarget(targetId, now);
 
 	// Read contacts: each <ID(16)><IP(4)><UDP(2)><TCP(2)><Ver(1)>
 	int contactsAdded = 0;
@@ -757,8 +763,10 @@ void CKademlia::OnFindNodeResponse(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 		{
 			IN_ADDR candidateAddr;
 			candidateAddr.s_addr = htonl(contact.ip);
+			// Dedicated outbound dials must not target RFC1918 / link-local
+			// endpoints advertised by a Kad peer (SSRF-style private reach).
 			if (contact.version < KAD_UDPFW_MIN_VERSION || contact.udpPort == 0 ||
-			    !KadIpv4IsUsableFirewallPeer(contact.ip) || Security.IsDenied(&candidateAddr))
+			    !KadIpv4IsUsablePublicObservation(contact.ip) || Security.IsDenied(&candidateAddr))
 				continue;
 			KadUdpFwPossible possible;
 			memcpy(possible.id, contact.id, KAD_ID_SIZE);
@@ -1741,7 +1749,58 @@ void CKademlia::MaybeStartFirewallChecks()
 	}
 }
 
-// --- UDP firewall tester (#515) ---
+// --- UDP firewall tester ---
+
+void CKademlia::ClearPendingUdpFwDials()
+{
+	m_pendingUdpFwDials.clear();
+}
+
+void CKademlia::ExpireUdpFirewallSearchTargets(DWORD now)
+{
+	for (size_t i = 0; i < KAD_UDPFW_SEARCH_TARGET_SLOTS; ++i)
+	{
+		if (!m_udpFwSearchTargets[i].occupied)
+			continue;
+		if (KadTickElapsed(now, m_udpFwSearchTargets[i].startedAt, KAD_UDPFW_SEARCH_LIFETIME_MS))
+			m_udpFwSearchTargets[i] = KadUdpFwSearchTarget{};
+	}
+}
+
+bool CKademlia::IsUdpFirewallSearchTarget(const KadId& targetId, DWORD now) const
+{
+	for (size_t i = 0; i < KAD_UDPFW_SEARCH_TARGET_SLOTS; ++i)
+	{
+		if (!m_udpFwSearchTargets[i].occupied)
+			continue;
+		if (KadTickElapsed(now, m_udpFwSearchTargets[i].startedAt, KAD_UDPFW_SEARCH_LIFETIME_MS))
+			continue;
+		if (memcmp(targetId, m_udpFwSearchTargets[i].id, KAD_ID_SIZE) == 0)
+			return true;
+	}
+	return false;
+}
+
+void CKademlia::RememberUdpFirewallSearchTarget(const KadId& targetId, DWORD now)
+{
+	ExpireUdpFirewallSearchTargets(now);
+	size_t freeSlot = KAD_UDPFW_SEARCH_TARGET_SLOTS;
+	size_t oldestSlot = 0;
+	for (size_t i = 0; i < KAD_UDPFW_SEARCH_TARGET_SLOTS; ++i)
+	{
+		if (!m_udpFwSearchTargets[i].occupied)
+		{
+			freeSlot = i;
+			break;
+		}
+		if (m_udpFwSearchTargets[i].startedAt < m_udpFwSearchTargets[oldestSlot].startedAt)
+			oldestSlot = i;
+	}
+	const size_t slot = (freeSlot < KAD_UDPFW_SEARCH_TARGET_SLOTS) ? freeSlot : oldestSlot;
+	memcpy(m_udpFwSearchTargets[slot].id, targetId, KAD_ID_SIZE);
+	m_udpFwSearchTargets[slot].startedAt = now;
+	m_udpFwSearchTargets[slot].occupied = true;
+}
 
 void CKademlia::OnFirewallUdpResult(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 {
@@ -1781,6 +1840,8 @@ void CKademlia::OnFirewallUdpResult(const SOCKADDR_IN* pHost, CEDPacket* pPacket
 	}
 
 	const KadUdpFwResultStatus st = m_udpFirewall.OnProbeResult(ipHost, succeeded, cancelled, now);
+	if (st == KadUdpFwResultStatus::Succeeded || st == KadUdpFwResultStatus::Failed)
+		ClearPendingUdpFwDials();
 	switch (st)
 	{
 	case KadUdpFwResultStatus::Succeeded:
@@ -1897,6 +1958,7 @@ void CKademlia::StartUdpFirewallNodeSearch(DWORD now)
 		return;
 
 	memcpy(m_udpFwSearchTarget, target, KAD_ID_SIZE);
+	RememberUdpFirewallSearchTarget(target, now);
 	m_udpFirewall.NoteNodeSearchStarted(now);
 	theApp.Message(MSG_DEBUG, L"Kad2: UDP firewall lookup #%u started, asking %u contacts",
 	               m_udpFirewall.SearchCount(), (unsigned)closest.size());
@@ -1918,9 +1980,12 @@ void CKademlia::QueryNextUdpFirewallClient(DWORD now)
 	{
 		if (m_pendingUdpFwDials.size() >= KAD_UDPFW_CLIENTS_TO_ASK)
 			return false;
+		if (KadIpv4IsRfc1918OrLinkLocal(contact.ipHost))
+			return false;
 		KadUdpFwDial item;
 		item.ipHost = contact.ipHost;
 		item.tcpPort = contact.tcpPort;
+		item.probeRound = m_udpFirewall.Round();
 		m_pendingUdpFwDials.push_back(item);
 		theApp.Message(MSG_DEBUG, L"Kad2: UDP firewall test contact %u.%u.%u.%u:%u selected",
 		               (contact.ipHost >> 24) & 0xFF, (contact.ipHost >> 16) & 0xFF,
@@ -1935,6 +2000,11 @@ void CKademlia::QueryNextUdpFirewallClient(DWORD now)
 bool CKademlia::TakePendingUdpFwDial(KadUdpFwDial& out)
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	if (!m_udpFirewall.IsRunning())
+	{
+		ClearPendingUdpFwDials();
+		return false;
+	}
 	if (m_pendingUdpFwDials.empty())
 		return false;
 	out = m_pendingUdpFwDials.front();
@@ -1948,12 +2018,14 @@ void CKademlia::CancelUdpFirewallCheckProbe(DWORD ipHost)
 	m_udpFirewall.CancelProbeRequest(ipHost);
 }
 
-void CKademlia::OnUdpFirewallCheckClientClosed(DWORD ipHost)
+void CKademlia::OnUdpFirewallCheckClientClosed(DWORD ipHost, DWORD probeRound)
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
 	if (!m_bInitialized)
 		return;
-	const KadUdpFwResultStatus st = m_udpFirewall.OnProbeClientClosed(ipHost, GetTickCount());
+	const KadUdpFwResultStatus st = m_udpFirewall.OnProbeClientClosed(ipHost, probeRound, GetTickCount());
+	if (st == KadUdpFwResultStatus::Succeeded || st == KadUdpFwResultStatus::Failed)
+		ClearPendingUdpFwDials();
 	if (st != KadUdpFwResultStatus::Unrequested)
 		theApp.Message(MSG_DEBUG, L"Kad2: UDP firewall probe client closed (%u) status=%u",
 		               ipHost, (unsigned)st);

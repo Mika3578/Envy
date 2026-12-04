@@ -461,6 +461,7 @@ CEDClient::CEDClient()
     , m_nObservedPublicIp(0)
     , m_bUdpFwCheckClient(FALSE)
     , m_bUdpFwCheckRequested(FALSE)
+    , m_nUdpFwCheckRound(0)
     , m_nKadUDP(0u)
 
     , m_nDirsWaiting(0ul)
@@ -756,16 +757,17 @@ void CEDClient::Close(UINT nError)
 	m_oC2cCallbackGuard.OnDisconnect();
 	m_nObservedPublicIp = 0;
 
-	// #515: a probe-request client that drops after the request was sent
-	// counts as a failed UDP firewall test (eMule CUpDownClient::Disconnected
-	// with KS_FWCHECK_UDP); one that never got that far is a cancelled test
-	// (KS_QUEUED_FWCHECK_UDP / KS_CONNECTING_FWCHECK_UDP). Unknown IPs are
-	// ignored inside the tester.
+	// A probe-request client that drops after the request was sent counts as a
+	// failed UDP firewall test (eMule CUpDownClient::Disconnected with
+	// KS_FWCHECK_UDP); one that never got that far is a cancelled test
+	// (KS_QUEUED_FWCHECK_UDP / KS_CONNECTING_FWCHECK_UDP). Unknown IPs / stale
+	// rounds are ignored inside the tester.
 	if (m_bUdpFwCheckRequested)
-		Kademlia.OnUdpFirewallCheckClientClosed(ntohl(m_pHost.sin_addr.s_addr));
+		Kademlia.OnUdpFirewallCheckClientClosed(ntohl(m_pHost.sin_addr.s_addr), m_nUdpFwCheckRound);
 	else
 		CancelUdpFirewallCheckClient();
 	m_bUdpFwCheckClient = FALSE;
+	m_nUdpFwCheckRound = 0;
 
 	if ( ( m_pDownloadTransfer ) && ( m_pDownloadTransfer->m_nState == dtsDownloading ) )
 	{
@@ -896,7 +898,7 @@ void CEDClient::OnRunEx(DWORD tNow)
 	if (m_oC2cCallbackGuard.IsExpired(tNow))
 		m_oC2cCallbackGuard.Clear();
 
-	// #515: the dedicated test client is logged in, send the request (eMule
+	// The dedicated test client is logged in, send the request (eMule
 	// ConnectionEstablished -> SendFirewallCheckUDPRequest).
 	if (m_bUdpFwCheckClient && !m_bUdpFwCheckRequested && IsOnline())
 		SendUdpFirewallCheckRequest();
@@ -923,7 +925,7 @@ void CEDClient::OnRunEx(DWORD tNow)
 				return;
 		}
 
-		// #515: dial the test contact the NODEFWCHECKUDP lookup picked. A failed dial
+		// Dial the test contact the NODEFWCHECKUDP lookup picked. A failed dial
 		// is a cancelled test, the tester then asks the next candidate.
 		if (m_bUdpFwCheckClient && !m_bUdpFwCheckRequested)
 		{
@@ -946,7 +948,7 @@ void CEDClient::OnRunEx(DWORD tNow)
 	}
 }
 
-// #515: eMule SendFirewallCheckUDPRequest. The request is only sent to a client that
+// eMule SendFirewallCheckUDPRequest. The request is only sent to a client that
 // has nothing else going on and can answer it (Kad version 6 or newer, a Kad UDP
 // port); otherwise the test is cancelled so the tester can ask another contact.
 void CEDClient::SendUdpFirewallCheckRequest()
@@ -987,6 +989,7 @@ void CEDClient::CancelUdpFirewallCheckClient()
 	if (m_bUdpFwCheckClient && !m_bUdpFwCheckRequested)
 		Kademlia.CancelUdpFirewallCheckProbe(ntohl(m_pHost.sin_addr.s_addr));
 	m_bUdpFwCheckClient = FALSE;
+	m_nUdpFwCheckRound = 0;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -1389,7 +1392,7 @@ BOOL CEDClient::OnPacket(CEDPacket* pPacket)
 			Kademlia.OnTcpFirewallCheckAck(&m_pHost);
 			return TRUE;
 
-		// #515: a Kad-open node answers OP_FWCHECKUDPREQ by sending UDP
+		// A Kad-open node answers OP_FWCHECKUDPREQ by sending UDP
 		// KADEMLIA2_FIREWALLUDP probes to the requester's intern/extern port.
 		case ED2K_C2C_FWCHECKUDPREQ:
 			Kademlia.OnFirewallCheckUdpRequest(pPacket->GetCurrent(), pPacket->GetRemaining(), &m_pHost,
