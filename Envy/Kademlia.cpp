@@ -29,6 +29,7 @@
 #include "KadFirewallCheck.h"
 #include "KadSearchSourceRequest.h"
 #include "Security.h"
+#include "Network.h"
 #include <array>
 #include <algorithm>
 #include <vector>
@@ -110,6 +111,8 @@ void CKademlia::Stop()
 	memset(m_ownId, 0, KAD_ID_SIZE);
 	m_firewall.OnKadStop();
 	m_udpFirewall.OnKadStop();
+	m_pendingUdpFwDials.clear();
+	memset(m_udpFwSearchTarget, 0, KAD_ID_SIZE);
 	m_lastFirewallTcpPort = 0;
 
 	theApp.Message(MSG_NOTICE, L"Kad2 stopped");
@@ -297,6 +300,7 @@ void CKademlia::OnTimer()
 		               m_udpFirewall.UsedCount());
 	}
 	MaybeStartFirewallChecks();
+	ProcessUdpFirewallTest(now);
 
 	LogHelloStatus();
 	LogKadStatus();
@@ -728,8 +732,14 @@ void CKademlia::OnFindNodeResponse(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 	theApp.Message(MSG_DEBUG, L"Kad2: Find node response from %s with %d contacts (accepted)",
 	               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)), contactCount);
 
+	// Answers to the NODEFWCHECKUDP lookup are test candidates only. eMule does not
+	// add them to the routing zone (the point is an IP we never sent UDP to) and does
+	// not query them further (KademliaUDPListener.cpp Process_KADEMLIA2_RES).
+	const bool udpFwSearch = !IsZeroId(m_udpFwSearchTarget) && memcmp(targetId, m_udpFwSearchTarget, KAD_ID_SIZE) == 0;
+
 	// Read contacts: each <ID(16)><IP(4)><UDP(2)><TCP(2)><Ver(1)>
 	int contactsAdded = 0;
+	int udpFwQueued = 0;
 	for (BYTE i = 0; i < contactCount; i++)
 	{
 		if (pPacket->GetRemaining() < (KAD_ID_SIZE + 4 + 2 + 2 + 1)) break;
@@ -743,10 +753,35 @@ void CKademlia::OnFindNodeResponse(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 		contact.version = pPacket->ReadByte();
 		contact.verified = false;
 
+		if (udpFwSearch)
+		{
+			IN_ADDR candidateAddr;
+			candidateAddr.s_addr = htonl(contact.ip);
+			if (contact.version < KAD_UDPFW_MIN_VERSION || contact.udpPort == 0 ||
+			    !KadIpv4IsUsableFirewallPeer(contact.ip) || Security.IsDenied(&candidateAddr))
+				continue;
+			KadUdpFwPossible possible;
+			memcpy(possible.id, contact.id, KAD_ID_SIZE);
+			possible.ipHost = contact.ip;
+			possible.udpPort = contact.udpPort;
+			possible.tcpPort = contact.tcpPort;
+			possible.version = contact.version;
+			if (m_udpFirewall.AddPossible(possible))
+				++udpFwQueued;
+			continue;
+		}
+
 		if (UpdateContact(contact, KadContactSource::Candidate, false))
 		{
 			contactsAdded++;
 		}
+	}
+
+	if (udpFwSearch)
+	{
+		theApp.Message(MSG_DEBUG, L"Kad2: UDP firewall lookup answer from %s: %u of %u contacts are test candidates",
+		               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)), (unsigned)udpFwQueued, (unsigned)contactCount);
+		QueryNextUdpFirewallClient(GetTickCount());
 	}
 
 	if (contactsAdded > 0)
@@ -1829,30 +1864,82 @@ void CKademlia::SendFirewallUdpProbe(DWORD ipHost, WORD port, BYTE errorCode)
 	               (LPCTSTR)CString(inet_ntoa(addr.sin_addr)), port, errorCode);
 }
 
-bool CKademlia::WantsUdpFirewallCheckProbe()
+// Called from CKademlia::OnTimer with the Kad lock held.
+void CKademlia::ProcessUdpFirewallTest(DWORD now)
 {
-	CSingleLock oLock(&m_pKadSection, TRUE);
 	if (!m_bInitialized)
-		return false;
+		return;
 	if (Settings.Experimental.LAN_Mode != FALSE)
-		return false; // LAN mode assumes open (eMule IsFirewalledUDP)
+		return; // LAN mode assumes open (eMule IsFirewalledUDP)
 	if (m_routingTable.GetTotalContacts() == 0)
-		return false; // eMule starts the UDP test once the node has contact
-	return m_udpFirewall.NeedsProbeRequests();
+		return; // eMule starts the UDP test once the node has contact (Connected())
+	if (m_udpFirewall.WantsNodeSearch(now))
+		StartUdpFirewallNodeSearch(now);
+	QueryNextUdpFirewallClient(now);
 }
 
-bool CKademlia::BeginUdpFirewallCheckProbe(DWORD ipHost, WORD kadUdpPort, DWORD now)
+// eMule SearchManager::FindNodeFWCheckUDP: a lookup for a random target. Its only
+// purpose is the contacts that answer. eMule's lookup never queries them (they are
+// handed to the tester instead of the search), so it reduces to the first ALPHA_QUERY
+// contacts closest to the target; Envy sends exactly those requests.
+void CKademlia::StartUdpFirewallNodeSearch(DWORD now)
+{
+	KadId target;
+	if (!GenerateCryptographicBytes(target, KAD_ID_SIZE) || IsZeroId(target))
+	{
+		theApp.Message(MSG_ERROR, L"Kad2: UDP firewall lookup skipped, no secure random target");
+		return;
+	}
+
+	std::vector<KadContact> closest;
+	m_routingTable.FindClosestContacts(target, closest, (int)KAD_UDPFW_SEARCH_ALPHA);
+	if (closest.empty())
+		return;
+
+	memcpy(m_udpFwSearchTarget, target, KAD_ID_SIZE);
+	m_udpFirewall.NoteNodeSearchStarted(now);
+	theApp.Message(MSG_DEBUG, L"Kad2: UDP firewall lookup #%u started, asking %u contacts",
+	               m_udpFirewall.SearchCount(), (unsigned)closest.size());
+	for (const KadContact& contact : closest)
+		SendFindNodeRequest(contact, m_udpFwSearchTarget);
+}
+
+// eMule CUDPFirewallTester::QueryNextClient + CClientList::DoRequestFirewallCheckUDP.
+// The client itself is created by CEDClients::OnRun (TakePendingUdpFwDial).
+void CKademlia::QueryNextUdpFirewallClient(DWORD now)
+{
+	if (!m_bInitialized || Settings.Experimental.LAN_Mode != FALSE)
+		return;
+
+	const DWORD ownIpHost = ntohl(Network.m_pHost.sin_addr.S_un.S_addr);
+	auto inRoutingZone = [this](DWORD ipHost)
+	{ return RoutingZoneHasIp(ipHost); };
+	auto dial = [this](const KadUdpFwPossible& contact)
+	{
+		if (m_pendingUdpFwDials.size() >= KAD_UDPFW_CLIENTS_TO_ASK)
+			return false;
+		KadUdpFwDial item;
+		item.ipHost = contact.ipHost;
+		item.tcpPort = contact.tcpPort;
+		m_pendingUdpFwDials.push_back(item);
+		theApp.Message(MSG_DEBUG, L"Kad2: UDP firewall test contact %u.%u.%u.%u:%u selected",
+		               (contact.ipHost >> 24) & 0xFF, (contact.ipHost >> 16) & 0xFF,
+		               (contact.ipHost >> 8) & 0xFF, contact.ipHost & 0xFF, (unsigned)contact.tcpPort);
+		return true;
+	};
+	while (m_udpFirewall.QueryNextClient(now, ownIpHost, m_ownId, inRoutingZone, dial))
+	{
+	}
+}
+
+bool CKademlia::TakePendingUdpFwDial(KadUdpFwDial& out)
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
-	if (!m_bInitialized)
+	if (m_pendingUdpFwDials.empty())
 		return false;
-	// Version/routing-zone/self checks belong to the client driver; here only
-	// the tester's own rules apply (fresh IP per round, bounded slots).
-	if (kadUdpPort == 0 || !KadIpv4IsUsableFirewallPeer(ipHost))
-		return false;
-	if (m_udpFirewall.AlreadyRequested(ipHost))
-		return false;
-	return m_udpFirewall.BeginProbeRequest(ipHost, now);
+	out = m_pendingUdpFwDials.front();
+	m_pendingUdpFwDials.erase(m_pendingUdpFwDials.begin());
+	return true;
 }
 
 void CKademlia::CancelUdpFirewallCheckProbe(DWORD ipHost)
