@@ -18,3 +18,5 @@ and deletes them. Use `--dry-run` to preview. Entries already in
 `CHANGELOG.md` stay as they are. `AGENTS.md` requires a fragment for every
 user-visible change; edit `## [Unreleased]` directly only at release-compile
 time, never from a PR.
+
+Exception (metadata only): the Keep a Changelog format URL/version line at the top of `CHANGELOG.md` (for example bumping `1.0.0` → `1.1.0`) may be updated in a dedicated policy PR. Do not use that exception for Unreleased entries or any user-visible bullet — those stay as fragments.
