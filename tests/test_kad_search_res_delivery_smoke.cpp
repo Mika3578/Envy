@@ -490,6 +490,52 @@ static bool test_keyword_disposition_never_maps_to_delivery()
 	return KadClassifySearchResponse(true, false, true, KadSearchKind::Keyword) != KadSearchResDisposition::DeliverSources;
 }
 
+
+// Peer asked for target A must not deliver a SEARCH_RES claiming target B.
+// Outstanding context is keyed by packet TargetID, so a foreign target looks
+// unsolicited; the classifier must not deliver sources for it.
+static bool test_cross_target_search_res_rejected()
+{
+	KadOutstandingSearchMap map;
+	BYTE targetA[KAD_ID_SIZE];
+	BYTE targetB[KAD_ID_SIZE];
+	memset(targetA, 0xAA, KAD_ID_SIZE);
+	memset(targetB, 0xBB, KAD_ID_SIZE);
+
+	if (!map.Register(KadSearchKind::Source, targetA, 1))
+		return false;
+
+	std::vector<BYTE> entries;
+	KadAppendHighIdSourceEntry(entries, 0xCD, 0x01020304, 4662);
+	const auto body = BuildSearchRes(0xBB, 1, entries);
+
+	BYTE parsedTarget[KAD_ID_SIZE];
+	WORD count = 0;
+	std::vector<KadSourceCandidate> out;
+	if (!KadParseSearchResBody(body.data(), body.size(), nullptr, parsedTarget, count, &out))
+		return false;
+	if (memcmp(parsedTarget, targetB, KAD_ID_SIZE) != 0 || count != 1)
+		return false;
+
+	KadOutstandingSearch ctx;
+	bool expired = false;
+	const bool hasCtx = map.Lookup(parsedTarget, 1, ctx, expired);
+	const KadSearchResDisposition disp = KadClassifySearchResponse(
+	    hasCtx, expired, hasCtx, ctx.kind);
+
+	// No outstanding context for B → unsolicited; never DeliverSources.
+	if (hasCtx || disp != KadSearchResDisposition::RejectUnsolicited)
+		return false;
+
+	// Explicit mismatched-target disposition when a context exists but the
+	// packet target does not match (defensive path beside Lookup-by-target).
+	if (KadClassifySearchResponse(true, false, false, KadSearchKind::Source) !=
+	    KadSearchResDisposition::RejectMismatchedTarget)
+		return false;
+
+	return true;
+}
+
 void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 {
 	suite.add_test("kad_classify_source_delivers", test_classify_source_delivers);
@@ -497,6 +543,7 @@ void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_classify_unsolicited", test_classify_unsolicited);
 	suite.add_test("kad_classify_expired", test_classify_expired);
 	suite.add_test("kad_classify_mismatched_target", test_classify_mismatched_target);
+	suite.add_test("kad_cross_target_search_res_rejected", test_cross_target_search_res_rejected);
 	suite.add_test("kad_map_valid_highid", test_map_valid_highid);
 	suite.add_test("kad_map_zero_port_rejected", test_map_zero_port_rejected);
 	suite.add_test("kad_map_missing_ip_rejected", test_map_missing_ip_rejected);
