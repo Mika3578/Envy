@@ -1,0 +1,57 @@
+{
+  "provenance": "executed_reference_encoder",
+  "encoder": "tests/fixtures/kad/search_res/encode_search_res.py",
+  "layout": "KADEMLIA2_SEARCH_RES <SenderID16><TargetID16><Count2LE>[<AnswerID16><TagCount1><tags>]*",
+  "references": [
+    "emulebb@9c319019",
+    "irwir/eMule@88a8c8f",
+    "amule-org/amule@46f0b12bd"
+  ],
+  "fixtures": {
+    "valid_one_entry.bin": {
+      "sha256": "0ed13cc8c743f36003783bf266b9bd4a322201d9344998775e8697118a42ffb8",
+      "size": 68,
+      "expect_parse_ok": true
+    },
+    "valid_two_entries.bin": {
+      "sha256": "1d2d9932666af7b52571e0a7f88f7fdf1261aa6c91f97c888fb957378af40398",
+      "size": 102,
+      "expect_parse_ok": true
+    },
+    "valid_unknown_optional_tag.bin": {
+      "sha256": "fbb7ffec7cde16c95423504347c1001b8eee13a246efd8939088af200d94fb80",
+      "size": 71,
+      "expect_parse_ok": true
+    },
+    "bad_count_too_high.bin": {
+      "sha256": "9e0696eff8aa1db0b3a87a983e051ffa8b522df947939061db62dec9398248ce",
+      "size": 68,
+      "expect_parse_ok": false
+    },
+    "bad_trailing_byte.bin": {
+      "sha256": "41bef395910f0f5a51a76c4e1fb34999e410259e2a38e5514f85dbbe8ab39950",
+      "size": 69,
+      "expect_parse_ok": false
+    },
+    "bad_truncated_after_answer_id.bin": {
+      "sha256": "9a6d5b65dbd74a02ef85e0d7d044ec37a39181670f4ca31533169014dc582e02",
+      "size": 50,
+      "expect_parse_ok": false
+    },
+    "bad_header_short.bin": {
+      "sha256": "8972aa0c7ed484dce318d7ef414a11005aabcfa5c34727fde17fcbbdc11e64ae",
+      "size": 26,
+      "expect_parse_ok": false
+    },
+    "bad_count_mid_word.bin": {
+      "sha256": "7ef13cd1d3d6f69cdae37e66935cb01dbf80a26e07d2a36635b210436dd13758",
+      "size": 33,
+      "expect_parse_ok": false
+    },
+    "bad_truncate_in_tag_value.bin": {
+      "sha256": "bb89290c01b606f9b603d862beb8fd7752e135f3f066d2920d638f3ae6fb282b",
+      "size": 54,
+      "expect_parse_ok": false
+    }
+  }
+}
