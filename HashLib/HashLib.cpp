@@ -19,8 +19,9 @@
 #include "stdafx.h"
 #include "HashLib.h"
 
-
-extern "C" BOOL WINAPI DllMain(HINSTANCE /*hInstance*/, DWORD /*dwReason*, LPVOID /*lpReserved*/)
+#if defined(_WIN32) && !defined(HASHLIB_STATIC)
+extern "C" BOOL WINAPI DllMain(HINSTANCE /*hInstance*/, DWORD /*dwReason*/, LPVOID /*lpReserved*/)
 {
 	return TRUE;
 }
+#endif

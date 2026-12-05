@@ -44,7 +44,7 @@ Extraction sequence reuses [#91](https://github.com/Mika3578/Envy/issues/91) (te
 ## Build Architecture
 - **Primary (full Windows app):** Visual Studio solution (`Visual Studio/Envy.sln`) with many native projects.
 - **CMake — full legacy app:** low priority; not authoritative (D-002 / D-004).
-- **CMake — portable slice (future target):** foundational for multiplatform — planned `EnvyCore`, parsers, a portable HashLib target, tests, future headless (D-015). These components should eventually build with MSVC, Clang, and GCC without requiring MFC/Windows SDK. Today’s partial CMake still assumes a Windows SDK in places; do not treat non-Windows CMake as available yet.
+- **CMake — portable slice:** foundational for multiplatform — HashLib + CMake tests now build without the Windows SDK under `ENVY_PORTABLE_SLICE=ON` (advisory CI); planned `EnvyCore`, parsers, future headless (D-015). Components should eventually build with MSVC, Clang, and GCC without MFC/Windows SDK. This is **not** Linux/macOS GUI support.
 
 ## Key Design Constraints
 1. Windows + MFC coupling is foundational **today**; new core work must stop reinforcing it unnecessarily.

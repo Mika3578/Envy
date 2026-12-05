@@ -24,12 +24,24 @@ cd Envy
 3. Restore NuGet packages if prompted.
 4. Build `Release|x64` (or the platform whose triplet you restored).
 
-### CMake path (limited)
+### CMake path (portable slice only)
+`Visual Studio/Envy.sln` remains authoritative for the full Windows MFC app.
+Root CMake builds the **portable HashLib + CMake tests** slice (D-015), not
+the GUI client. Linux/macOS stay **`planned`**: a green HashLib job is not
+Linux GUI support.
+
 ```bash
-cmake -S . -B build -DBUILD_TESTS=ON
+# Portable slice (HashLib + registered CMake tests)
+cmake -S . -B build -G Ninja \
+  -DENVY_PORTABLE_SLICE=ON -DBUILD_TESTS=ON -DENVY_USE_ASM=OFF \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++
 cmake --build build
-ctest --test-dir build
+ctest --test-dir build --output-on-failure
 ```
+
+Presets: `portable-linux-gcc` / `portable-windows-msvc` in `CMakePresets.json`.
+Advisory CI: `.github/workflows/portable-slice.yml` (ubuntu-latest +
+windows-latest). That workflow is **not** a Protect develop required check.
 
 ## Runtime Assets
 The app expects data/resources from repository folders such as `Data/`, `Languages/`, `Skins/`, and service DLL outputs. Visual Studio post-build steps copy selected assets (e.g., `Vendors.xml`) into output directories.

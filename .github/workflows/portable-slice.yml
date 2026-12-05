@@ -1,0 +1,113 @@
+name: Portable slice (advisory)
+
+# Advisory CMake build of the portable HashLib + CMake tests slice (D-015).
+# Never a required Protect develop check. Do not add this job name to the
+# live ruleset without a separate maintainer governance decision.
+#
+# This is NOT a Linux/macOS GUI product build. Envy.sln + MSVC remains the
+# authoritative full Windows MFC application path.
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "HashLib/**"
+      - "tests/CMakeLists.txt"
+      - "tests/test_framework.h"
+      - "tests/test_main.cpp"
+      - "tests/test_hashlib.cpp"
+      - ".github/workflows/portable-slice.yml"
+  push:
+    branches: [develop]
+    paths:
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "HashLib/**"
+      - "tests/CMakeLists.txt"
+      - "tests/test_framework.h"
+      - "tests/test_main.cpp"
+      - "tests/test_hashlib.cpp"
+      - ".github/workflows/portable-slice.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portable-slice-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  portable-slice:
+    name: Portable slice (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            generator: Ninja
+            extra_cmake: -DCMAKE_CXX_COMPILER=g++
+          - os: windows-latest
+            generator: "Visual Studio 17 2022"
+            extra_cmake: -A x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Install Ninja (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++
+          cmake --version
+          g++ --version
+          ninja --version
+
+      - name: Add MSBuild to PATH (Windows)
+        if: runner.os == 'Windows'
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57  # v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Notice — advisory only
+        shell: bash
+        run: |
+          echo "::notice::Portable-slice CMake CI is advisory. It must not be a Protect develop required check. Green Linux HashLib tests do not mean Envy GUI runs on Linux."
+
+      - name: Configure portable slice
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build \
+            -G "${{ matrix.generator }}" \
+            ${{ matrix.extra_cmake }} \
+            -DENVY_PORTABLE_SLICE=ON \
+            -DBUILD_TESTS=ON \
+            -DENVY_USE_ASM=OFF \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            cmake --build build --config Release --parallel
+          else
+            cmake --build build --parallel
+          fi
+
+      - name: Test
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            ctest --test-dir build -C Release --output-on-failure
+          else
+            ctest --test-dir build --output-on-failure
+          fi
