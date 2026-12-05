@@ -78,3 +78,5 @@ void register_bt_tracker_log_redaction_smoke_tests(TestSuite& suite)
 	suite.add_test("BT tracker log length null and empty safe", test_log_length_null_and_empty_safe);
 	suite.add_test("BT tracker log length host-only URL unchanged", test_log_length_host_only_url_unchanged);
 }
+
+ENVY_REGISTER_TEST_MODULE(register_bt_tracker_log_redaction_smoke_tests);
