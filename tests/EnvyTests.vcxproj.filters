@@ -164,7 +164,13 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="modules\*.cpp">
+  <ClCompile Include="test_kad_bootstrap_rotation.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+<ClCompile Include="test_kad_bootstrap_response.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  <ClCompile Include="modules\*.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
