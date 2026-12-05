@@ -3,17 +3,13 @@ UnRAR 7.3.2	Oct.2026
 DLL source (RAR_NOCRYPT build) from
 https://www.rarlab.com/rar/unrarsrc-7.3.2.tar.gz
 Internal version.hpp reports 7.30 beta 2, dated 2026-10-27.
+RARLAB currently publishes this tree as the UnRAR source package
+(no newer non-beta source was listed on rar_add.htm at replacement time).
 
-Built by UnRARDLL.vcxproj; currently consumed by the RARBuilder plugin,
-which still ships 5.70-era prebuilt Unrar.dll/Unrar64.dll binaries and
-resolves RAROpenArchiveEx/RARCloseArchive/RARReadHeaderEx/RARProcessFileW.
-Those four exports keep their signatures in 7.3.2. RAROpenArchiveDataEx
-and RARHeaderDataEx keep every field the plugin's Unrar.h declares at the
-same offset; the new fields are carved out of Reserved (both headers use
-pack(1), so the x64 structure sizes are unchanged).
+Built by UnRARDLL.vcxproj:
+  Release|Win32 -> Unrar.dll
+  Release|x64   -> Unrar64.dll
 
-Behavior change for a plugin rebuild: 7.3.2 opens an archive in shared
-mode only when RAROpenArchiveDataEx::OpFlags contains ROADOF_SHARED,
-while the previous in-tree source always opened shared. RARBuilder
-zero-initializes that structure, so it must set ROADOF_SHARED when its
-DLLs are rebuilt from this source.
+Consumed by Plugins/RARBuilder (shipped binaries + installer).
+RARBuilder sets ROADOF_SHARED on RAROpenArchiveDataEx so library
+scans keep shared opens after the 7.3.2 default change.
