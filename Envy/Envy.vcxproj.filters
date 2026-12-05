@@ -3043,5 +3043,9 @@
     <CustomBuild Include="Res\Browser.htm">
       <Filter>Resource Files</Filter>
     </CustomBuild>
+<ClInclude Include="DcHubUri.h">
+    <ClInclude Include="EnvyThreadPolicy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>
