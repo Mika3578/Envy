@@ -28,6 +28,17 @@ enum class PortMappingProgress
 	GaveUp   // every mapping method failed
 };
 
+// TRI_TRUE -> Mapped. TRI_FALSE after the last UPnP tier -> GaveUp. A failure
+// that still has a fallback tier left stays Pending so the login keeps waiting.
+inline PortMappingProgress PortMappingProgressFromUPnP(bool bMapped, bool bFailedFinalTier)
+{
+	if (bMapped)
+		return PortMappingProgress::Mapped;
+	if (bFailedFinalTier)
+		return PortMappingProgress::GaveUp;
+	return PortMappingProgress::Pending;
+}
+
 // tWaitStart is the tick at which mapping started for the current listen port,
 // 0 when no mapping attempt belongs to it. Tick wrap-around is handled by the
 // unsigned difference.

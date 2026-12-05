@@ -47,6 +47,20 @@ static bool test_no_mapping_no_wait()
 }
 
 /// GetTickCount wraps after about 49.7 days; the elapsed time still counts.
+
+/// A failed UPnP method with a remaining fallback tier stays Pending so the
+/// login keeps waiting; only the last-tier failure releases it.
+static bool test_fallback_tier_keeps_pending()
+{
+	if (PortMappingProgressFromUPnP(false, false) != PortMappingProgress::Pending)
+		return false;
+	if (PortMappingProgressFromUPnP(true, false) != PortMappingProgress::Mapped)
+		return false;
+	if (PortMappingProgressFromUPnP(false, true) != PortMappingProgress::GaveUp)
+		return false;
+	return PortMappingDefersServerLogin(true, 1000u, 5000u, PortMappingProgressFromUPnP(false, false));
+}
+
 static bool test_tick_wrap()
 {
 	const std::uint32_t tStart = 0xFFFFF000u;
@@ -61,6 +75,7 @@ void register_port_mapping_connect_policy_tests(TestSuite& suite)
 	suite.add_test("PortMappingConnectPolicy: result releases login", test_result_releases_login);
 	suite.add_test("PortMappingConnectPolicy: wait is bounded", test_wait_is_bounded);
 	suite.add_test("PortMappingConnectPolicy: no mapping no wait", test_no_mapping_no_wait);
+	suite.add_test("PortMappingConnectPolicy: fallback tier keeps pending", test_fallback_tier_keeps_pending);
 	suite.add_test("PortMappingConnectPolicy: tick wrap", test_tick_wrap);
 }
 
