@@ -59,7 +59,7 @@ class ProcessLaunchPlatformTests(unittest.TestCase):
             dumpcap.write_bytes(b"mock")
             with process_platform("nt"), patch(
                 "envy_interop.process.subprocess.Popen",
-                return_value=mock_spawned_process(),
+                return_value=mock_spawned_process(poll_result=0),
             ) as popen:
                 mgr = ProcessManager()
                 owned = mgr.launch(
@@ -80,7 +80,7 @@ class ProcessLaunchPlatformTests(unittest.TestCase):
             root = Path(tmp)
             with process_platform("posix"), patch(
                 "envy_interop.process.subprocess.Popen",
-                return_value=mock_spawned_process(),
+                return_value=mock_spawned_process(poll_result=0),
             ) as popen:
                 mgr = ProcessManager()
                 owned = mgr.launch(
