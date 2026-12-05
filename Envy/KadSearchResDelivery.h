@@ -750,4 +750,3 @@ inline bool KadBuildSearchResBody(
 		KadAppendSearchResSourceEntry(buf, pEntries[i]);
 	return true;
 }
-
