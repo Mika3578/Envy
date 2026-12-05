@@ -1680,8 +1680,10 @@ void CKademlia::SendFirewalledRequest(const KadContact& contact)
 	CEDPacket* pPacket = CEDPacket::New(KADEMLIA2_FIREWALLED_REQ, ED2K_PROTOCOL_KAD);
 	if (!KadFwTryBeginOutboundAfterPacketAlloc(
 	        pPacket != nullptr,
-	        [&]() { return m_firewall.BeginOutboundCheck(peer, GetTickCount()); },
-	        [&]() { pPacket->Release(); }))
+	        [&]()
+	        { return m_firewall.BeginOutboundCheck(peer, GetTickCount()); },
+	        [&]()
+	        { pPacket->Release(); }))
 		return;
 
 	pPacket->WriteShortLE(m_firewall.OurTcpPort());
