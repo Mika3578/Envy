@@ -246,8 +246,8 @@
     <ClCompile Include="test_btinfo_piece_hash_smoke.cpp" />
     <ClCompile Include="test_bt_discovery_policy.cpp" />
     <ClCompile Include="test_schema_icon_resources.cpp" />
+    <ClCompile Include="test_kad_udp_obfuscation.cpp" />
   </ItemGroup>
-<ClCompile Include="test_kad_udp_obfuscation.cpp" />
   <!-- New test modules go in tests\modules\ and are picked up here, so adding
        one edits neither this project nor test_main.cpp. Add the file on disk
        rather than through the IDE, which may expand the wildcard. -->

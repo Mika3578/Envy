@@ -230,3 +230,24 @@ inline KadUdpObfuscationResult KadUdpDeobfuscate(const uint8_t* in, size_t n,
 
 	return KadUdpRejected;
 }
+
+// Production gate used by CDatagrams after clear ED2K/Kad detection falls
+// through: deobfuscate once, then require a Kad protocol byte (E4/E5) before
+// any handler may see the plaintext. Decrypt failures and non-Kad plaintext
+// must not dispatch. Clear protocol bytes never enter the RC4 path
+// (KadUdpClearPacket). This is not authentication — magic only selects a key.
+inline bool KadUdpTryDeobfuscateForDispatch(const uint8_t* in, size_t n,
+                                            const uint8_t* ownKadId,
+                                            uint32_t ownUdpVerifyKeyForIp, uint8_t* out,
+                                            size_t outCap, size_t& outLen,
+                                            uint32_t* receiverVerifyKeyOut = nullptr,
+                                            uint32_t* senderVerifyKeyOut = nullptr)
+{
+	outLen = 0;
+	if (KadUdpDeobfuscate(in, n, ownKadId, ownUdpVerifyKeyForIp, out, outCap, outLen,
+	                      receiverVerifyKeyOut, senderVerifyKeyOut) != KadUdpDecrypted)
+		return false;
+	if (outLen == 0)
+		return false;
+	return out[0] == 0xE4 || out[0] == 0xE5;
+}

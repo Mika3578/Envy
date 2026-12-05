@@ -458,6 +458,85 @@ bool test_capacity_and_null_inputs()
 	                         out.size(), plainLen) == KadUdpClearPacket;
 }
 
+// Mirrors CDatagrams after clear OnEd2kKad falls through: only a successful
+// decrypt that yields E4/E5 may be handed to OnEd2kKad.
+bool test_dispatch_accepts_obfuscated_hello_res()
+{
+	const std::vector<uint8_t> clear = HelloRes({});
+	const std::vector<uint8_t> obfuscated =
+	    EncryptKad(clear, kId, kRandomKeyPart, kRcvKey, kSndKey, 0x40);
+	std::vector<uint8_t> out(256, 0);
+	size_t plainLen = 0;
+	if (!KadUdpTryDeobfuscateForDispatch(obfuscated.data(), obfuscated.size(), kId, 0,
+	                                     out.data(), out.size(), plainLen))
+		return false;
+	return plainLen == clear.size() && out[0] == kKadProtocol &&
+	       memcmp(out.data(), clear.data(), clear.size()) == 0;
+}
+
+bool test_dispatch_rejects_clear_without_double_decrypt()
+{
+	const std::vector<uint8_t> clear = HelloRes({});
+	std::vector<uint8_t> out(256, 0xCD);
+	size_t plainLen = 99;
+	// Clear E4 already handled by OnEd2kKad; the obfuscation gate must not
+	// claim a decrypted dispatch payload.
+	if (KadUdpTryDeobfuscateForDispatch(clear.data(), clear.size(), kId, 0, out.data(),
+	                                    out.size(), plainLen))
+		return false;
+	return plainLen == 0 && out[0] == 0xCD;
+}
+
+bool test_dispatch_rejects_wrong_key_and_bad_magic()
+{
+	const std::vector<uint8_t> clear = HelloRes({});
+	const std::vector<uint8_t> obfuscated =
+	    EncryptKad(clear, kId, kRandomKeyPart, kRcvKey, kSndKey, 0x40);
+	uint8_t wrongId[16];
+	memcpy(wrongId, kId, sizeof(wrongId));
+	wrongId[0] ^= 0xFF;
+	std::vector<uint8_t> out(256, 0);
+	size_t plainLen = 0;
+	if (KadUdpTryDeobfuscateForDispatch(obfuscated.data(), obfuscated.size(), wrongId, 0,
+	                                    out.data(), out.size(), plainLen))
+		return false;
+
+	std::vector<uint8_t> badMagic = obfuscated;
+	badMagic[3] ^= 0x01; // corrupt encrypted magic
+	return !KadUdpTryDeobfuscateForDispatch(badMagic.data(), badMagic.size(), kId, 0,
+	                                        out.data(), out.size(), plainLen);
+}
+
+bool test_dispatch_rejects_non_kad_plaintext()
+{
+	// Encrypt a clear ED2K eDonkey protocol byte so decrypt succeeds but the
+	// Datagrams gate must refuse to dispatch (not E4/E5).
+	std::vector<uint8_t> ed2k = { 0xE3, 0x01, 0x02, 0x03, 0x04 };
+	const std::vector<uint8_t> obfuscated =
+	    EncryptKad(ed2k, kId, kRandomKeyPart, kRcvKey, kSndKey, 0x40);
+	std::vector<uint8_t> out(256, 0);
+	size_t plainLen = 0;
+	if (KadUdpDeobfuscate(obfuscated.data(), obfuscated.size(), kId, 0, out.data(),
+	                      out.size(), plainLen) != KadUdpDecrypted)
+		return false;
+	if (plainLen != ed2k.size() || out[0] != 0xE3)
+		return false;
+	plainLen = 0;
+	return !KadUdpTryDeobfuscateForDispatch(obfuscated.data(), obfuscated.size(), kId, 0,
+	                                        out.data(), out.size(), plainLen);
+}
+
+bool test_dispatch_bodyless_clear_kad_not_obfuscation_path()
+{
+	const uint8_t bodyless[] = { 0xE4, 0x01 }; // valid length for some Kad opcodes
+	std::vector<uint8_t> out(16, 0xEE);
+	size_t plainLen = 7;
+	if (KadUdpTryDeobfuscateForDispatch(bodyless, sizeof(bodyless), kId, 0, out.data(),
+	                                    out.size(), plainLen))
+		return false;
+	return plainLen == 0 && out[0] == 0xEE;
+}
+
 } // namespace
 
 void register_kad_udp_obfuscation_tests(TestSuite& suite)
@@ -477,6 +556,16 @@ void register_kad_udp_obfuscation_tests(TestSuite& suite)
 	suite.add_test("kad_udp_reject_truncated_verify_keys", test_reject_truncated_verify_keys);
 	suite.add_test("kad_udp_clear_passthrough", test_clear_packets_pass_through);
 	suite.add_test("kad_udp_capacity_and_null_inputs", test_capacity_and_null_inputs);
+	suite.add_test("kad_udp_dispatch_accepts_obfuscated_hello_res",
+	               test_dispatch_accepts_obfuscated_hello_res);
+	suite.add_test("kad_udp_dispatch_rejects_clear_without_double_decrypt",
+	               test_dispatch_rejects_clear_without_double_decrypt);
+	suite.add_test("kad_udp_dispatch_rejects_wrong_key_and_bad_magic",
+	               test_dispatch_rejects_wrong_key_and_bad_magic);
+	suite.add_test("kad_udp_dispatch_rejects_non_kad_plaintext",
+	               test_dispatch_rejects_non_kad_plaintext);
+	suite.add_test("kad_udp_dispatch_bodyless_clear_kad_not_obfuscation_path",
+	               test_dispatch_bodyless_clear_kad_not_obfuscation_path);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_kad_udp_obfuscation_tests);

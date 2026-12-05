@@ -848,10 +848,10 @@ BOOL CDatagrams::OnDatagram(const SOCKADDR_IN* pHost, const BYTE* pBuffer, DWORD
 	if (Kademlia.IsInitialized() && Kademlia.GetOwnKadId(oKadId))
 	{
 		size_t nPlainLen = 0;
-		if (KadUdpDeobfuscate(pBuffer, nLength, oKadId, 0, m_pKadPlain,
-		                      sizeof(m_pKadPlain), nPlainLen) == KadUdpDecrypted &&
-		    (m_pKadPlain[0] == ED2K_PROTOCOL_KAD ||
-		     m_pKadPlain[0] == ED2K_PROTOCOL_KAD_PACKED))
+		// Same gate as EnvyTests (KadUdpTryDeobfuscateForDispatch): one decrypt
+		// attempt, dispatch only when the plaintext starts with E4/E5.
+		if (KadUdpTryDeobfuscateForDispatch(pBuffer, nLength, oKadId, 0, m_pKadPlain,
+		                                    sizeof(m_pKadPlain), nPlainLen))
 		{
 			Kademlia.CountUdpDeobfuscated();
 			if (OnEd2kKad(pHost, m_pKadPlain, static_cast<DWORD>(nPlainLen)))
