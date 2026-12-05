@@ -727,7 +727,7 @@ void CDownloadWithTorrent::OnTrackerEvent(bool bSuccess, LPCTSTR pszReason, LPCT
 		// BEP 27: a stale reply from a previous private tracker must not
 		// repopulate the swarm after failover or a private transition.
 		const bool bAnnounceMatchesCurrent =
-			pEvent->GetAddress() == m_pTorrent.GetTrackerAddress();
+		    pEvent->GetAddress() == m_pTorrent.GetTrackerAddress();
 		if (!BtAllowsTrackerSourceIngest(m_pTorrent.m_bPrivate != FALSE,
 		                                 bAnnounceMatchesCurrent))
 		{

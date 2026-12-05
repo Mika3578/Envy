@@ -268,7 +268,7 @@ public:
 	inline DWORD	GetComplete() const { return m_nComplete; }		// Seeders
 	inline DWORD	GetIncomplete() const { return m_nIncomplete; }	// Leeches
 	inline DWORD	GetDownloaded() const { return m_nDownloaded; }	// Download Count
-	inline const CString& GetAddress() const { return m_sAddress; }	// Announce URL captured at request start
+	inline const CString& GetAddress() const { return m_sAddress; } // Announce URL captured at request start
 
 	// Tracker request interval (in seconds)
 	inline DWORD	GetInterval() const { return min( max( m_nInterval, 60ul * 2ul ), 60ul * 60ul ); }
