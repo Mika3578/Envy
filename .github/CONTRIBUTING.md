@@ -217,6 +217,9 @@ sanitized `.txt` from `%LOCALAPPDATA%\Envy\CrashReports\`. Attach the `.dmp`
 only if you choose to share it (minidumps can contain private memory).
 See `docs/50_user/crash-reports.md`.
 
+For which channel to use (issues vs Discussions vs security advisories),
+see [SUPPORT.md](./SUPPORT.md). Do not contact maintainers by personal email.
+
 ## Security
 
 See `.github/SECURITY.md`. Never open public issues for security bugs.

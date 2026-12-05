@@ -1,0 +1,97 @@
+name: zizmor (advisory)
+
+# Static analysis for GitHub Actions workflows (zizmor). Advisory only:
+# uploads SARIF for review noise measurement and never gates merge.
+# Do NOT add this job name to Protect develop required_status_checks until
+# findings volume is known and a dedicated governance PR decides otherwise.
+# Peer cue: qBittorrent ci_file_health; Envy peer-tooling benchmark P1.1.
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - ".github/workflows/**"
+      - ".github/actions/**"
+      - ".github/dependabot.yml"
+      - ".github/workflows/zizmor.yml"
+  push:
+    branches: [develop]
+    paths:
+      - ".github/workflows/**"
+      - ".github/actions/**"
+      - ".github/dependabot.yml"
+      - ".github/workflows/zizmor.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zizmor-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  zizmor:
+    name: zizmor report
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install zizmor
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install "zizmor==1.33.1"
+          zizmor --version
+
+      - name: Run zizmor (SARIF)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ZIZMOR_SARIF: ${{ runner.temp }}/zizmor.sarif
+        run: |
+          set -euo pipefail
+          # --no-exit-codes keeps findings advisory; tool crashes still fail.
+          # Pass directories (not --collect …) so positional inputs are not
+          # swallowed by clap's greedy --collect <KIND>... parser.
+          zizmor \
+            --format sarif \
+            --persona regular \
+            --no-progress \
+            --no-exit-codes \
+            .github/workflows \
+            .github/actions \
+            > "${ZIZMOR_SARIF}"
+          python - <<'PY'
+          import json, os, pathlib
+          path = pathlib.Path(os.environ["ZIZMOR_SARIF"])
+          data = json.loads(path.read_text(encoding="utf-8"))
+          count = sum(len(run.get("results", [])) for run in data.get("runs", []))
+          summary = os.environ.get("GITHUB_STEP_SUMMARY", "/dev/stdout")
+          with open(summary, "a", encoding="utf-8") as fh:
+              fh.write("## zizmor (advisory)\n\n")
+              fh.write(f"Findings in SARIF: **{count}**\n\n")
+              fh.write(
+                  "Advisory only: this job never fails the build on findings "
+                  "and is not a Protect develop required check.\n"
+              )
+          print(f"zizmor findings: {count}")
+          PY
+
+      - name: Upload zizmor SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea  # v4
+        with:
+          category: zizmor
+          sarif_file: ${{ runner.temp }}/zizmor.sarif
