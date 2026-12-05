@@ -314,9 +314,9 @@ void CConnectionSettingsPage::OnOK()
 		}
 	}
 
-	if ( nOldInPort != Settings.Connection.InPort ||
-		 sOldInHost != Settings.Connection.InHost ||
-		 bOldInBind != Settings.Connection.InBind )
+	if (nOldInPort != Settings.Connection.InPort ||
+	    sOldInHost != Settings.Connection.InHost ||
+	    bOldInBind != Settings.Connection.InBind)
 	{
 		CWaitCursor wc;
 		Network.Disconnect();
