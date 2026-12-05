@@ -76,6 +76,7 @@ protected:
 
 	DWORD			m_nUPnPTier;				// UPnP tier number (0..UPNP_MAX)
 	DWORD			m_tUPnPMap;					// Time of last UPnP port mapping
+	DWORD m_tPortMappingWait = 0;               // Tick the mapping for the current listen port started, 0 if none
 
 	typedef struct
 	{
@@ -179,6 +180,7 @@ public:
 	bool		IsStable() const;
 	DWORD		GetStableTime() const;
 	BOOL		ReadyToTransfer(DWORD tNow) const;		// Are we ready to start downloading?
+	bool IsAwaitingPortMapping() const;                 // Defer ED2K server login until UPnP has a result (bounded)
 
 	void		Disconnect();
 	BOOL		Connect(BOOL bAutoConnect = FALSE);
