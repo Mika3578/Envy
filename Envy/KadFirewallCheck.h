@@ -59,6 +59,13 @@ constexpr DWORD KAD_FW_RES_PER_ROUND = 4;
 constexpr DWORD KAD_FW_MAX_REQ_PER_ROUND = 16;
 constexpr BYTE KAD_FW_FIREWALLED2_MIN_VERSION = 7;
 
+// SendFirewalledRequest must allocate KADEMLIA2_FIREWALLED_REQ before
+// BeginOutboundCheck. When allocation fails, no slot may be reserved.
+inline bool KadFwMayBeginOutboundAfterPacketAlloc(bool packetAllocated) noexcept
+{
+	return packetAllocated;
+}
+
 enum class KadTcpFirewallState : BYTE
 {
 	Unknown = 0,

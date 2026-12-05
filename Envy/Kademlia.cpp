@@ -1677,7 +1677,7 @@ void CKademlia::SendFirewalledRequest(const KadContact& contact)
 	peer.lastSeen = static_cast<DWORD>(contact.lastSeen);
 
 	CEDPacket* pPacket = CEDPacket::New(KADEMLIA2_FIREWALLED_REQ, ED2K_PROTOCOL_KAD);
-	if (!pPacket)
+	if (!KadFwMayBeginOutboundAfterPacketAlloc(pPacket != nullptr))
 		return;
 
 	// The packet is allocated before the outbound check commits a slot, so an
