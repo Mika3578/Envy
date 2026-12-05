@@ -1640,8 +1640,8 @@ bool CNetwork::IsAwaitingPortMapping() const
 	// MapPorts() moves to the next method tier after a failure, so a failure
 	// below UPNP_MAX is still pending; only a failure of the last tier is final.
 	const PortMappingProgress eProgress = PortMappingProgressFromUPnP(
-		m_bUPnPPortsForwarded == TRI_TRUE,
-		m_bUPnPPortsForwarded == TRI_FALSE && m_nUPnPTier >= UPNP_MAX);
+	    m_bUPnPPortsForwarded == TRI_TRUE,
+	    m_bUPnPPortsForwarded == TRI_FALSE && m_nUPnPTier >= UPNP_MAX);
 	return PortMappingDefersServerLogin(Settings.Connection.EnableUPnP, m_tPortMappingWait, GetTickCount(), eProgress);
 }
 
