@@ -87,101 +87,101 @@ namespace Machine
 #endif
 
     inline bool SupportsMMX()
-	{
-		int CPUInfo[ 4 ] = {};
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(1, CPUInfo);
-	    return ( CPUInfo[ 3 ] & 0x00800000 ) != 0;
-	}
+	    return (CPUInfo[3] & 0x00800000) != 0;
+    }
 
-	inline bool SupportsSSE()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool SupportsSSE()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(1, CPUInfo);
-	    return ( CPUInfo[ 3 ] & 0x02000000 ) != 0;
-	}
+	    return (CPUInfo[3] & 0x02000000) != 0;
+    }
 
-	inline bool SupportsSSE2()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool SupportsSSE2()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(1, CPUInfo);
-	    return ( CPUInfo[ 3 ] & 0x04000000 ) != 0;
-	}
+	    return (CPUInfo[3] & 0x04000000) != 0;
+    }
 
-	inline bool SupportsSSE3()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool SupportsSSE3()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(1, CPUInfo);
-	    return ( CPUInfo[ 2 ] & 0x00000001 ) != 0;
-	}
+	    return (CPUInfo[2] & 0x00000001) != 0;
+    }
 
-	inline bool SupportsSSSE3()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool SupportsSSSE3()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(1, CPUInfo);
-	    return ( CPUInfo[ 2 ] & 0x00000200 ) != 0;
-	}
+	    return (CPUInfo[2] & 0x00000200) != 0;
+    }
 
-	inline bool SupportsSSE41()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool SupportsSSE41()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(1, CPUInfo);
-	    return ( CPUInfo[ 2 ] & 0x00080000 ) != 0;
-	}
+	    return (CPUInfo[2] & 0x00080000) != 0;
+    }
 
-	inline bool SupportsSSE42()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool SupportsSSE42()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(1, CPUInfo);
-	    return ( CPUInfo[ 2 ] & 0x00100000 ) != 0;
-	}
+	    return (CPUInfo[2] & 0x00100000) != 0;
+    }
 
-	inline bool SupportsSSE4A()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool SupportsSSE4A()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(0x80000000, CPUInfo);
-	    if ( CPUInfo[ 0 ] >= 0x80000001 )
-		{
+	    if (CPUInfo[0] >= 0x80000001)
+	    {
 		    CpuId(0x80000001, CPUInfo);
-		    return ( CPUInfo[ 2 ] & 0x00000040 ) != 0;
-		}
-		return false;
-	}
+		    return (CPUInfo[2] & 0x00000040) != 0;
+	    }
+	    return false;
+    }
 
-	inline bool SupportsSSE5()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool SupportsSSE5()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(0x80000000, CPUInfo);
-	    if ( CPUInfo[ 0 ] >= 0x80000001 )
-		{
+	    if (CPUInfo[0] >= 0x80000001)
+	    {
 		    CpuId(0x80000001, CPUInfo);
-		    return ( CPUInfo[ 2 ] & 0x00000800 ) != 0;
-		}
-		return false;
-	}
+		    return (CPUInfo[2] & 0x00000800) != 0;
+	    }
+	    return false;
+    }
 
-	inline bool Supports3DNOW()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool Supports3DNOW()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(0x80000000, CPUInfo);
-	    if ( CPUInfo[ 0 ] >= 0x80000001 )
-		{
+	    if (CPUInfo[0] >= 0x80000001)
+	    {
 		    CpuId(0x80000001, CPUInfo);
-		    return ( CPUInfo[ 3 ] & 0x80000000 ) != 0;
-		}
-		return false;
-	}
+		    return (CPUInfo[3] & 0x80000000) != 0;
+	    }
+	    return false;
+    }
 
-	inline bool Supports3DNOWEXT()
-	{
-		int CPUInfo[ 4 ] = {};
+    inline bool Supports3DNOWEXT()
+    {
+	    int CPUInfo[4] = {};
 	    CpuId(0x80000000, CPUInfo);
-	    if ( CPUInfo[ 0 ] >= 0x80000001 )
-		{
+	    if (CPUInfo[0] >= 0x80000001)
+	    {
 		    CpuId(0x80000001, CPUInfo);
-		    return ( CPUInfo[ 3 ] & 0x40000000 ) != 0;
-		}
-		return false;
-	}
+		    return (CPUInfo[3] & 0x40000000) != 0;
+	    }
+	    return false;
+    }
 }
 
 //! \brief Generic function to swap the byte ordering of a given type
