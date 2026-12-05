@@ -15,7 +15,7 @@ on:
           - major
           - prerelease
       prerelease_label:
-        description: Pre-release label (only for prerelease action)
+        description: Pre-release label (only for prerelease action; dot-separated SemVer identifiers of 0-9, A-Z, a-z and -)
         required: false
         default: dev
         type: string
@@ -47,33 +47,33 @@ jobs:
 
       - name: Run Version Management
         shell: pwsh
+        # Inputs reach the script only as environment values bound to named
+        # parameters; they are never spliced into PowerShell source.
+        env:
+          VERSION_ACTION: ${{ inputs.version_action }}
+          PRERELEASE_LABEL: ${{ inputs.prerelease_label }}
+          UPDATE_FILES: ${{ inputs.update_files }}
         run: |
-          Write-Host "Running version management action: ${{ inputs.version_action }}" -ForegroundColor Green
+          Write-Host "Running version management action: $env:VERSION_ACTION" -ForegroundColor Green
 
-          # Build the command based on inputs
-          $command = ".\scripts\auto-version.ps1"
-
-          switch ("${{ inputs.version_action }}") {
-            "patch" {
-              $command += " -IncrementPatch"
-            }
-            "minor" {
-              $command += " -IncrementMinor"
-            }
-            "major" {
-              $command += " -IncrementMajor"
-            }
+          $params = @{}
+          switch ($env:VERSION_ACTION) {
+            "patch" { $params.IncrementPatch = $true }
+            "minor" { $params.IncrementMinor = $true }
+            "major" { $params.IncrementMajor = $true }
             "prerelease" {
-              $command += " -PreRelease -PreReleaseLabel ${{ inputs.prerelease_label }}"
+              $params.PreRelease = $true
+              $params.PreReleaseLabel = $env:PRERELEASE_LABEL
             }
+            default { throw "Unsupported version_action '$env:VERSION_ACTION'." }
           }
 
-          if ("${{ inputs.update_files }}" -eq "true") {
-            $command += " -UpdateFiles"
+          if ($env:UPDATE_FILES -eq "true") {
+            $params.UpdateFiles = $true
           }
 
-          Write-Host "Executing: $command" -ForegroundColor Yellow
-          Invoke-Expression $command
+          Write-Host "Executing: auto-version.ps1 -$($params.Keys -join ' -')" -ForegroundColor Yellow
+          & .\scripts\auto-version.ps1 @params
 
           # Display results
           if (Test-Path version.json) {
