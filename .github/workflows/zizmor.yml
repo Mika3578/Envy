@@ -13,6 +13,7 @@ on:
       - ".github/workflows/**"
       - ".github/actions/**"
       - ".github/dependabot.yml"
+      - ".github/zizmor.requirements.txt"
       - ".github/workflows/zizmor.yml"
   push:
     branches: [develop]
@@ -20,6 +21,7 @@ on:
       - ".github/workflows/**"
       - ".github/actions/**"
       - ".github/dependabot.yml"
+      - ".github/zizmor.requirements.txt"
       - ".github/workflows/zizmor.yml"
   workflow_dispatch:
 
@@ -51,8 +53,12 @@ jobs:
       - name: Install zizmor
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip
-          python -m pip install "zizmor==1.33.1"
+          # Sonar githubactions:S8541/S8544 — binary-only + hashed lockfile;
+          # do not upgrade pip in CI (unpinned dependency install).
+          python -m pip install \
+            --only-binary=:all: \
+            --require-hashes \
+            -r .github/zizmor.requirements.txt
           zizmor --version
 
       - name: Run zizmor (SARIF)
@@ -91,7 +97,7 @@ jobs:
       - name: Upload zizmor SARIF
         if: always()
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea  # v4
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea  # v4.39.4
         with:
           category: zizmor
           sarif_file: ${{ runner.temp }}/zizmor.sarif
