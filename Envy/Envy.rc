@@ -3568,6 +3568,7 @@ BEGIN
 	ID_NETWORK_G1				"Connect to the original Gnutella network."
 	ID_NETWORK_G2				"Connect to the Gnutella2 network (highly recommended)."
 	ID_NETWORK_SEARCH			"Start a new search of the network..."
+	ID_OPEN_DOWNLOADS_FOLDER	"Open the folder that holds completed downloads."
 END
 
 STRINGTABLE
@@ -3645,6 +3646,7 @@ BEGIN
 	ID_TAB_IRC					"Show the IRC chatrooms window."
 	ID_TAB_SEARCH				"Start new network search for files to download"
 	ID_TAB_MENU					"Show the main menu."
+	ID_TOOLS_CREATETORRENT		"Create a new .torrent file..."
 	ID_TOOLS_DOWNLOAD			"Start downloading a new file or BitTorrent torrent..."
 	ID_TOOLS_LANGUAGE			"Select the language you wish to use Envy in..."
 	ID_TOOLS_PROFILE			"Edit your user profile..."
