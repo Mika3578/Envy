@@ -284,6 +284,129 @@ static bool test_parse_header_too_short()
 	return !KadParseSearchResBody(tiny, sizeof(tiny), nullptr, nullptr, count, nullptr);
 }
 
+// Trailing bytes after the declared entry count are a malformed or smuggled
+// frame: the parser must fail closed instead of accepting the prefix.
+static bool test_parse_trailing_bytes_rejected()
+{
+	std::vector<BYTE> entries;
+	KadAppendHighIdSourceEntry(entries, 0xCD, 0x01020304, 4662);
+
+	auto body = BuildSearchRes(0xAA, 1, entries);
+	WORD count = 0;
+	std::vector<KadSourceCandidate> out;
+	if (!KadParseSearchResBody(body.data(), body.size(), nullptr, nullptr, count, &out))
+		return false;
+
+	// One trailing byte after the well-formed entry must reject the body.
+	body.push_back(0x00);
+	return !KadParseSearchResBody(body.data(), body.size(), nullptr, nullptr, count, &out);
+}
+
+// Registration must survive GetTickCount() wrap: elapsed subtraction, not an
+// absolute deadline comparison.
+static bool test_outstanding_expiry_wrap_safe()
+{
+	KadOutstandingSearchMap map;
+	BYTE target[KAD_ID_SIZE];
+	memset(target, 0x42, KAD_ID_SIZE);
+
+	const DWORD t0 = 0xFFFFFFF0u; // 16 ticks before wrap
+	if (!map.Register(KadSearchKind::Source, target, t0))
+		return false;
+
+	KadOutstandingSearch ctx;
+	bool expired = true;
+	if (!map.Lookup(target, t0 + 1, ctx, expired)) // still before the wrap
+		return false;
+	if (expired)
+		return false;
+	if (!map.Lookup(target, 30, ctx, expired)) // well past the wrap
+		return false;
+	if (expired)
+		return false;
+
+	expired = false;
+	if (!map.Lookup(target, 30 + KAD_SEARCH_CONTEXT_LIFETIME_MS, ctx, expired))
+		return false;
+	if (!expired)
+		return false;
+
+	map.Expire(30 + KAD_SEARCH_CONTEXT_LIFETIME_MS);
+	return map.Size() == 0;
+}
+
+// Eviction must also survive the wrap: when the map is full, the entry with
+// the largest elapsed registration age is evicted. A pre-wrap entry whose
+// wrapped absolute deadline looks far in the future is still the oldest by
+// elapsed time and must be the one evicted, not a fresh post-wrap entrant.
+static bool test_outstanding_eviction_wrap_safe()
+{
+	KadOutstandingSearchMap map;
+
+	// Registered past one lifetime before the wrap: elapsed subtraction sees
+	// this entry as the oldest, while its wrapped absolute deadline would
+	// look far in the future.
+	BYTE staleTarget[KAD_ID_SIZE];
+	memset(staleTarget, 0x11, KAD_ID_SIZE);
+	const DWORD tStale = 0u - (KAD_SEARCH_CONTEXT_LIFETIME_MS + 5000u);
+	if (!map.Register(KadSearchKind::Source, staleTarget, tStale))
+		return false;
+
+	for (size_t i = 1; i < KAD_OUTSTANDING_SEARCH_MAX; ++i)
+	{
+		BYTE target[KAD_ID_SIZE];
+		memset(target, 0x20, KAD_ID_SIZE);
+		target[KAD_ID_SIZE - 1] = static_cast<BYTE>(i);
+		if (!map.Register(KadSearchKind::Source, target, 1))
+			return false;
+	}
+	if (map.Size() != KAD_OUTSTANDING_SEARCH_MAX)
+		return false;
+
+	BYTE freshTarget[KAD_ID_SIZE];
+	memset(freshTarget, 0x33, KAD_ID_SIZE);
+	if (!map.Register(KadSearchKind::Source, freshTarget, 10))
+		return false;
+	if (map.Size() != KAD_OUTSTANDING_SEARCH_MAX)
+		return false;
+
+	KadOutstandingSearch ctx;
+	bool expired = false;
+	if (map.Lookup(staleTarget, 10, ctx, expired))
+		return false;
+	if (!map.Lookup(freshTarget, 10, ctx, expired))
+		return false;
+	return !expired;
+}
+
+// Re-registering the same target refreshes the context so a long-running
+// search keeps receiving results instead of expiring from its first send.
+static bool test_outstanding_register_refresh_extends()
+{
+	KadOutstandingSearchMap map;
+	BYTE target[KAD_ID_SIZE];
+	memset(target, 0x42, KAD_ID_SIZE);
+
+	const DWORD t0 = 1000;
+	if (!map.Register(KadSearchKind::Source, target, t0))
+		return false;
+
+	KadOutstandingSearch ctx;
+	bool expired = true;
+	if (!map.Lookup(target, t0 + KAD_SEARCH_CONTEXT_LIFETIME_MS, ctx, expired))
+		return false;
+	if (!expired)
+		return false;
+
+	if (!map.Register(KadSearchKind::Source, target, t0 + KAD_SEARCH_CONTEXT_LIFETIME_MS))
+		return false;
+
+	expired = true;
+	if (!map.Lookup(target, t0 + KAD_SEARCH_CONTEXT_LIFETIME_MS + 1000, ctx, expired))
+		return false;
+	return !expired;
+}
+
 static bool test_outstanding_register_lookup_expire()
 {
 	KadOutstandingSearchMap map;
@@ -367,6 +490,230 @@ static bool test_keyword_disposition_never_maps_to_delivery()
 	return KadClassifySearchResponse(true, false, true, KadSearchKind::Keyword) != KadSearchResDisposition::DeliverSources;
 }
 
+// ---------------------------------------------------------------------------
+// Independent fixtures from tests/fixtures/kad/search_res/encode_search_res.py
+// (executed reference encoder — not documentation-only synthetic hex).
+// Regenerate arrays with: python encode_search_res.py --print-cpp
+// ---------------------------------------------------------------------------
+
+// Fixture `valid_one_entry.bin` from encode_search_res.py (executed reference encoder).
+static const BYTE k_valid_one_entry_bin[] = {
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+	0x01, 0x00, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD,
+	0xCD, 0xCD, 0x04, 0x89, 0xFF, 0x01, 0x83, 0xFE, 0x04, 0x03, 0x02, 0x01, 0x88, 0xFD, 0x36, 0x12,
+	0x88, 0xFC, 0x40, 0x12
+};
+
+// Fixture `valid_two_entries.bin` from encode_search_res.py (executed reference encoder).
+static const BYTE k_valid_two_entries_bin[] = {
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+	0x02, 0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+	0x01, 0x01, 0x04, 0x89, 0xFF, 0x01, 0x83, 0xFE, 0x04, 0x03, 0x02, 0x01, 0x88, 0xFD, 0x36, 0x12,
+	0x88, 0xFC, 0x40, 0x12, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02,
+	0x02, 0x02, 0x02, 0x02, 0x04, 0x89, 0xFF, 0x01, 0x83, 0xFE, 0x08, 0x07, 0x06, 0x05, 0x88, 0xFD,
+	0x37, 0x12, 0x88, 0xFC, 0x41, 0x12
+};
+
+// Fixture `valid_unknown_optional_tag.bin` from encode_search_res.py (executed reference encoder).
+static const BYTE k_valid_unknown_optional_tag_bin[] = {
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+	0x01, 0x00, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD,
+	0xCD, 0xCD, 0x05, 0x89, 0xFF, 0x01, 0x83, 0xFE, 0x04, 0x03, 0x02, 0x01, 0x88, 0xFD, 0x36, 0x12,
+	0x88, 0xFC, 0x40, 0x12, 0x89, 0xEE, 0x42
+};
+
+static const BYTE k_bad_count_too_high_bin[] = {
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+	0x02, 0x00, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD,
+	0xCD, 0xCD, 0x04, 0x89, 0xFF, 0x01, 0x83, 0xFE, 0x04, 0x03, 0x02, 0x01, 0x88, 0xFD, 0x36, 0x12,
+	0x88, 0xFC, 0x40, 0x12
+};
+
+static const BYTE k_bad_trailing_byte_bin[] = {
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+	0x01, 0x00, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD,
+	0xCD, 0xCD, 0x04, 0x89, 0xFF, 0x01, 0x83, 0xFE, 0x04, 0x03, 0x02, 0x01, 0x88, 0xFD, 0x36, 0x12,
+	0x88, 0xFC, 0x40, 0x12, 0x00
+};
+
+static const BYTE k_bad_truncated_after_answer_id_bin[] = {
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+	0x01, 0x00, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD,
+	0xCD, 0xCD
+};
+
+static const BYTE k_bad_header_short_bin[] = {
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA
+};
+
+static const BYTE k_bad_count_mid_word_bin[] = {
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+	0x01
+};
+
+static const BYTE k_bad_truncate_in_tag_value_bin[] = {
+	0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+	0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+	0x01, 0x00, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD,
+	0xCD, 0xCD, 0x01, 0x83, 0xFE, 0x04
+};
+
+static bool fixture_parse_ok(const BYTE* p, size_t n, WORD expectCount)
+{
+	BYTE sender[KAD_ID_SIZE];
+	BYTE target[KAD_ID_SIZE];
+	WORD count = 0;
+	std::vector<KadSourceCandidate> out;
+	if (!KadParseSearchResBody(p, n, sender, target, count, &out))
+		return false;
+	return count == expectCount && out.size() == expectCount && sender[0] == 0x11 &&
+	       target[0] == 0xAA;
+}
+
+static bool fixture_parse_rejected(const BYTE* p, size_t n)
+{
+	WORD count = 0;
+	return !KadParseSearchResBody(p, n, nullptr, nullptr, count, nullptr);
+}
+
+static bool test_fixture_valid_one_entry()
+{
+	if (!fixture_parse_ok(k_valid_one_entry_bin, sizeof(k_valid_one_entry_bin), 1))
+		return false;
+	WORD count = 0;
+	std::vector<KadSourceCandidate> out;
+	if (!KadParseSearchResBody(k_valid_one_entry_bin, sizeof(k_valid_one_entry_bin), nullptr,
+	                           nullptr, count, &out))
+		return false;
+	KadEd2kSourceParams params;
+	return KadMapSourceCandidateToEd2k(out[0], params) && params.deliverable &&
+	       params.nClientPort == 4662 && out[0].udpPort == 4672;
+}
+
+static bool test_fixture_valid_two_entries()
+{
+	if (!fixture_parse_ok(k_valid_two_entries_bin, sizeof(k_valid_two_entries_bin), 2))
+		return false;
+	WORD count = 0;
+	std::vector<KadSourceCandidate> out;
+	if (!KadParseSearchResBody(k_valid_two_entries_bin, sizeof(k_valid_two_entries_bin), nullptr,
+	                           nullptr, count, &out))
+		return false;
+	KadEd2kSourceParams a, b;
+	return KadMapSourceCandidateToEd2k(out[0], a) && KadMapSourceCandidateToEd2k(out[1], b) &&
+	       a.nClientPort == 4662 && b.nClientPort == 4663;
+}
+
+static bool test_fixture_valid_unknown_optional_tag()
+{
+	if (!fixture_parse_ok(k_valid_unknown_optional_tag_bin, sizeof(k_valid_unknown_optional_tag_bin),
+	                      1))
+		return false;
+	WORD count = 0;
+	std::vector<KadSourceCandidate> out;
+	if (!KadParseSearchResBody(k_valid_unknown_optional_tag_bin,
+	                           sizeof(k_valid_unknown_optional_tag_bin), nullptr, nullptr, count,
+	                           &out))
+		return false;
+	KadEd2kSourceParams params;
+	return KadMapSourceCandidateToEd2k(out[0], params) && params.deliverable;
+}
+
+static bool test_fixture_reject_malformed_boundaries()
+{
+	return fixture_parse_rejected(k_bad_count_too_high_bin, sizeof(k_bad_count_too_high_bin)) &&
+	       fixture_parse_rejected(k_bad_trailing_byte_bin, sizeof(k_bad_trailing_byte_bin)) &&
+	       fixture_parse_rejected(k_bad_truncated_after_answer_id_bin,
+	                             sizeof(k_bad_truncated_after_answer_id_bin)) &&
+	       fixture_parse_rejected(k_bad_header_short_bin, sizeof(k_bad_header_short_bin)) &&
+	       fixture_parse_rejected(k_bad_count_mid_word_bin, sizeof(k_bad_count_mid_word_bin)) &&
+	       fixture_parse_rejected(k_bad_truncate_in_tag_value_bin,
+	                             sizeof(k_bad_truncate_in_tag_value_bin));
+}
+
+// Outstanding peer context + fixture body: deliver HighID sources to the
+// ED2K mapping path used by ProcessSearchResponseDelivery.
+static bool test_fixture_delivery_to_ed2k_consumer()
+{
+	KadOutstandingSearchMap map;
+	BYTE target[KAD_ID_SIZE];
+	memset(target, 0xAA, KAD_ID_SIZE);
+	if (!map.Register(KadSearchKind::Source, target, 10))
+		return false;
+
+	BYTE parsedTarget[KAD_ID_SIZE];
+	WORD count = 0;
+	std::vector<KadSourceCandidate> out;
+	if (!KadParseSearchResBody(k_valid_one_entry_bin, sizeof(k_valid_one_entry_bin), nullptr,
+	                           parsedTarget, count, &out))
+		return false;
+
+	KadOutstandingSearch ctx;
+	bool expired = true;
+	if (!map.Lookup(parsedTarget, 10, ctx, expired) || expired)
+		return false;
+	if (KadClassifySearchResponse(true, expired, true, ctx.kind) !=
+	    KadSearchResDisposition::DeliverSources)
+		return false;
+
+	KadEd2kSourceParams params;
+	return KadMapSourceCandidateToEd2k(out[0], params) && params.deliverable;
+}
+
+
+// Peer asked for target A must not deliver a SEARCH_RES claiming target B.
+// Outstanding context is keyed by packet TargetID, so a foreign target looks
+// unsolicited; the classifier must not deliver sources for it.
+static bool test_cross_target_search_res_rejected()
+{
+	KadOutstandingSearchMap map;
+	BYTE targetA[KAD_ID_SIZE];
+	BYTE targetB[KAD_ID_SIZE];
+	memset(targetA, 0xAA, KAD_ID_SIZE);
+	memset(targetB, 0xBB, KAD_ID_SIZE);
+
+	if (!map.Register(KadSearchKind::Source, targetA, 1))
+		return false;
+
+	std::vector<BYTE> entries;
+	KadAppendHighIdSourceEntry(entries, 0xCD, 0x01020304, 4662);
+	const auto body = BuildSearchRes(0xBB, 1, entries);
+
+	BYTE parsedTarget[KAD_ID_SIZE];
+	WORD count = 0;
+	std::vector<KadSourceCandidate> out;
+	if (!KadParseSearchResBody(body.data(), body.size(), nullptr, parsedTarget, count, &out))
+		return false;
+	if (memcmp(parsedTarget, targetB, KAD_ID_SIZE) != 0 || count != 1)
+		return false;
+
+	KadOutstandingSearch ctx;
+	bool expired = false;
+	const bool hasCtx = map.Lookup(parsedTarget, 1, ctx, expired);
+	const KadSearchResDisposition disp = KadClassifySearchResponse(
+	    hasCtx, expired, hasCtx, ctx.kind);
+
+	// No outstanding context for B → unsolicited; never DeliverSources.
+	if (hasCtx || disp != KadSearchResDisposition::RejectUnsolicited)
+		return false;
+
+	// Explicit mismatched-target disposition when a context exists but the
+	// packet target does not match (defensive path beside Lookup-by-target).
+	if (KadClassifySearchResponse(true, false, false, KadSearchKind::Source) !=
+	    KadSearchResDisposition::RejectMismatchedTarget)
+		return false;
+
+	return true;
+}
+
 void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 {
 	suite.add_test("kad_classify_source_delivers", test_classify_source_delivers);
@@ -374,6 +721,7 @@ void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_classify_unsolicited", test_classify_unsolicited);
 	suite.add_test("kad_classify_expired", test_classify_expired);
 	suite.add_test("kad_classify_mismatched_target", test_classify_mismatched_target);
+	suite.add_test("kad_cross_target_search_res_rejected", test_cross_target_search_res_rejected);
 	suite.add_test("kad_map_valid_highid", test_map_valid_highid);
 	suite.add_test("kad_map_zero_port_rejected", test_map_zero_port_rejected);
 	suite.add_test("kad_map_missing_ip_rejected", test_map_missing_ip_rejected);
@@ -390,11 +738,20 @@ void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_parse_unknown_optional_tag_ok", test_parse_unknown_optional_tag_ok);
 	suite.add_test("kad_parse_missing_mandatory_endpoint", test_parse_missing_mandatory_endpoint);
 	suite.add_test("kad_parse_header_too_short", test_parse_header_too_short);
+	suite.add_test("kad_parse_trailing_bytes_rejected", test_parse_trailing_bytes_rejected);
 	suite.add_test("kad_outstanding_register_lookup_expire", test_outstanding_register_lookup_expire);
+	suite.add_test("kad_outstanding_expiry_wrap_safe", test_outstanding_expiry_wrap_safe);
+	suite.add_test("kad_outstanding_eviction_wrap_safe", test_outstanding_eviction_wrap_safe);
+	suite.add_test("kad_outstanding_register_refresh_extends", test_outstanding_register_refresh_extends);
 	suite.add_test("kad_outstanding_keyword_vs_source", test_outstanding_keyword_vs_source);
 	suite.add_test("kad_outstanding_map_bounded", test_outstanding_map_bounded);
 	suite.add_test("kad_outstanding_unknown_target", test_outstanding_unknown_target);
 	suite.add_test("kad_keyword_never_delivery_disposition", test_keyword_disposition_never_maps_to_delivery);
+	suite.add_test("kad_fixture_valid_one_entry", test_fixture_valid_one_entry);
+	suite.add_test("kad_fixture_valid_two_entries", test_fixture_valid_two_entries);
+	suite.add_test("kad_fixture_valid_unknown_optional_tag", test_fixture_valid_unknown_optional_tag);
+	suite.add_test("kad_fixture_reject_malformed_boundaries", test_fixture_reject_malformed_boundaries);
+	suite.add_test("kad_fixture_delivery_to_ed2k_consumer", test_fixture_delivery_to_ed2k_consumer);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_kad_search_res_delivery_smoke_tests);
