@@ -65,84 +65,84 @@ namespace Machine
 	const Endianess endianess = littleEndian; // x86
 
 #if defined(_MSC_VER)
-	inline void CpuId(int level, int CPUInfo[4])
-	{
-		__cpuid( CPUInfo, level );
-	}
+    inline void CpuId(int level, int CPUInfo[4])
+    {
+	    __cpuid(CPUInfo, level);
+    }
 #elif defined(__x86_64__) || defined(__i386__)
-	inline void CpuId(int level, int CPUInfo[4])
-	{
-		unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
-		__get_cpuid( static_cast<unsigned>(level), &eax, &ebx, &ecx, &edx );
-		CPUInfo[ 0 ] = static_cast<int>(eax);
-		CPUInfo[ 1 ] = static_cast<int>(ebx);
-		CPUInfo[ 2 ] = static_cast<int>(ecx);
-		CPUInfo[ 3 ] = static_cast<int>(edx);
-	}
+    inline void CpuId(int level, int CPUInfo[4])
+    {
+	    unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
+	    __get_cpuid(static_cast<unsigned>(level), &eax, &ebx, &ecx, &edx);
+	    CPUInfo[0] = static_cast<int>(eax);
+	    CPUInfo[1] = static_cast<int>(ebx);
+	    CPUInfo[2] = static_cast<int>(ecx);
+	    CPUInfo[3] = static_cast<int>(edx);
+    }
 #else
-	inline void CpuId(int /*level*/, int CPUInfo[4])
-	{
-		CPUInfo[ 0 ] = CPUInfo[ 1 ] = CPUInfo[ 2 ] = CPUInfo[ 3 ] = 0;
-	}
+    inline void CpuId(int /*level*/, int CPUInfo[4])
+    {
+	    CPUInfo[0] = CPUInfo[1] = CPUInfo[2] = CPUInfo[3] = 0;
+    }
 #endif
 
-	inline bool SupportsMMX()
+    inline bool SupportsMMX()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 1, CPUInfo );
-		return ( CPUInfo[ 3 ] & 0x00800000 ) != 0;
+	    CpuId(1, CPUInfo);
+	    return ( CPUInfo[ 3 ] & 0x00800000 ) != 0;
 	}
 
 	inline bool SupportsSSE()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 1, CPUInfo );
-		return ( CPUInfo[ 3 ] & 0x02000000 ) != 0;
+	    CpuId(1, CPUInfo);
+	    return ( CPUInfo[ 3 ] & 0x02000000 ) != 0;
 	}
 
 	inline bool SupportsSSE2()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 1, CPUInfo );
-		return ( CPUInfo[ 3 ] & 0x04000000 ) != 0;
+	    CpuId(1, CPUInfo);
+	    return ( CPUInfo[ 3 ] & 0x04000000 ) != 0;
 	}
 
 	inline bool SupportsSSE3()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 1, CPUInfo );
-		return ( CPUInfo[ 2 ] & 0x00000001 ) != 0;
+	    CpuId(1, CPUInfo);
+	    return ( CPUInfo[ 2 ] & 0x00000001 ) != 0;
 	}
 
 	inline bool SupportsSSSE3()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 1, CPUInfo );
-		return ( CPUInfo[ 2 ] & 0x00000200 ) != 0;
+	    CpuId(1, CPUInfo);
+	    return ( CPUInfo[ 2 ] & 0x00000200 ) != 0;
 	}
 
 	inline bool SupportsSSE41()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 1, CPUInfo );
-		return ( CPUInfo[ 2 ] & 0x00080000 ) != 0;
+	    CpuId(1, CPUInfo);
+	    return ( CPUInfo[ 2 ] & 0x00080000 ) != 0;
 	}
 
 	inline bool SupportsSSE42()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 1, CPUInfo );
-		return ( CPUInfo[ 2 ] & 0x00100000 ) != 0;
+	    CpuId(1, CPUInfo);
+	    return ( CPUInfo[ 2 ] & 0x00100000 ) != 0;
 	}
 
 	inline bool SupportsSSE4A()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 0x80000000, CPUInfo );
-		if ( CPUInfo[ 0 ] >= 0x80000001 )
+	    CpuId(0x80000000, CPUInfo);
+	    if ( CPUInfo[ 0 ] >= 0x80000001 )
 		{
-			CpuId( 0x80000001, CPUInfo );
-			return ( CPUInfo[ 2 ] & 0x00000040 ) != 0;
+		    CpuId(0x80000001, CPUInfo);
+		    return ( CPUInfo[ 2 ] & 0x00000040 ) != 0;
 		}
 		return false;
 	}
@@ -150,11 +150,11 @@ namespace Machine
 	inline bool SupportsSSE5()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 0x80000000, CPUInfo );
-		if ( CPUInfo[ 0 ] >= 0x80000001 )
+	    CpuId(0x80000000, CPUInfo);
+	    if ( CPUInfo[ 0 ] >= 0x80000001 )
 		{
-			CpuId( 0x80000001, CPUInfo );
-			return ( CPUInfo[ 2 ] & 0x00000800 ) != 0;
+		    CpuId(0x80000001, CPUInfo);
+		    return ( CPUInfo[ 2 ] & 0x00000800 ) != 0;
 		}
 		return false;
 	}
@@ -162,11 +162,11 @@ namespace Machine
 	inline bool Supports3DNOW()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 0x80000000, CPUInfo );
-		if ( CPUInfo[ 0 ] >= 0x80000001 )
+	    CpuId(0x80000000, CPUInfo);
+	    if ( CPUInfo[ 0 ] >= 0x80000001 )
 		{
-			CpuId( 0x80000001, CPUInfo );
-			return ( CPUInfo[ 3 ] & 0x80000000 ) != 0;
+		    CpuId(0x80000001, CPUInfo);
+		    return ( CPUInfo[ 3 ] & 0x80000000 ) != 0;
 		}
 		return false;
 	}
@@ -174,11 +174,11 @@ namespace Machine
 	inline bool Supports3DNOWEXT()
 	{
 		int CPUInfo[ 4 ] = {};
-		CpuId( 0x80000000, CPUInfo );
-		if ( CPUInfo[ 0 ] >= 0x80000001 )
+	    CpuId(0x80000000, CPUInfo);
+	    if ( CPUInfo[ 0 ] >= 0x80000001 )
 		{
-			CpuId( 0x80000001, CPUInfo );
-			return ( CPUInfo[ 3 ] & 0x40000000 ) != 0;
+		    CpuId(0x80000001, CPUInfo);
+		    return ( CPUInfo[ 3 ] & 0x40000000 ) != 0;
 		}
 		return false;
 	}
@@ -203,7 +203,7 @@ template<> struct SwapEndianess< uint16 >
 #if defined(_MSC_VER)
 		return _byteswap_ushort( value );
 #else
-		return static_cast<uint16>(__builtin_bswap16( value ));
+		return static_cast<uint16>(__builtin_bswap16(value));
 #endif
 	}
 };
@@ -215,7 +215,7 @@ template<> struct SwapEndianess< uint32 >
 #if defined(_MSC_VER)
 		return _byteswap_ulong( value );
 #else
-		return static_cast<uint32>(__builtin_bswap32( value ));
+		return static_cast<uint32>(__builtin_bswap32(value));
 #endif
 	}
 };
@@ -227,7 +227,7 @@ template<> struct SwapEndianess< uint64 >
 #if defined(_MSC_VER)
 		return _byteswap_uint64( value );
 #else
-		return static_cast<uint64>(__builtin_bswap64( value ));
+		return static_cast<uint64>(__builtin_bswap64(value));
 #endif
 	}
 };

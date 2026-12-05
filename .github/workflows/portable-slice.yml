@@ -51,8 +51,9 @@ jobs:
           - os: ubuntu-latest
             generator: Ninja
             extra_cmake: -DCMAKE_CXX_COMPILER=g++
+          # windows-latest currently maps to the VS 2026 image (VS 18).
           - os: windows-latest
-            generator: "Visual Studio 17 2022"
+            generator: "Visual Studio 18 2026"
             extra_cmake: -A x64
     steps:
       - name: Checkout
