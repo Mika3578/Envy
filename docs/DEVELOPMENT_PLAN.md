@@ -1,6 +1,8 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-11-29
+
+- **Changelog Entry:** 2026-10-12 — #459: remove the trailing C++17 Release|x64 overrides in Envy, HashLib, TorrentEnvy, and Unpacker. Envy/HashLib/TorrentEnvy now pass `/std:c++20`; Unpacker's C sources continue to compile with `/TC` despite `stdcpp20` metadata. Keep other configurations and build dependencies unchanged.
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 
