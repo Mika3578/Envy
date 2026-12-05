@@ -66,6 +66,24 @@ inline bool KadFwMayBeginOutboundAfterPacketAlloc(bool packetAllocated) noexcept
 	return packetAllocated;
 }
 
+// Production control flow for CKademlia::SendFirewalledRequest after New():
+// begin only when the packet exists; on Begin failure invoke releasePacket.
+// Returns true only when Begin succeeded and the caller may send.
+template <typename BeginFn, typename ReleaseFn>
+inline bool KadFwTryBeginOutboundAfterPacketAlloc(bool packetAllocated,
+                                                  BeginFn begin,
+                                                  ReleaseFn releasePacket)
+{
+	if (!KadFwMayBeginOutboundAfterPacketAlloc(packetAllocated))
+		return false;
+	if (!begin())
+	{
+		releasePacket();
+		return false;
+	}
+	return true;
+}
+
 enum class KadTcpFirewallState : BYTE
 {
 	Unknown = 0,
