@@ -12,10 +12,10 @@
 
 #include <windows.h>
 
+#include "../../Plugins/RARBuilder/Unrar.h"
+
 #include <cstdio>
-#include <cstring>
 #include <string>
-#include <vector>
 
 namespace {
 
@@ -25,76 +25,10 @@ constexpr const wchar_t* kUnrarDllName = L"Unrar64.dll";
 constexpr const wchar_t* kUnrarDllName = L"Unrar.dll";
 #endif
 
-constexpr unsigned int kRarOmList = 0;
-constexpr unsigned int kRoadOfShared = 0x0002;
-constexpr int kErarSuccess = 0;
-constexpr int kErarEndArchive = 10;
-constexpr int kErarEOpen = 15;
-
-#pragma pack(push, 1)
-struct RAROpenArchiveDataEx
-{
-	char* ArcName;
-	wchar_t* ArcNameW;
-	unsigned int OpenMode;
-	unsigned int OpenResult;
-	char* CmtBuf;
-	unsigned int CmtBufSize;
-	unsigned int CmtSize;
-	unsigned int CmtState;
-	unsigned int Flags;
-	void* Callback;
-	LPARAM UserData;
-	unsigned int OpFlags;
-	wchar_t* CmtBufW;
-	wchar_t* MarkOfTheWeb;
-	unsigned int MaxDiskWrite;
-	unsigned int MaxAllocate;
-	unsigned int MaxRuntime;
-	unsigned int Reserved[20];
-};
-
-struct RARHeaderDataEx
-{
-	char ArcName[1024];
-	wchar_t ArcNameW[1024];
-	char FileName[1024];
-	wchar_t FileNameW[1024];
-	unsigned int Flags;
-	unsigned int PackSize;
-	unsigned int PackSizeHigh;
-	unsigned int UnpSize;
-	unsigned int UnpSizeHigh;
-	unsigned int HostOS;
-	unsigned int FileCRC;
-	unsigned int FileTime;
-	unsigned int UnpVer;
-	unsigned int Method;
-	unsigned int FileAttr;
-	char* CmtBuf;
-	unsigned int CmtBufSize;
-	unsigned int CmtSize;
-	unsigned int CmtState;
-	unsigned int DictSize;
-	unsigned int HashType;
-	char Hash[32];
-	unsigned int RedirType;
-	wchar_t* RedirName;
-	unsigned int RedirNameSize;
-	unsigned int DirTarget;
-	unsigned int MtimeLow;
-	unsigned int MtimeHigh;
-	unsigned int CtimeLow;
-	unsigned int CtimeHigh;
-	unsigned int AtimeLow;
-	unsigned int AtimeHigh;
-	wchar_t* ArcNameEx;
-	unsigned int ArcNameExSize;
-	wchar_t* FileNameEx;
-	unsigned int FileNameExSize;
-	unsigned int Reserved[982];
-};
-#pragma pack(pop)
+// Minimal RAR 1.5 archive that contains only the end-of-archive marker.
+constexpr unsigned char kEmptyRar15[] = {
+    0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00, 0xCF, 0x90, 0x73, 0x00, 0x00, 0x0D, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00};
 
 typedef HANDLE(PASCAL* tRAROpenArchiveEx)(RAROpenArchiveDataEx*);
 typedef int(PASCAL* tRARCloseArchive)(HANDLE);
@@ -104,7 +38,7 @@ typedef int(PASCAL* tRARGetDllVersion)();
 
 struct UnrarApi
 {
-	HMODULE module = nullptr;
+	HMODULE dllHandle = nullptr;
 	tRAROpenArchiveEx openEx = nullptr;
 	tRARCloseArchive close = nullptr;
 	tRARReadHeaderEx readHeaderEx = nullptr;
@@ -113,17 +47,41 @@ struct UnrarApi
 
 	~UnrarApi()
 	{
-		if (module)
-			FreeLibrary(module);
+		if (dllHandle)
+			FreeLibrary(dllHandle);
 	}
+};
+
+struct TempDir
+{
+	std::wstring path;
+
+	TempDir()
+	{
+		wchar_t base[MAX_PATH] = {};
+		GetTempPathW(MAX_PATH, base);
+		wchar_t dir[MAX_PATH] = {};
+		GetTempFileNameW(base, L"urx", 0, dir);
+		DeleteFileW(dir);
+		CreateDirectoryW(dir, nullptr);
+		path = dir;
+	}
+
+	~TempDir()
+	{
+		if (!path.empty())
+			RemoveDirectoryW(path.c_str());
+	}
+
+	std::wstring join(const wchar_t* name) const { return path + L"\\" + name; }
 };
 
 std::wstring repo_root_from_exe()
 {
-	wchar_t path[MAX_PATH] = {};
-	GetModuleFileNameW(nullptr, path, MAX_PATH);
+	wchar_t modulePath[MAX_PATH] = {};
+	GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
 	// tests\<Config Platform>\EnvyTests.exe -> repository root (3 parents).
-	std::wstring exe = path;
+	std::wstring exe = modulePath;
 	for (int i = 0; i < 3; ++i)
 	{
 		const size_t slash = exe.find_last_of(L'\\');
@@ -141,27 +99,16 @@ bool load_unrar(UnrarApi& api)
 		return false;
 
 	const std::wstring dllPath = root + L"\\Plugins\\RARBuilder\\" + kUnrarDllName;
-	api.module = LoadLibraryW(dllPath.c_str());
-	if (!api.module)
+	api.dllHandle = LoadLibraryW(dllPath.c_str());
+	if (!api.dllHandle)
 		return false;
 
-	api.openEx = reinterpret_cast<tRAROpenArchiveEx>(GetProcAddress(api.module, "RAROpenArchiveEx"));
-	api.close = reinterpret_cast<tRARCloseArchive>(GetProcAddress(api.module, "RARCloseArchive"));
-	api.readHeaderEx = reinterpret_cast<tRARReadHeaderEx>(GetProcAddress(api.module, "RARReadHeaderEx"));
-	api.processFileW = reinterpret_cast<tRARProcessFileW>(GetProcAddress(api.module, "RARProcessFileW"));
-	api.getVersion = reinterpret_cast<tRARGetDllVersion>(GetProcAddress(api.module, "RARGetDllVersion"));
+	api.openEx = reinterpret_cast<tRAROpenArchiveEx>(GetProcAddress(api.dllHandle, "RAROpenArchiveEx"));
+	api.close = reinterpret_cast<tRARCloseArchive>(GetProcAddress(api.dllHandle, "RARCloseArchive"));
+	api.readHeaderEx = reinterpret_cast<tRARReadHeaderEx>(GetProcAddress(api.dllHandle, "RARReadHeaderEx"));
+	api.processFileW = reinterpret_cast<tRARProcessFileW>(GetProcAddress(api.dllHandle, "RARProcessFileW"));
+	api.getVersion = reinterpret_cast<tRARGetDllVersion>(GetProcAddress(api.dllHandle, "RARGetDllVersion"));
 	return api.openEx && api.close && api.readHeaderEx && api.processFileW && api.getVersion;
-}
-
-std::wstring make_temp_dir()
-{
-	wchar_t base[MAX_PATH] = {};
-	GetTempPathW(MAX_PATH, base);
-	wchar_t dir[MAX_PATH] = {};
-	GetTempFileNameW(base, L"urx", 0, dir);
-	DeleteFileW(dir);
-	CreateDirectoryW(dir, nullptr);
-	return dir;
 }
 
 bool write_bytes(const std::wstring& path, const unsigned char* data, size_t length)
@@ -178,8 +125,8 @@ int open_list(UnrarApi& api, const std::wstring& path, unsigned int* openResult)
 {
 	RAROpenArchiveDataEx oad = {};
 	oad.ArcNameW = const_cast<wchar_t*>(path.c_str());
-	oad.OpenMode = kRarOmList;
-	oad.OpFlags = kRoadOfShared;
+	oad.OpenMode = RAR_OM_LIST;
+	oad.OpFlags = ROADOF_SHARED;
 	HANDLE archive = api.openEx(&oad);
 	if (openResult)
 		*openResult = oad.OpenResult;
@@ -187,6 +134,44 @@ int open_list(UnrarApi& api, const std::wstring& path, unsigned int* openResult)
 		return static_cast<int>(oad.OpenResult);
 	api.close(archive);
 	return static_cast<int>(oad.OpenResult);
+}
+
+bool expect_open_rejected(const unsigned char* data, size_t length, const wchar_t* fileName)
+{
+	UnrarApi api;
+	if (!load_unrar(api))
+		return false;
+
+	TempDir dir;
+	const std::wstring path = dir.join(fileName);
+	if (!write_bytes(path, data, length))
+		return false;
+
+	unsigned int openResult = 0;
+	const int rc = open_list(api, path, &openResult);
+	DeleteFileW(path.c_str());
+	return rc != ERAR_SUCCESS;
+}
+
+bool open_empty_rar15(UnrarApi& api, const std::wstring& path, int* readHeaderRc)
+{
+	if (!write_bytes(path, kEmptyRar15, sizeof(kEmptyRar15)))
+		return false;
+
+	RAROpenArchiveDataEx oad = {};
+	oad.ArcNameW = const_cast<wchar_t*>(path.c_str());
+	oad.OpenMode = RAR_OM_LIST;
+	oad.OpFlags = ROADOF_SHARED;
+	HANDLE archive = api.openEx(&oad);
+	if (!archive || oad.OpenResult != ERAR_SUCCESS)
+		return false;
+
+	RARHeaderDataEx header = {};
+	const int readRc = api.readHeaderEx(archive, &header);
+	api.close(archive);
+	if (readHeaderRc)
+		*readHeaderRc = readRc;
+	return true;
 }
 
 bool test_unrar_dll_loads_and_reports_modern_version()
@@ -204,50 +189,23 @@ bool test_unrar_missing_archive_fails_open()
 	if (!load_unrar(api))
 		return false;
 
-	const std::wstring dir = make_temp_dir();
-	const std::wstring missing = dir + L"\\missing.rar";
+	TempDir dir;
+	const std::wstring missing = dir.join(L"missing.rar");
 	unsigned int openResult = 0;
 	const int rc = open_list(api, missing, &openResult);
-	RemoveDirectoryW(dir.c_str());
-	return rc == kErarEOpen || openResult == static_cast<unsigned int>(kErarEOpen);
+	return rc == ERAR_EOPEN || openResult == static_cast<unsigned int>(ERAR_EOPEN);
 }
 
 bool test_unrar_truncated_signature_rejected()
 {
-	UnrarApi api;
-	if (!load_unrar(api))
-		return false;
-
-	const std::wstring dir = make_temp_dir();
-	const std::wstring path = dir + L"\\truncated.rar";
 	static const unsigned char kTrunc[] = {'R', 'a', 'r', '!', 0x1A, 0x07};
-	if (!write_bytes(path, kTrunc, sizeof(kTrunc)))
-		return false;
-
-	unsigned int openResult = 0;
-	const int rc = open_list(api, path, &openResult);
-	DeleteFileW(path.c_str());
-	RemoveDirectoryW(dir.c_str());
-	return rc != kErarSuccess;
+	return expect_open_rejected(kTrunc, sizeof(kTrunc), L"truncated.rar");
 }
 
 bool test_unrar_malformed_bytes_rejected()
 {
-	UnrarApi api;
-	if (!load_unrar(api))
-		return false;
-
-	const std::wstring dir = make_temp_dir();
-	const std::wstring path = dir + L"\\junk.rar";
 	static const unsigned char kJunk[] = {0x00, 0x01, 0x02, 0x03, 0xFF, 0xFE, 0xFD, 0xFC};
-	if (!write_bytes(path, kJunk, sizeof(kJunk)))
-		return false;
-
-	unsigned int openResult = 0;
-	const int rc = open_list(api, path, &openResult);
-	DeleteFileW(path.c_str());
-	RemoveDirectoryW(dir.c_str());
-	return rc != kErarSuccess;
+	return expect_open_rejected(kJunk, sizeof(kJunk), L"junk.rar");
 }
 
 bool test_unrar_empty_rar15_lists_without_entries()
@@ -256,34 +214,12 @@ bool test_unrar_empty_rar15_lists_without_entries()
 	if (!load_unrar(api))
 		return false;
 
-	// Minimal RAR 1.5 archive that contains only the end-of-archive marker.
-	static const unsigned char kEmptyRar15[] = {
-	    0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00, 0xCF, 0x90, 0x73, 0x00, 0x00, 0x0D, 0x00, 0x00, 0x00,
-	    0x00, 0x00, 0x00, 0x00};
-
-	const std::wstring dir = make_temp_dir();
-	const std::wstring path = dir + L"\\empty.rar";
-	if (!write_bytes(path, kEmptyRar15, sizeof(kEmptyRar15)))
-		return false;
-
-	RAROpenArchiveDataEx oad = {};
-	oad.ArcNameW = const_cast<wchar_t*>(path.c_str());
-	oad.OpenMode = kRarOmList;
-	oad.OpFlags = kRoadOfShared;
-	HANDLE archive = api.openEx(&oad);
-	if (!archive || oad.OpenResult != kErarSuccess)
-	{
-		DeleteFileW(path.c_str());
-		RemoveDirectoryW(dir.c_str());
-		return false;
-	}
-
-	RARHeaderDataEx header = {};
-	const int readRc = api.readHeaderEx(archive, &header);
-	api.close(archive);
+	TempDir dir;
+	const std::wstring path = dir.join(L"empty.rar");
+	int readRc = ERAR_UNKNOWN;
+	const bool opened = open_empty_rar15(api, path, &readRc);
 	DeleteFileW(path.c_str());
-	RemoveDirectoryW(dir.c_str());
-	return readRc == kErarEndArchive;
+	return opened && readRc == ERAR_END_ARCHIVE;
 }
 
 bool test_unrar_absolute_path_open_same_as_relative()
@@ -292,20 +228,15 @@ bool test_unrar_absolute_path_open_same_as_relative()
 	if (!load_unrar(api))
 		return false;
 
-	static const unsigned char kEmptyRar15[] = {
-	    0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00, 0xCF, 0x90, 0x73, 0x00, 0x00, 0x0D, 0x00, 0x00, 0x00,
-	    0x00, 0x00, 0x00, 0x00};
-
-	const std::wstring dir = make_temp_dir();
-	const std::wstring path = dir + L"\\abs.rar";
+	TempDir dir;
+	const std::wstring path = dir.join(L"abs.rar");
 	if (!write_bytes(path, kEmptyRar15, sizeof(kEmptyRar15)))
 		return false;
 
 	unsigned int openResult = 0;
 	const int rc = open_list(api, path, &openResult);
 	DeleteFileW(path.c_str());
-	RemoveDirectoryW(dir.c_str());
-	return rc == kErarSuccess && openResult == kErarSuccess;
+	return rc == ERAR_SUCCESS && openResult == ERAR_SUCCESS;
 }
 
 } // namespace
