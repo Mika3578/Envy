@@ -29,6 +29,27 @@ constexpr bool BtAllowsPublicDiscovery(bool privateTorrent) noexcept
 	return !privateTorrent;
 }
 
+// BEP 9 metadata exchange is not peer discovery; private torrents may still
+// advertise and serve ut_metadata to peers that already reached them.
+constexpr bool BtAllowsUtMetadata(bool /*privateTorrent*/) noexcept
+{
+	return true;
+}
+
+// Magnet/link source hints (xs=/as=) are out-of-band peers, not tracker results.
+constexpr bool BtAllowsMagnetSourceHints(bool privateTorrent) noexcept
+{
+	return BtAllowsPublicDiscovery(privateTorrent);
+}
+
+// Late announce replies must not bridge an old private tracker into the new
+// one after multi-tracker failover or a magnet-to-private transition.
+constexpr bool BtAllowsTrackerSourceIngest(bool privateTorrent,
+                                           bool announceMatchesCurrent) noexcept
+{
+	return BtAllowsPublicDiscovery(privateTorrent) || announceMatchesCurrent;
+}
+
 // Length/scheme gate used by CBTInfo::LoadTorrentTree before IsDeadTracker.
 // Minimum 10 matches the historical "http://x" / "udp://xxxx" floor.
 constexpr bool BtAnnounceLooksSupported(int length, bool httpOrUdpScheme) noexcept

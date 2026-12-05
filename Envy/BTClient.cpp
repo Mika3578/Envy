@@ -1336,19 +1336,25 @@ void CBTClient::SendExtendedHandshake()
 		{
 			if ( CBENode* pM = pRoot->Add( BT_DICT_EXT_MSG ) )						// "m"
 			{
-				// BEP 27: private torrents use no peer-discovery extensions, so
-				// their extended handshake must not advertise any of them.
-				if (m_pDownload->IsTorrent() &&
-				    BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
+				if (m_pDownload->IsTorrent())
 				{
-					pM->Add( BT_DICT_UT_METADATA )->SetInt( BT_EXTENSION_UT_METADATA );		// "ut_metadata"
-					if ( m_pDownload->m_pTorrent.GetInfoSize() )
-						pRoot->Add( BT_DICT_METADATA_SIZE )->SetInt( m_pDownload->m_pTorrent.GetInfoSize() );	// "metadata_size"
+					// BEP 9: ut_metadata is not peer discovery; private torrents
+					// still need it for magnet peers that already reached them.
+					if (BtAllowsUtMetadata(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
+					{
+						pM->Add(BT_DICT_UT_METADATA)->SetInt(BT_EXTENSION_UT_METADATA); // "ut_metadata"
+						if (m_pDownload->m_pTorrent.GetInfoSize())
+							pRoot->Add(BT_DICT_METADATA_SIZE)->SetInt(m_pDownload->m_pTorrent.GetInfoSize()); // "metadata_size"
+					}
 
-					pM->Add( BT_DICT_LT_TEX )->SetInt( BT_EXTENSION_LT_TEX );		// "lt_tex"
-					pRoot->Add( BT_DICT_TRACKERS )->SetString( m_pDownload->m_pTorrent.GetTrackerHash() );
+					// BEP 27: discovery extensions stay off for private torrents.
+					if (BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
+					{
+						pM->Add(BT_DICT_LT_TEX)->SetInt(BT_EXTENSION_LT_TEX); // "lt_tex"
+						pRoot->Add(BT_DICT_TRACKERS)->SetString(m_pDownload->m_pTorrent.GetTrackerHash());
 
-					pM->Add(BT_DICT_UT_PEX)->SetInt(BT_EXTENSION_UT_PEX); // "ut_pex"
+						pM->Add(BT_DICT_UT_PEX)->SetInt(BT_EXTENSION_UT_PEX); // "ut_pex"
+					}
 				}
 
 				pRoot->Add( BT_DICT_PORT )->SetInt( Network.GetPort() );			// "p"
@@ -1468,7 +1474,10 @@ void CBTClient::SendMetadataRequest(QWORD nPiece)
 
 	BYTE* pInfoPiece = NULL;
 	DWORD InfoLen = m_pDownload->m_pTorrent.GetInfoPiece( nPiece, &pInfoPiece );
-	if ( InfoLen == 0 || m_pDownload->m_pTorrent.m_bPrivate )
+	// BEP 9 metadata is allowed for private torrents; BEP 27 only blocks
+	// discovery. Reject when the piece is unavailable.
+	if (InfoLen == 0 ||
+	    !BtAllowsUtMetadata(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
 	{
 		pRoot->Add( BT_DICT_MSG_TYPE )->SetInt( UT_METADATA_REJECT );				// "msg_type"
 	}

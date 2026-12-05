@@ -723,6 +723,19 @@ void CDownloadWithTorrent::OnTrackerEvent(bool bSuccess, LPCTSTR pszReason, LPCT
 			m_bTorrentStarted = TRUE;
 			m_tTorrentTracker = tNow + pEvent->GetInterval() * 1000;
 		}
+
+		// BEP 27: a stale reply from a previous private tracker must not
+		// repopulate the swarm after failover or a private transition.
+		const bool bAnnounceMatchesCurrent =
+			pEvent->GetAddress() == m_pTorrent.GetTrackerAddress();
+		if (!BtAllowsTrackerSourceIngest(m_pTorrent.m_bPrivate != FALSE,
+		                                 bAnnounceMatchesCurrent))
+		{
+			theApp.Message(MSG_DEBUG,
+			               L"[BT] Ignoring stale private-tracker announce reply");
+			return;
+		}
+
 		m_bTorrentTrackerError = FALSE;
 		m_sTorrentTrackerError.Empty();
 		m_pTorrent.SetTrackerSucceeded( tNow );

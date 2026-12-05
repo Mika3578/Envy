@@ -41,6 +41,7 @@
 #include "QueryHashMaster.h"
 #include "VendorCache.h"
 #include "XML.h"
+#include "BTDiscoveryPolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -426,6 +427,11 @@ BOOL CDownloadWithSources::AddSourceHit(const CEnvyURL& oURL, BOOL bForce, int n
 
 	if ( oURL.m_pTorrent )
 		((CDownload*)this)->SetTorrent( oURL.m_pTorrent );
+
+	// BEP 27: magnet/link source hints are not tracker-provided peers.
+	// SetTorrent already re-adds webseed URLs from the torrent itself.
+	if (!BtAllowsMagnetSourceHints(IsPrivateTorrent() != FALSE))
+		return TRUE;
 
 	for ( CString sURLs = oURL.m_sURL; sURLs.GetLength(); )
 	{
