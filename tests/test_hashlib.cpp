@@ -10,6 +10,7 @@
 
 #include "test_framework.h"
 
+#ifdef _WIN32
 #ifdef WIN64
 #define NTDDI_VERSION 0x06000000
 #define _WIN32_WINNT  0x0600
@@ -20,6 +21,7 @@
 #include <sdkddkver.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif
 
 #include "../HashLib/HashLib.h"
 #include <array>

@@ -1,6 +1,8 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-05
+
+- **Changelog Entry:** 2026-12-05 — Advisory portable-slice CMake CI (`portable-slice.yml`): HashLib + CMake `test_hashlib` on windows-latest and ubuntu-latest with `ENVY_PORTABLE_SLICE=ON`. Extends existing CMake; does not convert `Envy.sln`. Explicitly not a Protect develop required check and not Linux GUI support (PORTABILITY_PLAN F4 bootstrap / multi-os Track B). Soft PR-target overflow justified as foundational portable CI from the multi-os ideas backlog.
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 
@@ -457,7 +459,7 @@ Do not reuse [#102](https://github.com/Mika3578/Envy/issues/102) (CI runner late
 - [x] Define CMake migration boundary and milestones — **clarified 2026-09-18**: full-app CMake low priority; portable `EnvyCore`/HashLib/tests/headless CMake is foundational (D-015 / `PORTABILITY_PLAN.md`). Implementation still open under #91/#161.
 - [ ] Reduce duplicated CI workflow logic (2d)
 - [ ] Promote selected static-analysis checks to required gates (2d)
-- [ ] Bootstrap non-Windows CI only after portable tests exist (Linux x86_64, then macOS ARM64); keep jobs advisory until green
+- [x] Bootstrap non-Windows CI only after portable tests exist (Linux x86_64, then macOS ARM64); keep jobs advisory until green — **started 2026-12-05**: advisory `portable-slice.yml` (HashLib/CMake tests on ubuntu-latest + windows-latest); macOS and required-gate promotion still open
 
 ### Phase 3 — Architecture Hardening (P2)
 - [ ] Isolate core transfer engine interfaces from UI classes (10d) — same intent as **P1 core/UI separation** above; incremental only (#161)

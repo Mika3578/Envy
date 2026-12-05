@@ -4,12 +4,16 @@
 
 #pragma once
 
+#ifdef _MSC_VER
 // For /Wall
 #pragma warning(disable:4668)
 #pragma warning(disable:4820)
 #pragma warning(disable:4548)
 #pragma warning(disable:4710)	// 'inline' function not inlined
 #pragma warning(disable:4986)	// operator new[]/delete[] previous declaration
+#endif
+
+#ifdef _WIN32
 
 #ifdef WIN64
 #define NTDDI_VERSION	0x06000000	// NTDDI_LONGHORN
@@ -26,5 +30,15 @@
 
 #include <windows.h>
 #include <algorithm>
+
+#else
+
+#include "portable_winshim.h"
+#include <algorithm>
+// Match the unqualified min/max calls used throughout HashLib (Win32 macros).
+using std::min;
+using std::max;
+
+#endif
 
 // Define HASHLIB_USE_ASM for win32 assembler use (several times faster)
