@@ -198,12 +198,16 @@ class ProcessManager:
             return
         try:
             if os.name == "posix":
-                sig = signal.SIGTERM if graceful else signal.SIGKILL
+                # SIGKILL is absent on Windows; platform-mock tests may set
+                # os.name to "posix" while still running under a Windows
+                # interpreter, so resolve the force signal defensively.
+                force = getattr(signal, "SIGKILL", signal.SIGTERM)
+                sig = signal.SIGTERM if graceful else force
                 try:
                     os.killpg(pid, sig)
                 except ProcessLookupError:
                     return
-                except PermissionError:
+                except (PermissionError, AttributeError, OSError):
                     owned.proc.terminate() if graceful else owned.proc.kill()
             else:
                 if graceful:
