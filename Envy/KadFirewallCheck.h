@@ -59,6 +59,31 @@ constexpr DWORD KAD_FW_RES_PER_ROUND = 4;
 constexpr DWORD KAD_FW_MAX_REQ_PER_ROUND = 16;
 constexpr BYTE KAD_FW_FIREWALLED2_MIN_VERSION = 7;
 
+// SendFirewalledRequest must allocate KADEMLIA2_FIREWALLED_REQ before
+// BeginOutboundCheck. When allocation fails, no slot may be reserved.
+inline bool KadFwMayBeginOutboundAfterPacketAlloc(bool packetAllocated) noexcept
+{
+	return packetAllocated;
+}
+
+// Production control flow for CKademlia::SendFirewalledRequest after New():
+// begin only when the packet exists; on Begin failure invoke releasePacket.
+// Returns true only when Begin succeeded and the caller may send.
+template<typename BeginFn, typename ReleaseFn>
+inline bool KadFwTryBeginOutboundAfterPacketAlloc(bool packetAllocated,
+                                                  BeginFn begin,
+                                                  ReleaseFn releasePacket)
+{
+	if (!KadFwMayBeginOutboundAfterPacketAlloc(packetAllocated))
+		return false;
+	if (!begin())
+	{
+		releasePacket();
+		return false;
+	}
+	return true;
+}
+
 enum class KadTcpFirewallState : BYTE
 {
 	Unknown = 0,
