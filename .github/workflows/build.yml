@@ -123,6 +123,10 @@ jobs:
         shell: pwsh
         run: pwsh scripts/release/verify-runtime-dependencies.selftest.ps1
 
+      - name: Version label binding self-test
+        shell: pwsh
+        run: pwsh scripts/version-label.selftest.ps1
+
       - name: Installer Main.iss UTF-8 copyright guard
         shell: bash
         run: |
