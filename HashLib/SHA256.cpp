@@ -9,7 +9,7 @@
 //
 //
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "SHA256.h"
 #include <algorithm>
 

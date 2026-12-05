@@ -22,10 +22,16 @@
 #include "Utility.hpp"
 
 #ifndef HASHLIB_API
+#if defined(HASHLIB_STATIC)
+#define HASHLIB_API
+#elif defined(_WIN32)
 #ifdef HASHLIB_EXPORTS
 #define HASHLIB_API __declspec(dllexport)
 #else
 #define HASHLIB_API __declspec(dllimport)
+#endif
+#else
+#define HASHLIB_API __attribute__((visibility("default")))
 #endif
 #endif
 
