@@ -1221,21 +1221,44 @@ size_t CKademlia::GetStoredEntryCount() const
 	return total;
 }
 
-void CKademlia::WriteEntryTags(CEDPacket* pPacket, const KadStoredEntry& entry)
+bool CKademlia::EmitSearchRes(
+    const SOCKADDR_IN* pHost,
+    const KadId& targetId,
+    const std::vector<KadStoredEntry>& entries,
+    size_t nFirst)
 {
-	pPacket->Write(entry.sourceId, KAD_ID_SIZE);
-	pPacket->WriteLongLE(entry.ip);
-	pPacket->WriteShortLE(entry.udpPort);
-	pPacket->WriteShortLE(entry.tcpPort);
-	// Write tag count + tags
-	pPacket->WriteByte((BYTE)entry.tags.size());
-	for (const auto& tag : entry.tags)
+	// aMule SendValidSourceResult / SendValidKeywordResult: no empty SEARCH_RES.
+	if (!pHost || nFirst >= entries.size())
+		return false;
+
+	const size_t nAvailable = entries.size() - nFirst;
+	const WORD nCount = static_cast<WORD>(min(nAvailable, static_cast<size_t>(KAD_SEARCH_RES_PAGE_MAX)));
+	if (nCount == 0)
+		return false;
+
+	std::vector<KadSearchResEmitEntry> page(nCount);
+	for (WORD i = 0; i < nCount; ++i)
 	{
-		pPacket->WriteByte(tag.first);
-		pPacket->WriteShortLE((WORD)tag.second.size());
-		if (!tag.second.empty())
-			pPacket->Write(tag.second.data(), tag.second.size());
+		const KadStoredEntry& src = entries[nFirst + i];
+		memcpy(page[i].answerId, src.sourceId, KAD_ID_SIZE);
+		page[i].sourceType = KAD_SOURCE_TYPE_HIGHID;
+		page[i].sourceIp = src.ip;
+		page[i].tcpPort = src.tcpPort;
+		page[i].udpPort = src.udpPort;
 	}
+
+	std::vector<BYTE> body;
+	if (!KadBuildSearchResBody(body, m_ownId, targetId, page.data(), nCount))
+		return false;
+
+	CEDPacket* pResponse = CEDPacket::New(KADEMLIA2_SEARCH_RES, ED2K_PROTOCOL_KAD);
+	if (!pResponse)
+		return false;
+
+	pResponse->Write(body.data(), static_cast<DWORD>(body.size()));
+	SendPacket(pHost, pResponse);
+	pResponse->Release();
+	return true;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -1260,26 +1283,10 @@ void CKademlia::OnSearchKeyRequest(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 	KadIdKey key = ToKey(targetId);
 	auto it = m_keywordStore.find(key);
 
-	CEDPacket* pResponse = CEDPacket::New(KADEMLIA2_SEARCH_RES, ED2K_PROTOCOL_KAD);
-	if (!pResponse) return;
+	if (it == m_keywordStore.end() || it->second.empty())
+		return;
 
-	pResponse->Write(targetId, KAD_ID_SIZE);
-
-	BYTE count = 0;
-	if (it != m_keywordStore.end())
-	{
-		count = (BYTE)min(it->second.size(), (size_t)255);
-	}
-	pResponse->WriteByte(count);
-
-	if (it != m_keywordStore.end())
-	{
-		for (size_t i = 0; i < count; i++)
-			WriteEntryTags(pResponse, it->second[i]);
-	}
-
-	SendPacket(pHost, pResponse);
-	pResponse->Release();
+	EmitSearchRes(pHost, targetId, it->second, 0);
 }
 
 void CKademlia::OnSearchSourceRequest(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
@@ -1317,28 +1324,11 @@ void CKademlia::OnSearchSourceRequest(const SOCKADDR_IN* pHost, CEDPacket* pPack
 	KadIdKey key = ToKey(fileHash);
 	auto it = m_sourceStore.find(key);
 
-	CEDPacket* pResponse = CEDPacket::New(KADEMLIA2_SEARCH_RES, ED2K_PROTOCOL_KAD);
-	if (!pResponse) return;
+	if (it == m_sourceStore.end() || it->second.empty())
+		return;
 
-	pResponse->Write(fileHash, KAD_ID_SIZE);
-
-	size_t nFirst = 0;
-	BYTE count = 0;
-	if (it != m_sourceStore.end())
-	{
-		nFirst = min(static_cast<size_t>(nStartPosition), it->second.size());
-		count = (BYTE)min(it->second.size() - nFirst, (size_t)255);
-	}
-	pResponse->WriteByte(count);
-
-	if (it != m_sourceStore.end())
-	{
-		for (size_t i = 0; i < count; i++)
-			WriteEntryTags(pResponse, it->second[nFirst + i]);
-	}
-
-	SendPacket(pHost, pResponse);
-	pResponse->Release();
+	const size_t nFirst = min(static_cast<size_t>(nStartPosition), it->second.size());
+	EmitSearchRes(pHost, fileHash, it->second, nFirst);
 }
 
 void CKademlia::OnSearchResponse(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
@@ -1417,7 +1407,9 @@ void CKademlia::SendSearchKeyRequest(const KadContact& contact, const KadId& tar
 
 	sockaddr_in addr;
 	KadContactGetSockAddr(contact, addr);
-	AddOutstandingRequest(KAD_REQUEST_SEARCH_KEY, addr);
+	// Record the target so the response can be bound to the request that
+	// produced it (peer + target + kind), not just to the peer.
+	AddOutstandingRequest(KAD_REQUEST_SEARCH_KEY, addr, targetId);
 
 	SendPacket(&addr, pPacket);
 	pPacket->Release();
@@ -1442,7 +1434,9 @@ void CKademlia::SendSearchSourceRequest(const KadContact& contact, const KadId& 
 
 	sockaddr_in addr;
 	KadContactGetSockAddr(contact, addr);
-	AddOutstandingRequest(KAD_REQUEST_SEARCH_SOURCE, addr);
+	// Record the target so the response can be bound to the request that
+	// produced it (peer + target + kind), not just to the peer.
+	AddOutstandingRequest(KAD_REQUEST_SEARCH_SOURCE, addr, targetId);
 
 	SendPacket(&addr, pPacket);
 	pPacket->Release();
@@ -1521,14 +1515,16 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 	const KadSearchResDisposition disp = KadClassifySearchResponse(
 	    bHasCtx, bExpired, bHasCtx /* target key match */, searchCtx.kind);
 
-	// Peer must have been queried for this search kind (unsolicited IP reject).
+	// The peer must have been queried for this search kind and this target:
+	// a peer asked for one hash cannot deliver results claimed for another
+	// (unsolicited and cross-target reject, mirroring the FIND_NODE check).
 	bool bPeerAsked = false;
 	if (bHasCtx && !bExpired)
 	{
 		if (searchCtx.kind == KadSearchKind::Keyword)
-			bPeerAsked = IsRequestOutstanding(0, KAD_REQUEST_SEARCH_KEY, *pHost);
+			bPeerAsked = IsRequestOutstanding(0, KAD_REQUEST_SEARCH_KEY, *pHost, targetId);
 		else if (searchCtx.kind == KadSearchKind::Source)
-			bPeerAsked = IsRequestOutstanding(0, KAD_REQUEST_SEARCH_SOURCE, *pHost);
+			bPeerAsked = IsRequestOutstanding(0, KAD_REQUEST_SEARCH_SOURCE, *pHost, targetId);
 	}
 
 	if (disp == KadSearchResDisposition::RejectUnsolicited ||
