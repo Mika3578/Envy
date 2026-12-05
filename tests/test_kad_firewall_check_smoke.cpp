@@ -205,52 +205,59 @@ static bool test_duplicate_begin_keeps_single_slot()
 	return fw.OutstandingCount() == 1;
 }
 
-// Mirrors CKademlia::SendFirewalledRequest when CEDPacket::New returns null:
-// BeginOutboundCheck must not run, so no slot is stranded until TTL.
+// Uses the same KadFwTryBeginOutboundAfterPacketAlloc helper as
+// CKademlia::SendFirewalledRequest when CEDPacket::New returns null.
 static bool test_packet_alloc_failure_reserves_no_slot()
 {
 	KadFirewallCheck fw;
 	fw.OnKadStart(1, kTcp);
-	const void* pPacket = nullptr; // allocation failure
-	if (KadFwMayBeginOutboundAfterPacketAlloc(pPacket != nullptr))
-		return false;
-	// Control-flow stand-in: do not call Begin when the packet is missing.
-	return fw.OutstandingCount() == 0 && !fw.HasOutboundCheck(kPeerA, kUdp) &&
-	       fw.WantsNewOutboundCheck(10);
+	bool began = false;
+	bool released = false;
+	const bool ok = KadFwTryBeginOutboundAfterPacketAlloc(
+	    false,
+	    [&]()
+	    {
+		    began = true;
+		    return fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 10);
+	    },
+	    [&]() { released = true; });
+	return !ok && !began && !released && fw.OutstandingCount() == 0 &&
+	       !fw.HasOutboundCheck(kPeerA, kUdp) && fw.WantsNewOutboundCheck(10);
 }
 
-// Allocation succeeded but BeginOutboundCheck refused: the packet must be
-// released and no outstanding slot may remain.
+// Allocation succeeded but BeginOutboundCheck refused: the production helper
+// must release the packet and leave no outstanding slot.
 static bool test_begin_rejected_after_alloc_releases_without_slot()
 {
 	KadFirewallCheck fw;
 	fw.OnKadStart(1, kTcp);
-	bool packetHeld = true; // stand-in for a live CEDPacket*
-	if (!KadFwMayBeginOutboundAfterPacketAlloc(packetHeld))
-		return false;
-
+	bool packetHeld = true;
 	KadFwPeerCandidate rejected = make_peer(kPeerA, kUdp);
 	rejected.verified = false; // BeginOutboundCheck requires verified peers
-	if (fw.BeginOutboundCheck(rejected, 10))
-		return false;
-
-	packetHeld = false; // Release()
-	return !packetHeld && fw.OutstandingCount() == 0 && !fw.HasOutboundCheck(kPeerA, kUdp);
+	const bool ok = KadFwTryBeginOutboundAfterPacketAlloc(
+	    true,
+	    [&]() { return fw.BeginOutboundCheck(rejected, 10); },
+	    [&]() { packetHeld = false; });
+	return !ok && !packetHeld && fw.OutstandingCount() == 0 && !fw.HasOutboundCheck(kPeerA, kUdp);
 }
 
 // After an allocation-failure path (no Begin), a later successful probe may
-// still reserve a slot for the same peer.
+// still reserve a slot for the same peer through the production helper.
 static bool test_retry_begin_after_alloc_failure_path()
 {
 	KadFirewallCheck fw;
 	fw.OnKadStart(1, kTcp);
-	const void* pPacket = nullptr;
-	if (KadFwMayBeginOutboundAfterPacketAlloc(pPacket != nullptr))
+	bool released = false;
+	if (KadFwTryBeginOutboundAfterPacketAlloc(
+	        false, [&]() { return fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 10); },
+	        [&]() { released = true; }))
 		return false;
-	if (fw.OutstandingCount() != 0)
+	if (released || fw.OutstandingCount() != 0)
 		return false;
-	return fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 20) &&
-	       fw.OutstandingCount() == 1 && fw.HasOutboundCheck(kPeerA, kUdp);
+	return KadFwTryBeginOutboundAfterPacketAlloc(
+	           true, [&]() { return fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 20); },
+	           [&]() { released = true; }) &&
+	       !released && fw.OutstandingCount() == 1 && fw.HasOutboundCheck(kPeerA, kUdp);
 }
 
 // TTL expiry clears the outstanding slot so a new Begin can succeed without
@@ -268,18 +275,16 @@ static bool test_slot_expires_then_retry_succeeds()
 	       fw.OutstandingCount() == 1 && fw.HasOutboundCheck(kPeerB, kUdp);
 }
 
-// Happy path used after a successful packet allocation: Begin commits exactly
-// one slot and HasOutboundCheck reports it.
+// Happy path through the production helper: Begin commits exactly one slot.
 static bool test_begin_after_successful_alloc_commits_one_slot()
 {
 	KadFirewallCheck fw;
 	fw.OnKadStart(1, kTcp);
-	const bool packetAllocated = true;
-	if (!KadFwMayBeginOutboundAfterPacketAlloc(packetAllocated))
-		return false;
-	if (!fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 10))
-		return false;
-	return fw.OutstandingCount() == 1 && fw.HasOutboundCheck(kPeerA, kUdp);
+	bool released = false;
+	const bool ok = KadFwTryBeginOutboundAfterPacketAlloc(
+	    true, [&]() { return fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 10); },
+	    [&]() { released = true; });
+	return ok && !released && fw.OutstandingCount() == 1 && fw.HasOutboundCheck(kPeerA, kUdp);
 }
 
 
