@@ -265,6 +265,8 @@ void CConnectionSettingsPage::OnOK()
 
 	bool bOldEnableUPnP = Settings.Connection.EnableUPnP;
 	DWORD nOldInPort = Settings.Connection.InPort;
+	const CString sOldInHost = Settings.Connection.InHost;
+	const bool bOldInBind = Settings.Connection.InBind;
 	const bool bOldRandomPort = Settings.Connection.RandomPort;
 	const bool bRandomPort = (m_bInRandom && m_nInPort == 0);
 	Settings.Connection.FirewallState = m_wndCanAccept.GetCurSel();
@@ -312,7 +314,9 @@ void CConnectionSettingsPage::OnOK()
 		}
 	}
 
-	if ( nOldInPort != Settings.Connection.InPort )
+	if ( nOldInPort != Settings.Connection.InPort ||
+		 sOldInHost != Settings.Connection.InHost ||
+		 bOldInBind != Settings.Connection.InBind )
 	{
 		CWaitCursor wc;
 		Network.Disconnect();

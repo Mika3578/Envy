@@ -36,6 +36,19 @@ static bool test_random_switched_off_stores_fixed_port()
 }
 
 /// Fixed port kept or changed: the requested port is stored.
+
+/// Numeric port unchanged while the random/fixed mode flips: the store still
+/// follows mode rules (keep current while random stays on; store 0 when random
+/// turns on; store the typed fixed port when random turns off).
+static bool test_mode_flip_same_numeric_port()
+{
+	if (ConnectionSettingsInPortToStore(true, false, 44537u, 44537u) != 44537u)
+		return false;
+	if (ConnectionSettingsInPortToStore(false, true, 44537u, 0u) != 0u)
+		return false;
+	return ConnectionSettingsInPortToStore(true, true, 44537u, 44537u) == 44537u;
+}
+
 static bool test_fixed_port_stores_request()
 {
 	if (ConnectionSettingsInPortToStore(false, false, 6480u, 6480u) != 6480u)
@@ -48,6 +61,7 @@ void register_connection_port_policy_tests(TestSuite& suite)
 	suite.add_test("ConnectionPortPolicy: random kept keeps current port", test_random_kept_keeps_current_port);
 	suite.add_test("ConnectionPortPolicy: random switched on stores zero", test_random_switched_on_stores_zero);
 	suite.add_test("ConnectionPortPolicy: random switched off stores fixed port", test_random_switched_off_stores_fixed_port);
+	suite.add_test("ConnectionPortPolicy: mode flip keeps numeric-port rules", test_mode_flip_same_numeric_port);
 	suite.add_test("ConnectionPortPolicy: fixed port stores request", test_fixed_port_stores_request);
 }
 
