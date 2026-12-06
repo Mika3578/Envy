@@ -1,6 +1,6 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-06
 
 > **LIVING DOCUMENT** — update the sections below after every meaningful
 > change (feature, architectural decision, scope change, blocker resolution).
