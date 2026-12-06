@@ -204,14 +204,14 @@ comparison notes.
    **Org/enterprise:** If counting stays off, check organization Copilot policy
    (“Count Copilot approvals toward merge requirements”) is not **Disabled
    everywhere** for this repository.
-4. **Merge Queue** — **Optional** on personal accounts. Do not treat Merge Queue as required for an operational workflow. Use **manual squash merge** (curated squash body; live `squash_merge_commit_message: BLANK`), update-branch, strict required checks, and **≥1 GitHub `APPROVED` review** on `Protect develop` (live: 1, verified 2026-11-26). Do **not** enable squash auto-merge when a curated squash body is required (`AGENTS.md` *Authorship, privacy and notices*).
-5. **Protect develop (live, re-verified 2026-11-26)** — Source of truth is
+4. **Merge Queue** — **Optional** on personal accounts. Do not treat Merge Queue as required for an operational workflow. Use **manual squash merge** (curated squash body; live `squash_merge_commit_message: BLANK`), update-branch, and strict required checks. Do **not** enable squash auto-merge when a curated squash body is required (`AGENTS.md` rule 16).
+5. **Protect develop (live)** — Source of truth is
    **Settings → Rules → Protect develop** (re-check via API before changing
-   docs):
-   - Required approvals: **1** live (verified 2026-11-26; raised from **0**).
-     Counted approvers: Sourcery, Copilot (when the path allowlist covers
-     the diff), or an independent human — the maintainer's independent
-     approval for privileged governance paths.
+   docs; do not assume D-025 or older write-ups match the live ruleset):
+   - Required approvals: **0** live (`required_approving_review_count: 0`,
+     re-verified 2026-12-06). Process still requires treating review threads
+     and keeping privileged governance paths under independent human review
+     before merge (Sourcery is not path-gated by the ruleset; see `#555`).
    - Dismiss stale pull request approvals when new commits are pushed: **on**
    - Require approval of the most recent reviewable push: **off**
    - Require conversation resolution before merging: **on**
