@@ -145,3 +145,5 @@ void register_ed2k_hello_capabilities_smoke_tests(TestSuite& suite)
 	suite.add_test("udpports_kad_off_is_legacy", test_udpports_kad_off_is_legacy);
 	suite.add_test("kad_nibble_follows_kad_state", test_kad_nibble_follows_kad_state);
 }
+
+ENVY_REGISTER_TEST_MODULE(register_ed2k_hello_capabilities_smoke_tests);

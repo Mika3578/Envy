@@ -679,3 +679,5 @@ void register_kad_buddy_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_buddy_round_size", test_round_size_matches_emule_total);
 	suite.add_test("kad_buddy_status_distinct", test_buddy_status_values_distinct);
 }
+
+ENVY_REGISTER_TEST_MODULE(register_kad_buddy_smoke_tests);
