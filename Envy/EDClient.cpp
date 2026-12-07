@@ -27,6 +27,7 @@
 #include "PacketLengthValidate.h"
 #include "SecureIdentPolicy.h"
 #include "Ed2kHelloCapabilities.h"
+#include "Ed2kEndpointLabel.h"
 #include "Ed2kLowIdCallback.h"
 #include "Ed2kMuleInfoWire.h"
 #include "EDNeighbour.h"
@@ -518,6 +519,15 @@ BOOL CEDClient::ConnectTo(DWORD nClientID, WORD nClientPort, IN_ADDR* pServerAdd
 	else
 	{
 		ZeroMemory( &m_pServer, sizeof( m_pServer ) );
+	}
+
+	// A LowID is not an IPv4 address: label it with its callback server so
+	// logs never show the raw ID formatted as a pseudo address.
+	if (Ed2kClientIdIsLowId(nClientID))
+	{
+		const unsigned char* pServerIPv4 = reinterpret_cast<const unsigned char*>(&m_pServer.sin_addr);
+		const std::wstring sLabel = Ed2kLowIdLabel(nClientID, pServerIPv4, ntohs(m_pServer.sin_port));
+		m_sAddress = sLabel.c_str();
 	}
 
 	return TRUE;
