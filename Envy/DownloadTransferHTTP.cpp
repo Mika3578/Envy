@@ -237,7 +237,7 @@ BOOL CDownloadTransferHTTP::StartNextFragment()
 		// that dispatch /gnutella/* to other handlers and gets the only
 		// source failed on a metadata-only 400; integrity then relies on
 		// the other available hashes.
-		if ( ! m_sTigerTree.IsEmpty() )
+		if (!m_sTigerTree.IsEmpty() && !(m_pSource && m_pSource->m_bThexRefused))
 		{
 			theApp.Message( MSG_INFO,IDS_DOWNLOAD_TIGER_REQUEST, (LPCTSTR)m_pDownload->GetDisplayName(),(LPCTSTR)m_sAddress );
 
@@ -854,9 +854,13 @@ BOOL CDownloadTransferHTTP::ReadResponseLine()
 	{
 		// An optional THEX endpoint refused or does not support the request.
 		// This is a metadata-only failure: it must not fail the source or the
-		// file transfer. m_bTigerIgnore keeps THEX off for this source, the
-		// small error body is drained, and the file request continues.
+		// file transfer. m_bTigerIgnore keeps THEX off on this connection and
+		// m_bThexRefused on later connections to the source (a body that
+		// cannot be drained forces a reconnect), the small error body is
+		// drained, and the file request continues.
 		m_bTigerFault = TRUE;
+		if (m_pSource)
+			m_pSource->m_bThexRefused = TRUE;
 		SetState(dtsHeaders);
 	}
 	else

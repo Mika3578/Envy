@@ -88,6 +88,7 @@ public:
 	BOOL				m_bPreview;				// Does the user allow previews?
 	BOOL				m_bPreviewRequestSent;
 	BOOL				m_bMetaIgnore;			// Ignore metadata from this source (for example already got)
+	BOOL m_bThexRefused;                        // Optional THEX endpoint refused this session (not persisted)
 
 public:
 	BOOL		ResolveURL();
