@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "LocalSearch.h"
+#include "DCSearchResultCap.h"
 #include "QuerySearch.h"
 #include "QueryHit.h"
 
@@ -146,7 +147,9 @@ bool CLocalSearch::Execute(INT_PTR nMaximum, bool bPartial /*true*/, bool bShare
 {
 	ASSERT( bPartial || bShared );
 
-	if ( nMaximum < 0 )
+	if (nMaximum < 0 && m_nProtocol == PROTOCOL_DC)
+		nMaximum = (INT_PTR)DcSearchResultCap(m_bUDP != FALSE, Settings.Gnutella.MaxHits);
+	else if (nMaximum < 0)
 		nMaximum = Settings.Gnutella.MaxHits;
 
 	if ( m_pSearch )
