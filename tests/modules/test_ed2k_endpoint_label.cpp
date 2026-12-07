@@ -35,10 +35,12 @@ static bool test_lowid_label_without_server()
 
 static bool test_lowid_label_is_not_pseudo_ipv4()
 {
-	// inet_ntoa of LowID 0x0035315A on a little-endian host printed "90.49.53.0".
+	// inet_ntoa of LowID 0x0035315A on a little-endian host printed its bytes
+	// 90, 49, 53, 0 as a dotted address. The label must carry the decimal ID
+	// and the server only, so the whole string is pinned.
 	const unsigned char pServer[4] = { 198, 51, 100, 1 };
 	const std::wstring sLabel = Ed2kLowIdLabel(0x0035315Au, pServer, 4242);
-	return sLabel.find(L"90.49.53.0") == std::wstring::npos && sLabel.find(L"0.53.49.90") == std::wstring::npos;
+	return sLabel == L"LowID 3486042 via 198.51.100.1:4242" && sLabel.find(L"90.49") == std::wstring::npos;
 }
 
 void register_ed2k_endpoint_label_tests(TestSuite& suite)
