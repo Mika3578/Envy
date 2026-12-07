@@ -1466,6 +1466,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="Registry.h" />
     <ClInclude Include="RelatedSearch.h" />
     <ClInclude Include="Remote.h" />
+    <ClInclude Include="RemoteCidrPrefix.h" />
     <ClInclude Include="RemoteSecurity.h" />
     <ClInclude Include="RemoteAccessValidate.h" />
     <ClInclude Include="Resource.h" />
