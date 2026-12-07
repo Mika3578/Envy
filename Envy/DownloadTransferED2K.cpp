@@ -488,6 +488,7 @@ BOOL CDownloadTransferED2K::OnQueueRank(CEDPacket* pPacket)
 	}
 
 	m_nQueuePos = pPacket->ReadLongLE();
+	m_nQueueLen = 0; // OP_QUEUERANK carries no queue length; do not keep a stale one
 
 	if ( m_nQueuePos > 0 )
 	{
@@ -1147,7 +1148,11 @@ void CDownloadTransferED2K::SetQueueRank(int nRank)
 	SetState( dtsQueued );
 	ClearRequests();
 
-	theApp.Message( MSG_INFO, IDS_DOWNLOAD_QUEUED, (LPCTSTR)m_sAddress, m_nQueuePos, m_nQueueLen, (LPCTSTR)m_sQueueName );	//L"eDonkey2000" );
+	// A zero length means the host did not send one (e.g. ED2K OP_QUEUERANK), not an empty queue.
+	if (m_nQueueLen > 0)
+		theApp.Message(MSG_INFO, IDS_DOWNLOAD_QUEUED, (LPCTSTR)m_sAddress, m_nQueuePos, m_nQueueLen, (LPCTSTR)m_sQueueName);
+	else
+		theApp.Message(MSG_INFO, IDS_DOWNLOAD_QUEUED_RANK, (LPCTSTR)m_sAddress, m_nQueuePos, (LPCTSTR)m_sQueueName);
 }
 
 

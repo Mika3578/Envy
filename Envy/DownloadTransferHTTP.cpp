@@ -2093,7 +2093,11 @@ BOOL CDownloadTransferHTTP::ReadFlush()
 			m_mInput.pLimit = m_mOutput.pLimit = &Settings.Bandwidth.Request;
 		m_tRequest = GetTickCount() + m_nRetryDelay;
 
-		theApp.Message( MSG_INFO, IDS_DOWNLOAD_QUEUED, (LPCTSTR)m_sAddress, m_nQueuePos, m_nQueueLen, (LPCTSTR)m_sQueueName );
+		// A zero length means the X-Queue header gave no length, not an empty queue.
+		if (m_nQueueLen > 0)
+			theApp.Message(MSG_INFO, IDS_DOWNLOAD_QUEUED, (LPCTSTR)m_sAddress, m_nQueuePos, m_nQueueLen, (LPCTSTR)m_sQueueName);
+		else
+			theApp.Message(MSG_INFO, IDS_DOWNLOAD_QUEUED_RANK, (LPCTSTR)m_sAddress, m_nQueuePos, (LPCTSTR)m_sQueueName);
 		return TRUE;
 	}
 
