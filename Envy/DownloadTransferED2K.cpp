@@ -594,7 +594,7 @@ BOOL CDownloadTransferED2K::OnSendingPart(CEDPacket* pPacket)
 		return TRUE;
 	}
 
-	if ( ! BlocksAllowed() )
+	if (!BlocksAllowed())
 		return TRUE;
 
 	QWORD nOffset = pPacket->ReadLongLE();
@@ -650,7 +650,7 @@ BOOL CDownloadTransferED2K::OnCompressedPart(CEDPacket* pPacket)
 		return TRUE;
 	}
 
-	if ( ! BlocksAllowed() )
+	if (!BlocksAllowed())
 		return TRUE;
 
 	QWORD nBaseOffset = pPacket->ReadLongLE();
@@ -821,10 +821,10 @@ BOOL CDownloadTransferED2K::SendSecondaryRequest()
 
 bool CDownloadTransferED2K::BlocksAllowed() const
 {
-	if ( Ed2kMayTransferBlocks( m_pDownload->m_nSize, ! m_pDownload->NeedHashset() ) )
+	if (Ed2kMayTransferBlocks(m_pDownload->m_nSize, !m_pDownload->NeedHashset()))
 		return true;
 
-	theApp.Message( MSG_DEBUG, L"[ED2K] %s: Part hashset missing, block data not requested or accepted", (LPCTSTR)m_sAddress );
+	theApp.Message(MSG_DEBUG, L"[ED2K] %s: Part hashset missing, block data not requested or accepted", (LPCTSTR)m_sAddress);
 	return false;
 }
 
@@ -843,14 +843,14 @@ bool CDownloadTransferED2K::SendFragmentRequests()
 		return TRUE;
 	}
 
-	if ( ! BlocksAllowed() )
+	if (!BlocksAllowed())
 	{
 		// The source granted a slot before this download had its part hashset.
 		// Ask for the hashset first; block requests resume once it is applied.
-		if ( ! m_bHashset )
+		if (!m_bHashset)
 			return SendSecondaryRequest() != FALSE;
 
-		Close( TRI_UNKNOWN );
+		Close(TRI_UNKNOWN);
 		return false;
 	}
 
@@ -1206,7 +1206,7 @@ BOOL CDownloadTransferED2K::OnSendingPart64(CEDPacket* pPacket)
 		return TRUE;
 	}
 
-	if ( ! BlocksAllowed() )
+	if (!BlocksAllowed())
 		return TRUE;
 
 	QWORD nOffset = pPacket->ReadLongLE();
@@ -1267,7 +1267,7 @@ BOOL CDownloadTransferED2K::OnCompressedPart64(CEDPacket* pPacket)
 		return TRUE;
 	}
 
-	if ( ! BlocksAllowed() )
+	if (!BlocksAllowed())
 		return TRUE;
 
 	QWORD nBaseOffset = pPacket->ReadLongLE();
