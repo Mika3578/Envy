@@ -26,7 +26,8 @@ inline int ParseRemoteCidrPrefix(const wchar_t* pszPrefix) noexcept
 	int nDigits = 0;
 	for (const wchar_t* p = pszPrefix; *p; ++p)
 	{
-		if (*p < L'0' || *p > L'9' || ++nDigits > 2)
+		++nDigits;
+		if (*p < L'0' || *p > L'9' || nDigits > 2)
 			return -1;
 		nValue = nValue * 10 + static_cast<int>(*p - L'0');
 	}
