@@ -1395,6 +1395,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="G2Packet.h" />
     <ClInclude Include="GGEP.h" />
     <ClInclude Include="GProfile.h" />
+    <ClInclude Include="ProfileNickPolicy.h" />
     <ClInclude Include="GraphBase.h" />
     <ClInclude Include="GraphItem.h" />
     <ClInclude Include="GraphLine.h" />
