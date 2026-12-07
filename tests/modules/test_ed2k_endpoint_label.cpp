@@ -35,9 +35,9 @@ static bool test_lowid_label_without_server()
 
 static bool test_lowid_label_is_not_pseudo_ipv4()
 {
-	// 3486138 = 0x0035315A; inet_ntoa on a little-endian host printed "90.49.53.0".
+	// inet_ntoa of LowID 0x0035315A on a little-endian host printed "90.49.53.0".
 	const unsigned char pServer[4] = { 198, 51, 100, 1 };
-	const std::wstring sLabel = Ed2kLowIdLabel(3486138u, pServer, 4242);
+	const std::wstring sLabel = Ed2kLowIdLabel(0x0035315Au, pServer, 4242);
 	return sLabel.find(L"90.49.53.0") == std::wstring::npos && sLabel.find(L"0.53.49.90") == std::wstring::npos;
 }
 
