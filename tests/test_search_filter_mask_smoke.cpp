@@ -87,6 +87,24 @@ static bool test_search_filter_mask_constants_distinct()
 	return nUnion == 0x7FFu;
 }
 
+// Settings.cpp registers Search.FilterMask with default 0x280: a fresh
+// profile hides DRM (bit 7) and suspicious (bit 9) hits and nothing else.
+// Local and Reject stay off, so the default never hides local or rejected
+// results.
+static bool test_search_filter_mask_default_decode()
+{
+	const unsigned int nDefaultMask = 0x280u;
+	const SearchFilterState oDefault = DecodeSearchFilterMask(nDefaultMask);
+
+	if (!oDefault.bFilterDRM || !oDefault.bFilterSuspicious) return false;
+	if (oDefault.bRegExp || oDefault.bFilterPush || oDefault.bFilterUnstable ||
+	    oDefault.bFilterBusy || oDefault.bFilterLocal || oDefault.bFilterReject ||
+	    oDefault.bFilterBogus || oDefault.bFilterRestricted || oDefault.bFilterAdult)
+		return false;
+
+	return EncodeSearchFilterMask(oDefault) == nDefaultMask;
+}
+
 void register_search_filter_mask_smoke_tests( TestSuite& suite )
 {
 	suite.add_test( "search_filter_mask_persisted_positions",
@@ -97,6 +115,8 @@ void register_search_filter_mask_smoke_tests( TestSuite& suite )
 		test_search_filter_mask_round_trip );
 	suite.add_test( "search_filter_mask_constants_distinct",
 		test_search_filter_mask_constants_distinct );
+	suite.add_test("search_filter_mask_default_decode",
+	               test_search_filter_mask_default_decode);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_search_filter_mask_smoke_tests);
