@@ -1840,7 +1840,7 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 		// else Detect other schemas' metadata?
 
 		if ( ! strTitle.IsEmpty() )
-			m_pXML->AddAttribute( L"title", strTitle );
+			m_pXML->AddAttribute(L"title", strTitle);
 
 		if ( ! strArtist.IsEmpty() )
 			m_pXML->AddAttribute( L"artist", strArtist );
