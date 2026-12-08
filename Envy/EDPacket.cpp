@@ -1684,6 +1684,8 @@ BOOL CEDPacket::OnPacket(const SOCKADDR_IN* pHost)
 		return EDClients.OnPacket( pHost, this );
 
 	case ED2K_PROTOCOL_KAD:
+		// eD2K UDP is dumped in EDClients.OnPacket; Kad needs its own call for Packet Dump
+		SmartDump( pHost, TRUE, FALSE );
 		return Kademlia.OnPacket( pHost, this );
 #ifdef _DEBUG
 	case ED2K_PROTOCOL_REVCONNECT:
