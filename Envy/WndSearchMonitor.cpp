@@ -41,7 +41,7 @@ static char THIS_FILE[] = __FILE__;
 enum {
 	COL_SEARCH,
 	COL_URN,
-//	COL_SIZE,
+	//	COL_SIZE,
 	COL_SCHEMA,
 //	COL_NETWORK,
 	COL_ENDPOINT,
@@ -114,7 +114,7 @@ int CSearchMonitorWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
 	m_wndList.InsertColumn( COL_SEARCH, L"Search", LVCFMT_LEFT, 400, -1 );
 	m_wndList.InsertColumn(COL_URN, L"URN", LVCFMT_LEFT, 200, 0);
-//	m_wndList.InsertColumn( COL_SIZE, L"Size", LVCFMT_LEFT, 100, 1 );
+	//	m_wndList.InsertColumn( COL_SIZE, L"Size", LVCFMT_LEFT, 100, 1 );
 	m_wndList.InsertColumn( COL_SCHEMA, L"Schema", LVCFMT_LEFT, 150, 1 );
 //	m_wndList.InsertColumn( COL_NETWORK, L"Network", LVCFMT_LEFT, 60, 3 );
 	m_wndList.InsertColumn( COL_ENDPOINT, L"Endpoint", LVCFMT_LEFT, 150, 2 );
@@ -355,7 +355,7 @@ void CSearchMonitorWnd::OnQuerySearch(const CQuerySearch* pSearch)
 
 	pItem->Set( COL_SEARCH, strSearch );
 	pItem->Set(COL_URN, strURN);
-//	pItem->Set( COL_SIZE, strSize );
+	//	pItem->Set( COL_SIZE, strSize );
 	pItem->Set( COL_SCHEMA, strSchema );
 //	pItem->Set( COL_NETWORK, strNetwork );
 	pItem->Set( COL_ENDPOINT, strNode );
@@ -449,7 +449,7 @@ void CSearchMonitorWnd::OnBrowseLaunch()
 	{
 		SOCKADDR_IN pHost = { 0 };
 		if (GetItemEndpoint(nItem, pHost))
-			new CBrowseHostWnd( PROTOCOL_ANY, &pHost );
+			new CBrowseHostWnd(PROTOCOL_ANY, &pHost);
 	}
 }
 
