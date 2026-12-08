@@ -125,6 +125,14 @@ CPacketWnd::CPacketWnd(CChildWnd* pOwner)
 	Create( IDR_PACKETFRAME );
 }
 
+void CPacketWnd::ClearQueue()
+{
+	CQuickLock pLock(m_pSection);
+	for (POSITION pos = m_pQueue.GetHeadPosition(); pos;)
+		delete m_pQueue.GetNext(pos);
+	m_pQueue.RemoveAll();
+}
+
 CPacketWnd::~CPacketWnd()
 {
 	CSingleLock pLock( &m_pSection, TRUE );
@@ -340,6 +348,12 @@ void CPacketWnd::SmartDump(const CPacket* pPacket, const SOCKADDR_IN* pAddress, 
 	if ( ! theApp.m_pPacketWnd )
 		return;
 
+	// The UI thread drains this queue; if it stalls, keep only the newest rows
+	INT_PTR nMaxQueue = (INT_PTR)Settings.Search.MonitorQueue;
+	if (nMaxQueue < 1024) nMaxQueue = 1024;
+	while (m_pQueue.GetCount() >= nMaxQueue)
+		delete m_pQueue.RemoveHead();
+
 	m_pQueue.AddTail( pItem.Detach() );
 }
 
@@ -412,7 +426,7 @@ void CPacketWnd::OnCustomDrawList(NMHDR* pNMHDR, LRESULT* pResult)
 
 void CPacketWnd::OnContextMenu(CWnd* /*pWnd*/, CPoint point)
 {
-	CMenu pMenu, pHosts[2], pTypesG1, pTypesG2, pTypesED, pTypesDC, pTypesBT;
+	CMenu pMenu, pProtocols, pHosts[2], pTypesG1, pTypesG2, pTypesED, pTypesDC, pTypesBT;
 
 	CSingleLock pLock( &Network.m_pSection );
 	if ( ! SafeLock( pLock ) ) return;
@@ -437,6 +451,10 @@ void CPacketWnd::OnContextMenu(CWnd* /*pWnd*/, CPoint point)
 		if ( ( nID % 1000 ) == 2 )
 			pHosts[nGroup].AppendMenu( MF_STRING|MF_GRAYED, ID_NONE, L"No Neighbours" );
 	}
+
+	pProtocols.CreatePopupMenu();
+	pProtocols.AppendMenu(MF_STRING | (m_bTCP ? MF_CHECKED : 0), ID_TCP, L"&TCP");
+	pProtocols.AppendMenu(MF_STRING | (m_bUDP ? MF_CHECKED : 0), ID_UDP, L"&UDP");
 
 	pTypesG1.CreatePopupMenu();
 	for ( int nType = 0; nType < nTypeG1Size; nType++ )
@@ -469,6 +487,7 @@ void CPacketWnd::OnContextMenu(CWnd* /*pWnd*/, CPoint point)
 	pMenu.CreatePopupMenu();
 	pMenu.AppendMenu( MF_STRING|MF_POPUP, (UINT_PTR)pHosts[0].GetSafeHmenu(), L"&Incoming" );
 	pMenu.AppendMenu( MF_STRING|MF_POPUP, (UINT_PTR)pHosts[1].GetSafeHmenu(), L"&Outgoing" );
+	pMenu.AppendMenu(MF_STRING | MF_POPUP, (UINT_PTR)pProtocols.GetSafeHmenu(), L"P&rotocols");
 	pMenu.AppendMenu( MF_SEPARATOR, ID_SEPARATOR );
 	pMenu.AppendMenu( MF_STRING|MF_POPUP, (UINT_PTR)pTypesG1.GetSafeHmenu(), L"&G1 " + strType );
 	pMenu.AppendMenu( MF_STRING|MF_POPUP, (UINT_PTR)pTypesG2.GetSafeHmenu(), L"G&2 " + strType );
@@ -511,6 +530,7 @@ void CPacketWnd::OnContextMenu(CWnd* /*pWnd*/, CPoint point)
 		m_bUDP = ! m_bUDP;
 		return;
 	case ID_SYSTEM_CLEAR:
+		ClearQueue();
 		m_wndList.DeleteAllItems();
 		return;
 	case ID_BASE_ED2K:	// 3300 range unused
