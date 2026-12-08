@@ -87,6 +87,14 @@ inline bool IsOptionalThexRefusalStatus(const wchar_t* pszCode) noexcept
 	       wcscmp(pszCode, L"503") == 0;
 }
 
+// Unsupported Content-Encoding during an optional THEX refusal must keep
+// the file source (Close TRI_TRUE). Successful THEX responses still drop it.
+inline bool KeepSourceOnUnsupportedEncodingDuringOptionalThex(
+	bool bTigerFetch, bool bTigerFault) noexcept
+{
+	return bTigerFetch && bTigerFault;
+}
+
 // One socket event can span headers and body. Each read applies the current
 // phase's cap; repeat only while the socket queue shrinks, so bandwidth limits
 // or a full partial-frame buffer cannot create a busy loop.

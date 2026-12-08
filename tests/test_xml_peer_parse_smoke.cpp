@@ -300,7 +300,7 @@ static bool test_thex_body_cap_gate()
 
 // Optional THEX refusal statuses keep the source and continue the file GET.
 // Full ReadResponseLine / transfer-state coverage stays MFC-bound; this gates
-// the status classifier shared with production.
+// the status classifier and encoding close-keep policy shared with production.
 static bool test_optional_thex_refusal_statuses()
 {
 	const wchar_t* aOk[] = { L"400", L"403", L"404", L"410", L"501", L"503" };
@@ -315,6 +315,13 @@ static bool test_optional_thex_refusal_statuses()
 		if (IsOptionalThexRefusalStatus(psz))
 			return false;
 	}
+	// 404 + Content-Encoding: gzip during optional THEX must keep the source.
+	if (!KeepSourceOnUnsupportedEncodingDuringOptionalThex(true, true))
+		return false;
+	if (KeepSourceOnUnsupportedEncodingDuringOptionalThex(true, false))
+		return false; // successful THEX path still drops the source
+	if (KeepSourceOnUnsupportedEncodingDuringOptionalThex(false, true))
+		return false;
 	return true;
 }
 
