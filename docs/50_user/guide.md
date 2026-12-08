@@ -203,6 +203,8 @@ The **Search Monitor** provides real-time visibility into search activity across
 - **Real-time Search Tracking**: See all search queries happening on the network
 - **Protocol Identification**: Distinguish between Gnutella2, Gnutella1, eDonkey, and BitTorrent searches
 - **Endpoint Information**: View IP addresses and ports of searching clients
+- **Hash Searches**: The URN column shows the file hash of hash-based queries
+- **Actions**: Double-click a row (or use **Search for This**) to re-run the query; the context menu can also ban or browse the sending host
 
 #### Advanced Filtering
 The Search Monitor includes powerful filtering capabilities:
