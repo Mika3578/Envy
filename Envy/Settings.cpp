@@ -25,6 +25,7 @@
 #include "Ed2kKadSettingsPolicy.h"
 #include "DcHublistSources.h"
 #include "TransferSettingsLimits.h"
+#include "VersionCheckPolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -127,7 +128,7 @@ void CSettings::Load()
 
 	Add( L"VersionCheck", L"NextCheck", &VersionCheck.NextCheck, 0 );
 	Add( L"VersionCheck", L"Quote", &VersionCheck.Quote );
-	Add( L"VersionCheck", L"UpdateCheck", &VersionCheck.UpdateCheck, true );
+	Add( L"VersionCheck", L"UpdateCheck", &VersionCheck.UpdateCheck, VersionCheckAutomaticUpdatesEnabledByDefault() );
 //	Add( L"VersionCheck", L"UpdateCheckURL", &VersionCheck.UpdateCheckURL, UPDATE_URL );
 	Add( L"VersionCheck", L"UpgradeFile", &VersionCheck.UpgradeFile );
 	Add( L"VersionCheck", L"UpgradePrompt", &VersionCheck.UpgradePrompt );
@@ -922,6 +923,22 @@ void CSettings::SmartUpgrade()
 	sOldHubList += L"dchublist.com/hublist.xml.bz2";
 	if (DC.HubListURL.CompareNoCase(sOldHubList) == 0)
 		DC.HubListURL = L"https://dchublist.org/hublist.xml.bz2";
+
+	// #535: disable the legacy HTTP/SHA-1 update channel for new and upgraded
+	// profiles. Keep unrelated VersionCheck quote/next-check fields unless
+	// they only exist to drive an auto-upgrade prompt from prior insecure runs.
+	if (VersionCheckForceDisableStoredAutoCheck())
+	{
+		VersionCheck.UpdateCheck = false;
+		VersionCheck.UpgradeVersion.Empty();
+		VersionCheck.UpgradeFile.Empty();
+		VersionCheck.UpgradeDate.Empty();
+		VersionCheck.UpgradeSize.Empty();
+		VersionCheck.UpgradeSHA1.Empty();
+		VersionCheck.UpgradeTiger.Empty();
+		VersionCheck.UpgradePrompt.Empty();
+		VersionCheck.UpgradeSources.Empty();
+	}
 
 	// Set next update check
 //	if ( General.SmartVersion < INTERNAL_VERSION )
