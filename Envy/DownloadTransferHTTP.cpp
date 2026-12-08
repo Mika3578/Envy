@@ -1063,8 +1063,8 @@ BOOL CDownloadTransferHTTP::OnHeaderLine(CString& strHeader, CString& strValue)
 			{
 				theApp.Message( MSG_DEBUG, L"Backwards encoding disabled" );
 				const BOOL bKeepSource = KeepSourceOnUnsupportedEncodingDuringOptionalThex(
-					m_bTigerFetch != FALSE, m_bTigerFault != FALSE );
-				Close( bKeepSource ? TRI_TRUE : TRI_FALSE );
+				    m_bTigerFetch != FALSE, m_bTigerFault != FALSE);
+				Close(bKeepSource ? TRI_TRUE : TRI_FALSE);
 				return FALSE;
 			}
 		}
@@ -1073,8 +1073,8 @@ BOOL CDownloadTransferHTTP::OnHeaderLine(CString& strHeader, CString& strValue)
 			m_bGzip = TRUE;
 			theApp.Message( MSG_DEBUG, L"Gzip encoding not supported" );
 			const BOOL bKeepSource = KeepSourceOnUnsupportedEncodingDuringOptionalThex(
-				m_bTigerFetch != FALSE, m_bTigerFault != FALSE );
-			Close( bKeepSource ? TRI_TRUE : TRI_FALSE );
+			    m_bTigerFetch != FALSE, m_bTigerFault != FALSE);
+			Close(bKeepSource ? TRI_TRUE : TRI_FALSE);
 			return FALSE;
 		}
 		if ( _tcsistr( strValue, L"compress" ) )	// compress or x-compress
@@ -1082,8 +1082,8 @@ BOOL CDownloadTransferHTTP::OnHeaderLine(CString& strHeader, CString& strValue)
 			m_bCompress = TRUE;
 			theApp.Message( MSG_DEBUG, L"Compress encoding not supported" );
 			const BOOL bKeepSource = KeepSourceOnUnsupportedEncodingDuringOptionalThex(
-				m_bTigerFetch != FALSE, m_bTigerFault != FALSE );
-			Close( bKeepSource ? TRI_TRUE : TRI_FALSE );
+			    m_bTigerFetch != FALSE, m_bTigerFault != FALSE);
+			Close(bKeepSource ? TRI_TRUE : TRI_FALSE);
 			return FALSE;
 		}
 		if ( _tcsistr( strValue, L"deflate" ) )	// deflate
@@ -1091,8 +1091,8 @@ BOOL CDownloadTransferHTTP::OnHeaderLine(CString& strHeader, CString& strValue)
 			m_bDeflate = TRUE;
 			theApp.Message( MSG_DEBUG, L"Deflate encoding not supported" );
 			const BOOL bKeepSource = KeepSourceOnUnsupportedEncodingDuringOptionalThex(
-				m_bTigerFetch != FALSE, m_bTigerFault != FALSE );
-			Close( bKeepSource ? TRI_TRUE : TRI_FALSE );
+			    m_bTigerFetch != FALSE, m_bTigerFault != FALSE);
+			Close(bKeepSource ? TRI_TRUE : TRI_FALSE);
 			return FALSE;
 		}
 		break;
