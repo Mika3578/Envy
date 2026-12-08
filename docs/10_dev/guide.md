@@ -46,7 +46,8 @@ Open `Visual Studio\Envy.sln` and select the required configuration/platform.
 
 ### 1. Preflight before editing
 
-Read root `AGENTS.md` and perform its mandatory preflight:
+Read root `AGENTS.md` and scale its preflight (§5) to the task. Small, local
+changes only need a look at nearby code and tests. Substantive changes also:
 
 - inspect current `develop`, open PRs/issues, recent commits and CI/rulesets;
 - verify that the work is not already fixed, in progress, obsolete, or duplicate;
@@ -143,8 +144,9 @@ See:
 
 ## Documentation
 
-Update documentation in the same PR when behavior, setup, API, protocol,
-security, build/CI, or troubleshooting changes. Keep one canonical location per
+Prefer updating documentation in the same PR when behavior, setup, API,
+protocol, security, build/CI, or troubleshooting changes; a follow-up docs PR
+is fine when the PR says so. Keep one canonical location per
 topic and do not claim support without code/tests/runtime evidence.
 
 ## Related

@@ -218,13 +218,11 @@ comparison notes.
 ## Agent PR back-pressure
 
 
-Soft target of **5** active development PRs (canonical rule in `AGENTS.md`).
-Prefer finishing or merging existing PRs first. Opening a sixth (or more)
-needs a concrete documented reason in the PR body (blocking reliability or
-security fix, required CI hotfix, or a dependency that cannot wait). Overflow
-is not a loophole for unbounded parallel work, and “small/quick/tooling” is
-not by itself a reason. Dependabot PRs are outside the agent target but should
-stay grouped.
+Guideline, not a gate (canonical rule: `AGENTS.md` rule 13): prefer finishing
+or merging open development PRs before starting new ones; about **5** active
+development PRs is a comfortable ceiling, and going beyond it needs no formal
+justification. Dependabot PRs are outside this guideline but should stay
+grouped.
 
 ## Related
 

@@ -29,8 +29,9 @@ The legacy root `.cursorrules` and the duplicate
 
 ## Working sequence
 
-Before editing, use the preflight in `AGENTS.md`: inspect current `develop`,
-open PRs/issues, recent commits, CI/rulesets, relevant code/tests, and primary
+Before editing, use the preflight in `AGENTS.md` §5, scaled to the task: small,
+local changes need only nearby code and tests; substantive changes also inspect
+current `develop`, open PRs/issues, recent commits, CI/rulesets, and primary
 protocol/spec sources. Classify overlapping work before starting anything new.
 
 Prefer the smallest compatible change with explicit validation. Network/file

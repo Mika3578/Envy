@@ -26,8 +26,8 @@ below: **read one only when the task touches its area.**
 - **Go ahead** on your work branch: read, edit, build, test, commit, push,
   open a draft PR, fix CI, treat and resolve review threads.
 - **Needs the maintainer**: `stage:live-test`, Ready and merge (rule 12);
-  privileged governance paths (rule 12); a sixth open PR (rule 13); a new
-  vcpkg dependency (§7); retiring tests or compatibility assets (§5).
+  privileged governance paths (rule 12); a new vcpkg dependency (§7);
+  retiring tests or compatibility assets (§5).
 - **Never**: push to `develop`/`main`/`legacy`, bypass rulesets or required
   gates (rules 12, 15), publish personal emails or secrets (rule 16),
   hand-edit vendored code (rule 4).
@@ -117,10 +117,10 @@ Envy is a multi-network peer-to-peer client for Windows.
       threading, locking and memory changes need targeted tests or explicit
       validation.
     Procedure: `docs/10_dev/pr-workflow.md`.
-13. **Soft cap of 5 open development PRs** (Dependabot/Renovate excluded).
-    Finish existing PRs first; a sixth needs a concrete reason in its body
-    (blocking security or reliability fix, CI hotfix, unblocking dependency).
-    "Small" or "quick" is not a reason.
+13. **Limit parallel work (guideline, not a gate).** Prefer finishing or
+    merging open development PRs before starting new ones; about 5 open
+    development PRs (Dependabot/Renovate excluded) is a comfortable ceiling.
+    Going beyond it needs no formal justification.
 14. **EnvyCore portability (new interfaces only).** New portable-core APIs do
     not expose MFC/Win32 types (`CString`, `CFile`, MFC containers/sync,
     `HANDLE`, `HWND`, `SOCKET`, `SOCKADDR_IN`, ...) when a reasonable portable
@@ -219,54 +219,62 @@ Legacy MFC codebase: **match the surrounding style.**
 
 ### Before editing
 
-Before changing code, build files, CI or committed policy:
+Scale the preflight to the task:
 
-1. Read the documents from the table above that match the task.
-2. Check the live state rather than old chat context or audit notes: current
-   `develop`, open PRs and issues in the same area, CI/ruleset state when
-   relevant, nearby code and tests. Classify overlapping work (already
-   fixed, in progress, obsolete, duplicate, open) and do not start a parallel
-   implementation of a change another PR owns. If a tool needed for this is
-   unavailable, say so instead of guessing.
-3. For protocol, security or interoperability work, consult the
-   specification (RFC/BEP), then official documentation, maintained
-   implementations and reference clients
-   (`docs/30_protocols/REFERENCE_IMPLEMENTATIONS.md`); record meaningful
-   divergences. A reference client supporting a network is not a reason to
-   add that network to Envy.
-4. Decide the smallest compatible change, its expected files, its risk and
-   how you will verify it.
+- **Small, local changes** (typo, comment, docs wording, isolated fix in one
+  area): read the nearby code and tests; no wider survey is needed.
+- **Substantive changes** (new behavior, several areas, protocol, security,
+  build/CI or committed policy):
+  1. Read the documents from the table above that match the task.
+  2. Check the live state rather than old chat context or audit notes:
+     current `develop`, open PRs and issues in the same area, CI/ruleset
+     state when relevant, nearby code and tests. Do not start a parallel
+     implementation of a change another PR already owns. If a tool needed for
+     this is unavailable, say so instead of guessing.
+  3. For protocol, security or interoperability work, consult the
+     specification (RFC/BEP), then official documentation, maintained
+     implementations and reference clients
+     (`docs/30_protocols/REFERENCE_IMPLEMENTATIONS.md`); record meaningful
+     divergences. A reference client supporting a network is not a reason to
+     add that network to Envy.
+  4. Decide the smallest compatible change, its risk and how you will verify
+     it.
 
 ### While working
 
-1. Push only to your work branch (`git push -u origin <branch>`). Open a
-   **draft** PR from `.github/pull_request_template.md` if none exists
-   (check rule 13 first) and tick only the boxes that apply.
-2. After each push, wait for CI with
-   `gh pr checks <PR> --repo Mika3578/Envy --required --watch --fail-fast --interval 5`,
-   never with `sleep` or fixed delays. Read the failing logs before fixing
-   (`docs/10_dev/pr-workflow.md`).
-3. Cite `file:line` when discussing code (`Envy/Buffer.cpp:782`).
-4. Never edit a vendored file to silence a warning: fix it upstream (vcpkg
+1. Push only to your work branch (`git push -u origin <branch>`). A PR you
+   open starts as **Draft** (rule 12), uses
+   `.github/pull_request_template.md` and ticks only the boxes that apply.
+2. Cite `file:line` when discussing code (`Envy/Buffer.cpp:782`).
+3. Never edit a vendored file to silence a warning: fix it upstream (vcpkg
    port), add a per-project `/wd<num>`, or leave the warning.
-5. Script mechanical edits that span many files (Python/PowerShell under
+4. Script mechanical edits that span many files (Python/PowerShell under
    `Visual Studio/`, or a temporary script) instead of hand-editing them.
-6. Validate the files you modified: no new `U+FFFD`/`EF BF BD`, C1 controls
+5. Validate the files you modified: no new `U+FFFD`/`EF BF BD`, C1 controls
    or mojibake; no encoding, BOM, EOL, header or unrelated formatting churn;
    no secrets or machine-specific paths. Encoding migrations belong in
    dedicated PRs (issue #350, `docs/10_dev/development-environment.md`).
-7. Keep documentation truthful in the same PR when behavior, APIs,
-   protocols, UI/config, build/CI, security, performance or troubleshooting
-   change: `CHANGELOG.md` for user-visible changes,
-   `docs/DEVELOPMENT_PLAN.md` for scope, sequencing, decisions and blockers;
-   no duplicate status docs. If no doc change is needed, say why in the PR or
-   final report. Session notes go to `.local/DEV_TRACKER.md` (gitignored).
-8. Do not silently remove tests, coverage, workflows, fixtures, protocol
+6. Do not silently remove tests, coverage, workflows, fixtures, protocol
    evidence, runtime resources or legacy compatibility paths: the PR explains
    the retirement and its replacement.
-9. Before the maintainer's squash merge, keep the PR title, description,
+7. Before the maintainer's squash merge, keep the PR title, description,
    issue references and **Squash Commit Summary** in line with the final
    head (rule 16).
+
+Recommended (use judgment; these are not gates):
+
+- Open a draft PR once the branch holds reviewable work; exploratory or
+  local work does not need one.
+- After a push, follow CI with
+  `gh pr checks <PR> --repo Mika3578/Envy --required --watch --fail-fast --interval 5`
+  rather than `sleep` loops, and read the failing logs before fixing
+  (`docs/10_dev/pr-workflow.md`).
+- Update documentation in the same PR when behavior, APIs, protocols,
+  UI/config, build/CI, security, performance or troubleshooting change:
+  `CHANGELOG.md` for user-visible changes, `docs/DEVELOPMENT_PLAN.md` for
+  scope, decisions and blockers; no duplicate status docs. A follow-up docs
+  PR is fine when the PR says so.
+- Keep session notes in `.local/DEV_TRACKER.md` (gitignored).
 
 ### Review comment handling
 

@@ -31,11 +31,11 @@ build files, Vcpkg manifest sanity, Format Check, secret-scan, Analyze (c-cpp),
 and SonarCloud Code Analysis. Code scanning and GitHub Code Quality are additional
 native rules, not replacements for those status contexts.
 
-After every push, use `gh pr checks NUMBER --repo Mika3578/Envy --required
---watch --fail-fast --interval 5`. Read failing job/provider diagnostics before
+After a push, the recommended way to follow CI is `gh pr checks NUMBER --repo
+Mika3578/Envy --required --watch --fail-fast --interval 5`. Read failing job/provider diagnostics before
 fixing: for a failed GitHub Actions job, `gh run view RUN_ID --log-failed`; to
 follow one workflow, `gh run watch RUN_ID --compact --exit-status --interval 3`.
-Never wait with `sleep` or fixed delays (`gh` >= 2.53 for `pr checks --watch`,
+Prefer these to `sleep` or fixed delays (`gh` >= 2.53 for `pr checks --watch`,
 >= 2.72 for `run watch --compact`). Run applicable Remote JS, dependency, parser and workflow regressions
 even when they are not named required contexts.
 
