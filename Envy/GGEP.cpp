@@ -283,9 +283,9 @@ CGGEPItem::~CGGEPItem()
 void CGGEPItem::Read(LPVOID pData, int nLength)
 {
 	// A short read copies only the bytes left after m_nPosition.
-	const DWORD nRead = GgepItemReadableBytes( m_nLength, m_nPosition, nLength );
-	if ( nRead )
-		CopyMemory( pData, m_pBuffer + m_nPosition, nRead );
+	const DWORD nRead = GgepItemReadableBytes(m_nLength, m_nPosition, nLength);
+	if (nRead)
+		CopyMemory(pData, m_pBuffer + m_nPosition, nRead);
 	m_nPosition += nRead;
 }
 

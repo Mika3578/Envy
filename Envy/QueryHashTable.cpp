@@ -666,11 +666,11 @@ bool CQueryHashTable::OnReset(CPacket* pPacket)
 		// The size is untrusted: validate it before it becomes m_nHash/m_nBits
 		// (power of two, 2^6..2^24 slots; never derived by an open-ended loop).
 		DWORD nBits = 0;
-		if ( ! QhtResetTableSizeBits( nHashSize, nBits ) )
+		if (!QhtResetTableSizeBits(nHashSize, nBits))
 			return false;
 
-		m_nHash	= nHashSize;
-		m_nBits	= nBits;
+		m_nHash = nHashSize;
+		m_nBits = nBits;
 		m_pHash	= new BYTE[ ( m_nHash + 31 ) / 8 ];
 	}
 
