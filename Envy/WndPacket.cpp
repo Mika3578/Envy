@@ -353,7 +353,9 @@ void CPacketWnd::SmartDump(const CPacket* pPacket, const SOCKADDR_IN* pAddress, 
 	INT_PTR nMaxQueue = (INT_PTR)Settings.Search.MonitorQueue;
 	if (nMaxQueue < 1024) nMaxQueue = 1024;
 	while (m_pQueue.GetCount() >= nMaxQueue)
-		delete m_pQueue.RemoveHead();
+	{
+		CAutoPtr<CLiveItem> pDropped(m_pQueue.RemoveHead());
+	}
 
 	m_pQueue.AddTail( pItem.Detach() );
 }
