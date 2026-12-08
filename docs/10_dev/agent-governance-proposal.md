@@ -102,15 +102,16 @@ and after; run them only after reading them.
 
 ### 5.1 Create the `needs-human` label and update `stage:live-test`
 
-Before: `needs-human` does not exist; `stage:live-test` says
-"maintainer-only". After: both match `.github/settings.yml`.
+Before (read 2026-12-08): `needs-human` does not exist; `stage:live-test`
+has an empty description. After: both match `.github/settings.yml`. The new
+description is true before and after this proposal merges.
 
 ```bash
 gh api -X POST repos/Mika3578/Envy/labels -f name=needs-human -f color=d93f0b -f description="An agent stopped and escalated; maintainer decision required"
 ```
 
 ```bash
-gh api -X PATCH repos/Mika3578/Envy/labels/stage%3Alive-test -f description="Full Windows validation and maintainer runtime test queue (agents: tiers M/H only)"
+gh api -X PATCH repos/Mika3578/Envy/labels/stage%3Alive-test -f description="Full Windows validation for a Draft PR and maintainer runtime-test queue (see AGENTS.md)"
 ```
 
 ### 5.2 Approval count (choose one)

@@ -105,7 +105,7 @@ labels:
   # PR lifecycle (see AGENTS.md, Autonomy and risk tiers)
   - name: "stage:live-test"
     color: "97F826"
-    description: "Full Windows validation and maintainer runtime test queue (agents: tiers M/H only)"
+    description: "Full Windows validation for a Draft PR and maintainer runtime-test queue (see AGENTS.md)"
   - name: "needs-human"
     color: "d93f0b"
     description: "An agent stopped and escalated; maintainer decision required"
