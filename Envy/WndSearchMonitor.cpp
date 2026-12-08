@@ -231,7 +231,9 @@ void CSearchMonitorWnd::OnSearchMonitorClear()
 		// Drop queued rows too, or they reappear on the next timer tick
 		CSingleLock pLock(&m_pSection, TRUE);
 		while (!m_pQueue.IsEmpty())
-			delete m_pQueue.RemoveHead();
+		{
+			CAutoPtr<CLiveItem> pItem(m_pQueue.RemoveHead());
+		}
 	}
 
 	m_wndList.DeleteAllItems();
