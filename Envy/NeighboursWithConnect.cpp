@@ -35,6 +35,7 @@
 #include "Security.h"
 #include "HostCache.h"
 #include "DiscoveryServices.h"
+#include "GnutellaConnectBudget.h"
 //#include "Scheduler.h"
 
 #ifdef _DEBUG
@@ -1042,13 +1043,19 @@ void CNeighboursWithConnect::Maintain()
 			}
 			else
 			{
-				// For Gnutella and Gnutella2, try connection to the number of free slots multiplied by the connect factor from settings
-				nAttempt = ( nLimit[ nProtocol ][ ntHub ] - nCount[ nProtocol ][ ntHub ] );
-				nAttempt *= Settings.Gnutella.ConnectFactor;
+				// G1/G2: ConnectFactor is simultaneous dials toward hubs, not
+				// freeSlots×factor (that burst dials many cache leaves and floods
+				// NEEDAPEER / "not a hub" closes — #496).
+				nAttempt = GnutellaHubDialAttempts(
+					nLimit[ nProtocol ][ ntHub ] - nCount[ nProtocol ][ ntHub ],
+					Settings.Gnutella.ConnectFactor,
+					Settings.Downloads.MaxConnectingSources );
 			}
 
-			// Lower the needed hub number to avoid hitting Windows XP Service Pack 2's half open connection limit
-			nAttempt = min( nAttempt, ( Settings.Downloads.MaxConnectingSources - 1 ) );
+			// ED2K/DC still apply the connecting-source cap here; G1/G2 already
+			// folded MaxConnectingSources into GnutellaHubDialAttempts.
+			if ( nProtocol == PROTOCOL_ED2K || nProtocol == PROTOCOL_DC )
+				nAttempt = min( nAttempt, ( Settings.Downloads.MaxConnectingSources - 1 ) );
 
 			CHostCacheList* pCache = HostCache.ForProtocol( (PROTOCOLID)nProtocol );
 
@@ -1093,31 +1100,41 @@ void CNeighboursWithConnect::Maintain()
 			// 10 second delay between priority and regular servers
 			if ( tNow > m_tPriority[ nProtocol ] + 10 )
 			{
-				// Handle regular servers, if we need more connections for this network, get IP addresses from the host cache and try to connect to them
-				for ( CHostCacheIterator i = pCache->Begin();
-					i != pCache->End() && nCount[ nProtocol ][ ntNode ] < nAttempt;
-					++i )
-				{
-					CHostCacheHostPtr pHost = (*i);
+				const bool bPreferKnownHubs =
+					( nProtocol == PROTOCOL_G1 || nProtocol == PROTOCOL_G2 );
 
-					// If we can connect to this IP address from the host cache, try it
-					if ( ! pHost->m_bPriority &&
-						pHost->CanConnect( tNow ) &&
-						pHost->ConnectTo( TRUE ) )
+				// Pass 0: G1/G2 prefer cache entries that advertised hub capacity.
+				// Pass 1: remaining non-priority hosts (including unknown topology).
+				for ( int nPass = 0; nPass < ( bPreferKnownHubs ? 2 : 1 ); ++nPass )
+				{
+					for ( CHostCacheIterator i = pCache->Begin();
+						i != pCache->End() && nCount[ nProtocol ][ ntNode ] < nAttempt;
+						++i )
 					{
-						// Make sure the connection we just made matches the protocol we're looping for right now
-						//ASSERT( pHost->m_nProtocol == nProtocol );
+						CHostCacheHostPtr pHost = (*i);
+
+						if ( pHost->m_bPriority || ! pHost->CanConnect( tNow ) )
+							continue;
+
+						if ( bPreferKnownHubs )
+						{
+							const bool bLooksHub = GnutellaHostLooksLikeHub(
+								pHost->m_nUserCount, pHost->m_nUserLimit );
+							if ( nPass == 0 && ! bLooksHub )
+								continue;
+							if ( nPass == 1 && bLooksHub )
+								continue; // already considered in pass 0
+						}
+
+						if ( ! pHost->ConnectTo( TRUE ) )
+							continue;
+
 						pHost->m_nFailures = 0;
 						pHost->m_tFailure = 0;
 						pHost->m_bCheckedLocally = TRUE;
-
-						// Count that we now have one more handshaking connection for this network
 						nCount[ nProtocol ][ ntNode ]++;
-
-						// Prevent queries while we log on (do)
 						pHost->m_tQuery = tNow;
 
-						// If settings wants to limit how frequently this method can run
 						if ( Settings.Connection.ConnectThrottle )
 						{
 							m_tLastConnect = tTimer;
