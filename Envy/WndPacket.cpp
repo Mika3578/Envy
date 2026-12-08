@@ -129,7 +129,9 @@ void CPacketWnd::ClearQueue()
 {
 	CQuickLock pLock(m_pSection);
 	while (!m_pQueue.IsEmpty())
-		delete m_pQueue.RemoveHead();
+	{
+		CAutoPtr<CLiveItem> pItem(m_pQueue.RemoveHead());
+	}
 }
 
 CPacketWnd::~CPacketWnd()
