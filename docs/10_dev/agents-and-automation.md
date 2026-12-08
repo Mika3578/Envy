@@ -363,6 +363,16 @@ This repository does **not** require DCO. Optional commit signatures remain
 optional under the live Protect develop ruleset; missing signatures are WARN,
 not FAIL.
 
+The email check is a positive allowlist (GitHub noreply domains, documented
+technical mailboxes, allowlisted automation runners); do not maintain a denylist
+of real personal addresses. Example domains (`example.com`, ...) and URL
+userinfo are not mailboxes. Human `Co-authored-by` trailers are valid with a
+GitHub noreply address and Dependabot `Signed-off-by` is allowed; no other
+attribution trailer may carry a personal mailbox. Recognized bot summary
+blocks may be skipped for editorial checks only: privacy scans read the full
+contributor PR body. Prefer fixing WARN findings, but do not rewrite history
+only to clear one.
+
 ### Trusted automation allowlist
 
 Maintained in the scanner (`TRUSTED_BOT_LOGINS`, `TRUSTED_RUNNER_EMAILS`).

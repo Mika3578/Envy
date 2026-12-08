@@ -19,7 +19,10 @@ build evidence. Any later push requires reassessment of runtime evidence.
 Protect develop requires one non-author APPROVED review, resolved conversations,
 strictly current required checks, linear squash-only history, CodeQL/Gitleaks
 code-scanning thresholds, and GitHub Code Quality at severity All. There are no
-bypass actors. Preserve these gates; this PR does not retire them.
+bypass actors. Stale approvals are dismissed on push (`require_last_push_approval`
+stays off so a valid non-author approval can count). Signatures are optional on
+branch commits; the final squash commit follows the repository's signed-commit
+policy. Preserve these gates; this PR does not retire them.
 
 ## Required checks and reviews
 
@@ -30,7 +33,10 @@ native rules, not replacements for those status contexts.
 
 After every push, use `gh pr checks NUMBER --repo Mika3578/Envy --required
 --watch --fail-fast --interval 5`. Read failing job/provider diagnostics before
-fixing. Run applicable Remote JS, dependency, parser and workflow regressions
+fixing: for a failed GitHub Actions job, `gh run view RUN_ID --log-failed`; to
+follow one workflow, `gh run watch RUN_ID --compact --exit-status --interval 3`.
+Never wait with `sleep` or fixed delays (`gh` >= 2.53 for `pr checks --watch`,
+>= 2.72 for `run watch --compact`). Run applicable Remote JS, dependency, parser and workflow regressions
 even when they are not named required contexts.
 
 Copilot may satisfy the approval count only when repository settings permit
@@ -53,8 +59,10 @@ treated head). It does
 not need a new user request for each correction batch. Batch limits match
 `AGENTS.md` §5 and the Stabilizer starter text in
 `docs/10_dev/agents-and-automation.md`: at most **three** automatic correction
-pushes in Draft and **two** in Ready; stop when a finding recurs twice, CI
-persists after two equivalent attempts, or governance needs a human decision.
+pushes in Draft and **two** in Ready, and phase toggles never reset these
+budgets. Stop with `needs-human` when a finding recurs twice, correctness is
+uncertain, signing or permissions fail, equivalent CI failures persist after two
+attempts, or governance needs a human decision.
 Preserve attempt history; recurrence requires a new diagnosis and changed
 approach, not an identical retry loop. Respect actual provider quotas and the
 operator's compute/time allocation.
@@ -96,6 +104,11 @@ Keep the PR description as the detailed review record. Before merging, update
 the technical title, issue references, evidence and Squash Commit Summary. Paste
 the concise final summary into the manual squash extended description; do not
 copy the entire PR body or intermediate commit messages. No auto-merge.
+
+Use the PR title as the squash title. If GitHub's title preview already shows
+`(#n)`, keep it exactly once; add `(#n)` only when the maintainer wants the PR
+number in history, never twice. Do not add `(#n)` to contributor PR titles
+merely to shape `develop` history. Squash body format: `AGENTS.md` rule 16.
 
 Observed repository defaults are COMMIT_OR_PR_TITLE / COMMIT_MESSAGES; desired
 defaults are PR_TITLE / BLANK. This discrepancy is recorded, not silently applied.
