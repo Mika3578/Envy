@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLASSIFIER = ROOT / ".github" / "scripts" / "classify-changes.sh"
 GATE_WORKFLOW = "merge-gate.yml"
 ATTEST_MARKER = "<!-- merge-train-attestation -->"
-ATTEST_LINE = re.compile(r"^Runtime-(validated|not-needed|failed):\s*([0-9a-f]{40})\s*$", re.MULTILINE)
+ATTEST_LINE = re.compile(r"^Runtime-(validated|not-needed|failed):[ \t]*([0-9a-f]{40})[ \t]*$", re.MULTILINE)
 WINDOWS_BUILD_CONTEXTS = ("Build x64 Release", "Build Win32 Release")
 # Mergeable states that do not hide a required failure; required and
 # non-required checks are verified separately below.
@@ -37,7 +37,10 @@ MERGEABLE_STATES = {"clean", "unstable", "has_hooks"}
 FAILED_CONCLUSIONS = {"failure", "timed_out", "action_required", "startup_failure", "stale"}
 # GitHub counts these as satisfying a required context; Windows builds must succeed.
 PASSING_CONCLUSIONS = {"success", "neutral", "skipped"}
-REMOTE = os.environ.get("MERGE_TRAIN_REMOTE", "origin")
+REPO = "Mika3578/Envy"
+REPO_URL = f"https://github.com/{REPO}.git"
+BASE = "develop"
+SHA = re.compile(r"[0-9a-f]{40}")
 
 # Governance paths (AGENTS.md, "Governance paths"): never merged by the train.
 GOVERNANCE_FILES = {
@@ -91,17 +94,24 @@ def parse_squash_summary(body: str | None) -> str:
     missing or holds no filled bullet, or more than five.
     """
     text = re.sub(r"<!--.*?-->", "", body or "", flags=re.DOTALL)
-    match = re.search(r"^##\s+Squash Commit Summary\s*$(.*?)(?=^##\s|\Z)", text, re.MULTILINE | re.DOTALL)
-    if not match:
+    section: list[str] | None = None
+    for raw in text.splitlines():
+        if raw.startswith("## "):
+            if section is not None:
+                break
+            if raw[3:].strip() == "Squash Commit Summary":
+                section = []
+        elif section is not None:
+            section.append(raw)
+    if section is None:
         raise TrainError("PR body has no '## Squash Commit Summary' section")
     issue = None
     bullets: list[str] = []
-    for raw in match.group(1).splitlines():
+    for raw in section:
         line = raw.rstrip()
         stripped = line.strip()
-        ref = re.match(r"^Issue reference:\s*(.*)$", stripped)
-        if ref:
-            value = ref.group(1).replace("`", "").strip().rstrip(".")
+        if stripped.startswith("Issue reference:"):
+            value = stripped[len("Issue reference:"):].replace("`", "").strip().rstrip(".")
             if re.fullmatch(r"(Fixes|Closes|Related to) #\d+(, #\d+)*", value):
                 issue = value + "."
             continue
@@ -213,13 +223,21 @@ def evaluate(f: Facts, base: str = "develop") -> Verdict:
 # GitHub and git access
 # --------------------------------------------------------------------------
 
+def object_id(value: object) -> str:
+    """Return a validated 40-hex git object name; the int round trip pins the format."""
+    text = str(value)
+    if not SHA.fullmatch(text):
+        raise TrainError(f"unexpected object name {text[:60]!r}")
+    return f"{int(text, 16):040x}"
+
+
 class GitHub:
-    def __init__(self, repo: str):
-        self.repo = repo
+    repo = REPO
 
     def api(self, path: str, method: str = "GET", body: dict | None = None) -> object:
-        cmd = ["gh", "api", "-X", method, "-H", "Accept: application/vnd.github+json",
-               path if path.startswith("repos/") else f"repos/{self.repo}/{path}"]
+        if path.startswith("-"):
+            raise TrainError(f"refusing API path {path!r}")
+        cmd = ["gh", "api", "-X", method, "-H", "Accept: application/vnd.github+json", f"repos/{REPO}/{path}"]
         if body is not None:
             cmd += ["--input", "-"]
         proc = subprocess.run(cmd, input=json.dumps(body) if body is not None else None,
@@ -240,11 +258,12 @@ class GitHub:
             page += 1
 
     def unresolved_threads(self, number: int) -> int:
-        owner, name = self.repo.split("/")
+        owner, name = REPO.split("/")
+        number = int(number)
         query = ("query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p)"
                  "{reviewThreads(first:100){totalCount nodes{isResolved}}}}}")
         proc = subprocess.run(["gh", "api", "graphql", "-f", f"query={query}", "-f", f"o={owner}",
-                               "-f", f"n={name}", "-F", f"p={number}"], capture_output=True, text=True)
+                               "-f", f"n={name}", "-F", f"p={number:d}"], capture_output=True, text=True)
         if proc.returncode != 0:
             raise TrainError(f"cannot read review threads of #{number}: {proc.stderr.strip()}")
         threads = json.loads(proc.stdout)["data"]["repository"]["pullRequest"]["reviewThreads"]
@@ -252,14 +271,14 @@ class GitHub:
             raise TrainError(f"#{number} has more than 100 review threads; check them by hand")
         return sum(1 for t in threads["nodes"] if not t["isResolved"])
 
-    def required_contexts(self, branch: str) -> list[str]:
-        rules = self.api(f"rules/branches/{branch}")
+    def required_contexts(self) -> list[str]:
+        rules = self.api(f"rules/branches/{BASE}")
         contexts = []
         for rule in rules or []:
             if rule.get("type") == "required_status_checks":
                 contexts += [c["context"] for c in rule["parameters"]["required_status_checks"]]
         if not contexts:
-            raise TrainError(f"no required status checks found for {branch}; refusing to merge")
+            raise TrainError(f"no required status checks found for {BASE}; refusing to merge")
         return sorted(set(contexts))
 
 
@@ -278,9 +297,21 @@ def diff_patch_id(base_ref: str, head_ref: str, cwd: Path = ROOT) -> str:
     return out.decode().split()[0]
 
 
-def pr_patch_id(number: int, base: str, head_sha: str) -> str:
-    pr_ref, base_ref = f"refs/merge-train/pr-{number}", f"refs/merge-train/base-{number}"
-    git("fetch", "-q", "--no-tags", REMOTE, f"+refs/pull/{number}/head:{pr_ref}", f"+refs/heads/{base}:{base_ref}")
+def fetch_source() -> str:
+    """Use origin when it is this repository (keeps partial-clone settings), else the public URL."""
+    try:
+        url = git("remote", "get-url", "origin").strip()
+    except subprocess.CalledProcessError:
+        return REPO_URL
+    normalized = url.removesuffix(".git").rstrip("/").lower()
+    return "origin" if normalized.endswith(("github.com/" + REPO.lower(), "github.com:" + REPO.lower())) else REPO_URL
+
+
+def pr_patch_id(number: int, head_sha: str) -> str:
+    number, head_sha = int(number), object_id(head_sha)
+    pr_ref, base_ref = f"refs/merge-train/pr-{number:d}", f"refs/merge-train/base-{number:d}"
+    git("fetch", "-q", "--no-tags", fetch_source(), f"+refs/pull/{number:d}/head:{pr_ref}",
+        f"+refs/heads/{BASE}:{base_ref}")
     fetched = git("rev-parse", pr_ref).strip()
     if fetched != head_sha:
         raise TrainError(f"#{number} head moved while reading it ({fetched[:7]} != {head_sha[:7]}); retry")
@@ -293,6 +324,7 @@ def pr_patch_id(number: int, base: str, head_sha: str) -> str:
 
 def check_states(gh: GitHub, sha: str, required: list[str]) -> tuple[dict, dict, list]:
     """Latest result per check name on sha, Windows-runner proof, non-required failures."""
+    sha = object_id(sha)
     latest: dict[str, dict] = {}
     for run in gh.paged(f"commits/{sha}/check-runs", "check_runs"):
         prev = latest.get(run["name"])
@@ -305,7 +337,7 @@ def check_states(gh: GitHub, sha: str, required: list[str]) -> tuple[dict, dict,
         if name in required:
             checks[name] = state
             if name in WINDOWS_BUILD_CONTEXTS and state == "success":
-                job = gh.api(f"actions/jobs/{run['id']}")
+                job = gh.api(f"actions/jobs/{int(run['id']):d}")
                 windows[name] = any(str(label).startswith("windows") for label in job.get("labels", []))
         elif state in FAILED_CONCLUSIONS:
             other.append(f"{name}={state}")
@@ -317,29 +349,30 @@ def check_states(gh: GitHub, sha: str, required: list[str]) -> tuple[dict, dict,
     return checks, windows, sorted(other)
 
 
-def gather(gh: GitHub, number: int, required: list[str], trusted: set[str], base: str) -> tuple[Facts, dict]:
-    pr = gh.api(f"pulls/{number}")
+def gather(gh: GitHub, number: int, required: list[str], trusted: set[str]) -> tuple[Facts, dict]:
+    number = int(number)
+    pr = gh.api(f"pulls/{number:d}")
     files = []
-    for item in gh.paged(f"pulls/{number}/files"):
+    for item in gh.paged(f"pulls/{number:d}/files"):
         files.append(item["filename"])
         if item.get("previous_filename"):
             files.append(item["previous_filename"])
     facts = Facts(number=number, title=pr["title"], state=pr["state"], draft=pr["draft"],
                   base_ref=pr["base"]["ref"],
-                  same_repo=(pr["head"].get("repo") or {}).get("full_name") == gh.repo,
+                  same_repo=(pr["head"].get("repo") or {}).get("full_name") == REPO,
                   tier=tier_for(files), mergeable_state=pr.get("mergeable_state") or "unknown")
     try:
         parse_squash_summary(pr.get("body"))
     except TrainError as exc:
         facts.summary_error = str(exc)
-    if facts.state != "open" or facts.tier == "G":
+    if facts.state != "open" or facts.tier == "G" or facts.base_ref != BASE:
         return facts, pr
-    head = pr["head"]["sha"]
+    head = object_id(pr["head"]["sha"])
     if facts.tier in ("M", "H"):
-        comments = gh.paged(f"issues/{number}/comments")
-        facts.attestation = attestation_state(comments, pr_patch_id(number, base, head), trusted)
+        comments = gh.paged(f"issues/{number:d}/comments")
+        facts.attestation = attestation_state(comments, pr_patch_id(number, head), trusted)
     facts.unresolved_threads = gh.unresolved_threads(number)
-    facts.behind_by = gh.api(f"compare/{base}...{head}")["behind_by"]
+    facts.behind_by = gh.api(f"compare/{BASE}...{head}")["behind_by"]
     facts.required = required
     facts.checks, facts.windows_builds, facts.other_failures = check_states(gh, head, required)
     return facts, pr
@@ -349,10 +382,10 @@ def gather(gh: GitHub, number: int, required: list[str], trusted: set[str], base
 # Commands
 # --------------------------------------------------------------------------
 
-def trusted_authors(args, gh: GitHub) -> set[str]:
+def trusted_authors(args) -> set[str]:
     names = args.trusted or os.environ.get("MERGE_TRAIN_TRUSTED", "")
     trusted = {n.strip() for n in names.split(",") if n.strip()}
-    return trusted or {gh.repo.split("/")[0]}
+    return trusted or {REPO.split("/")[0]}
 
 
 def report(facts: Facts, verdict: Verdict) -> None:
@@ -360,11 +393,11 @@ def report(facts: Facts, verdict: Verdict) -> None:
           f"  [{facts.title}]")
 
 
-def wait_for_checks(gh, number, required, trusted, base, timeout, interval) -> tuple[Facts, Verdict, dict]:
+def wait_for_checks(gh, number, required, trusted, timeout, interval) -> tuple[Facts, Verdict, dict]:
     deadline = time.monotonic() + timeout
     while True:
-        facts, pr = gather(gh, number, required, trusted, base)
-        verdict = evaluate(facts, base)
+        facts, pr = gather(gh, number, required, trusted)
+        verdict = evaluate(facts, BASE)
         if verdict.action != "wait":
             return facts, verdict, pr
         if time.monotonic() > deadline:
@@ -379,6 +412,7 @@ def wait_for_develop(gh, sha, timeout, interval, settle=120) -> None:
     Runs are created a few seconds apart after a push, so a result is accepted
     only after `settle` seconds.
     """
+    sha = object_id(sha)
     start = time.monotonic()
     deadline = start + timeout
     while True:
@@ -386,62 +420,67 @@ def wait_for_develop(gh, sha, timeout, interval, settle=120) -> None:
         failed = [f"{r['name']}={r['conclusion']}" for r in runs if r["status"] == "completed"
                   and r["conclusion"] in FAILED_CONCLUSIONS]
         if failed:
-            raise TrainError(f"develop CI failed on {sha[:7]}: {', '.join(failed)}; train stopped")
+            raise TrainError(f"{BASE} CI failed on {sha[:7]}: {', '.join(failed)}; train stopped")
         if runs and all(r["status"] == "completed" for r in runs) and time.monotonic() - start >= settle:
-            print(f"develop {sha[:7]}: {len(runs)} push workflow run(s) completed")
+            print(f"{BASE} {sha[:7]}: {len(runs)} push workflow run(s) completed")
             return
         if time.monotonic() > deadline:
-            raise TrainError(f"develop CI on {sha[:7]} not finished after {timeout // 60} min")
+            raise TrainError(f"{BASE} CI on {sha[:7]} not finished after {timeout // 60} min")
         time.sleep(interval)
 
 
+def update_branch(gh: GitHub, number: int, head: str) -> None:
+    gh.api(f"pulls/{number:d}/update-branch", "PUT", {"expected_head_sha": head})
+    print(f"#{number}: merged {BASE} into the branch; waiting for the new head")
+    deadline = time.monotonic() + 600
+    while gh.api(f"pulls/{number:d}")["head"]["sha"] == head:
+        if time.monotonic() > deadline:
+            raise TrainError(f"#{number}: branch update did not produce a new head")
+        time.sleep(15)
+
+
+def squash_merge(gh: GitHub, number: int, pr: dict) -> str:
+    message = parse_squash_summary(pr.get("body"))
+    result = gh.api(f"pulls/{number:d}/merge", "PUT", {
+        "merge_method": "squash", "sha": object_id(pr["head"]["sha"]),
+        "commit_title": pr["title"], "commit_message": message})
+    if not (result or {}).get("merged"):
+        raise TrainError(f"#{number}: GitHub refused the merge: {result}")
+    sha = object_id(result["sha"])
+    print(f"#{number}: squash-merged as {sha[:7]}")
+    return sha
+
+
 def cmd_train(args) -> int:
-    gh = GitHub(args.repo)
-    trusted = trusted_authors(args, gh)
-    required = gh.required_contexts(args.base)
-    print(f"Required contexts on {args.base}: {', '.join(required)}")
-    print(f"Trusted attestation authors: {', '.join(sorted(trusted))}")
+    gh = GitHub()
+    trusted = trusted_authors(args)
+    required = gh.required_contexts()
+    print(f"Required contexts on {BASE}: {', '.join(required)}")
     execute = args.command == "run" and args.execute
     merged = 0
-    for number in args.order:
+    for number in (int(n) for n in args.order):
         if args.command == "run" and merged >= args.max:
             print(f"Stopping: --max {args.max} merge(s) reached")
             break
-        facts, pr = gather(gh, number, required, trusted, args.base)
-        verdict = evaluate(facts, args.base)
+        facts, pr = gather(gh, number, required, trusted)
+        verdict = evaluate(facts, BASE)
         report(facts, verdict)
-        if not execute:
-            continue
-        if verdict.action == "skip":
+        if not execute or verdict.action == "skip":
             continue
         if verdict.action == "update":
-            head = pr["head"]["sha"]
-            gh.api(f"pulls/{number}/update-branch", "PUT", {"expected_head_sha": head})
-            print(f"#{number}: merged {args.base} into the branch; waiting for the new head")
-            deadline = time.monotonic() + 600
-            while gh.api(f"pulls/{number}")["head"]["sha"] == head:
-                if time.monotonic() > deadline:
-                    raise TrainError(f"#{number}: branch update did not produce a new head")
-                time.sleep(15)
+            update_branch(gh, number, object_id(pr["head"]["sha"]))
             verdict = Verdict("wait", [])
         if verdict.action == "wait":
-            facts, verdict, pr = wait_for_checks(gh, number, required, trusted, args.base,
-                                                 args.timeout * 60, args.interval)
+            facts, verdict, pr = wait_for_checks(gh, number, required, trusted, args.timeout * 60, args.interval)
             report(facts, verdict)
         if verdict.action != "merge":
             print(f"Train stopped at #{number}. Fix or escalate, then run it again.")
             return 1
-        message = parse_squash_summary(pr.get("body"))
-        result = gh.api(f"pulls/{number}/merge", "PUT", {
-            "merge_method": "squash", "sha": pr["head"]["sha"],
-            "commit_title": pr["title"], "commit_message": message})
-        if not (result or {}).get("merged"):
-            raise TrainError(f"#{number}: GitHub refused the merge: {result}")
+        sha = squash_merge(gh, number, pr)
         merged += 1
-        print(f"#{number}: squash-merged as {result['sha'][:7]}")
         if not args.no_wait_develop:
-            wait_for_develop(gh, result["sha"], args.develop_timeout * 60, args.interval)
-    if not execute and args.command == "run":
+            wait_for_develop(gh, sha, args.develop_timeout * 60, args.interval)
+    if args.command == "run" and not execute:
         print("Dry run: add --execute to update and merge.")
     return 0
 
@@ -449,20 +488,21 @@ def cmd_train(args) -> int:
 def cmd_gate(args) -> int:
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     pr = event["pull_request"]
-    gh = GitHub(os.environ["GITHUB_REPOSITORY"])
-    number = pr["number"]
+    number = int(pr["number"])
     if pr.get("draft"):
         print("::notice::Draft PR: the merge gate is evaluated again when it becomes Ready.")
         return 0
-    files = [i["filename"] for i in gh.paged(f"pulls/{number}/files")]
-    tier = tier_for(files)
+    if os.environ.get("GITHUB_REPOSITORY") != REPO or pr["base"]["ref"] != BASE:
+        print(f"::notice::Not a pull request to {REPO}:{BASE}; nothing to gate.")
+        return 0
+    gh = GitHub()
+    tier = tier_for([i["filename"] for i in gh.paged(f"pulls/{number:d}/files")])
     if tier in ("L", "G"):
         print(f"::notice::Tier {tier}: no runtime attestation required"
               + (" (governance paths: maintainer review)" if tier == "G" else ""))
         return 0
-    patch_id = pr_patch_id(number, pr["base"]["ref"], pr["head"]["sha"])
-    trusted = trusted_authors(args, gh)
-    state = attestation_state(gh.paged(f"issues/{number}/comments"), patch_id, trusted)
+    patch_id = pr_patch_id(number, pr["head"]["sha"])
+    state = attestation_state(gh.paged(f"issues/{number:d}/comments"), patch_id, trusted_authors(args))
     if state in ("validated", "not-needed"):
         print(f"Tier {tier}: runtime {state} for patch-id {patch_id}.")
         return 0
@@ -473,42 +513,37 @@ def cmd_gate(args) -> int:
 
 
 def cmd_attest(args) -> int:
-    gh = GitHub(args.repo)
-    pr = gh.api(f"pulls/{args.pr}")
-    patch_id = pr_patch_id(args.pr, pr["base"]["ref"], pr["head"]["sha"])
-    body = (f"{ATTEST_MARKER}\nRuntime-{args.result}: {patch_id}\n\n"
-            f"Head: {pr['head']['sha']}\nEvidence: {args.evidence}\n")
-    if not args.execute:
-        print(body)
-        print("Dry run: add --execute to post this attestation.")
-        return 0
-    gh.api(f"issues/{args.pr}/comments", "POST", {"body": body})
-    runs = gh.api(f"actions/workflows/{GATE_WORKFLOW}/runs?head_sha={pr['head']['sha']}&per_page=1")["workflow_runs"]
-    if runs:
-        gh.api(f"actions/runs/{runs[0]['id']}/rerun", "POST")
-        print(f"#{args.pr}: attestation posted; merge gate run {runs[0]['id']} restarted")
+    gh = GitHub()
+    number = int(args.pr)
+    pr = gh.api(f"pulls/{number:d}")
+    head = object_id(pr["head"]["sha"])
+    patch_id = pr_patch_id(number, head)
+    body = f"{ATTEST_MARKER}\nRuntime-{args.result}: {patch_id}\n\nHead: {head}\nEvidence: {args.evidence}\n"
+    if args.execute:
+        gh.api(f"issues/{number:d}/comments", "POST", {"body": body})
+        runs = gh.api(f"actions/workflows/{GATE_WORKFLOW}/runs?head_sha={head}&per_page=1")["workflow_runs"]
+        if runs:
+            gh.api(f"actions/runs/{int(runs[0]['id']):d}/rerun", "POST")
+        print(f"#{number}: attestation posted; " + ("merge gate run restarted" if runs else "no merge gate run yet"))
     else:
-        print(f"#{args.pr}: attestation posted; no merge gate run found for the head yet")
+        print(body + "\nDry run: add --execute to post this attestation.")
     return 0
 
 
 def cmd_patch_id(args) -> int:
-    gh = GitHub(args.repo)
-    pr = gh.api(f"pulls/{args.pr}")
-    print(pr_patch_id(args.pr, pr["base"]["ref"], pr["head"]["sha"]))
+    pr = GitHub().api(f"pulls/{int(args.pr):d}")
+    print(pr_patch_id(int(args.pr), pr["head"]["sha"]))
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "Mika3578/Envy"))
     parser.add_argument("--trusted", help="comma-separated logins allowed to attest (default: repo owner)")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("plan", "run"):
         p = sub.add_parser(name)
         p.add_argument("--order", required=True, type=lambda s: [int(x.strip().lstrip("#")) for x in s.split(",") if x.strip()],
                        help="PR numbers in merge order, e.g. 639,564,548")
-        p.add_argument("--base", default="develop")
         p.add_argument("--max", type=int, default=1, help="maximum merges in this run (default 1)")
         p.add_argument("--execute", action="store_true", help="really update and merge (run only)")
         p.add_argument("--timeout", type=int, default=90, help="minutes to wait for a PR's checks")
@@ -524,10 +559,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("patch-id")
     p.add_argument("--pr", type=int, required=True)
     args = parser.parse_args(argv)
+    commands = {"plan": cmd_train, "run": cmd_train, "gate": cmd_gate, "attest": cmd_attest, "patch-id": cmd_patch_id}
     try:
-        if args.command in ("plan", "run"):
-            return cmd_train(args)
-        return {"gate": cmd_gate, "attest": cmd_attest, "patch-id": cmd_patch_id}[args.command](args)
+        return commands[args.command](args)
     except (TrainError, subprocess.CalledProcessError) as exc:
         detail = exc.stderr if isinstance(exc, subprocess.CalledProcessError) and exc.stderr else ""
         print(f"::error::merge-train: {exc} {detail}".strip(), file=sys.stderr)

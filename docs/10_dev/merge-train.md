@@ -101,7 +101,8 @@ Tier M/H PRs will show a failing `Merge gate` until they are attested.
 ## Running the train
 
 Prerequisites:
-- a clone whose `origin` is `Mika3578/Envy`, or set `MERGE_TRAIN_REMOTE`;
+- a clone of the repository; the script fetches from `origin` when it points
+  to `Mika3578/Envy`, otherwise from the public URL;
 - `gh` logged in as the maintainer, with GraphQL available, which it is
   outside cloud agent sessions;
 - Python 3 (tested with 3.13), `bash` and `git`.

@@ -126,6 +126,18 @@ class AttestationTests(unittest.TestCase):
         self.assertEqual(MT.attestation_state(comments, PID, {"owner"}), "not-needed")
 
 
+class ObjectIdTests(unittest.TestCase):
+    def test_object_names_are_validated(self):
+        self.assertEqual(MT.object_id("0" * 39 + "a"), "0" * 39 + "a")
+        for bad in ("A" * 40, "a" * 39, "--upload-pack=x", "a" * 40 + "\n"):
+            with self.subTest(value=bad), self.assertRaises(MT.TrainError):
+                MT.object_id(bad)
+
+    def test_api_paths_cannot_be_options(self):
+        with self.assertRaises(MT.TrainError):
+            MT.GitHub().api("--hostname=evil")
+
+
 class EvaluateTests(unittest.TestCase):
     def assertAction(self, facts, action, reason=""):
         verdict = MT.evaluate(facts)
