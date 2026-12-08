@@ -128,9 +128,8 @@ CPacketWnd::CPacketWnd(CChildWnd* pOwner)
 void CPacketWnd::ClearQueue()
 {
 	CQuickLock pLock(m_pSection);
-	for (POSITION pos = m_pQueue.GetHeadPosition(); pos;)
-		delete m_pQueue.GetNext(pos);
-	m_pQueue.RemoveAll();
+	while (!m_pQueue.IsEmpty())
+		delete m_pQueue.RemoveHead();
 }
 
 CPacketWnd::~CPacketWnd()
