@@ -75,7 +75,9 @@ BEGIN_MESSAGE_MAP(CSearchMonitorWnd, CPanelWnd)
 	ON_COMMAND(ID_SEARCHMONITOR_FILTER, OnSearchMonitorFilter)
 	ON_UPDATE_COMMAND_UI(ID_SEARCHMONITOR_FILTER_REMOVE, OnUpdateSearchMonitorFilterRemove)
 	ON_COMMAND(ID_SEARCHMONITOR_FILTER_REMOVE, OnSearchMonitorFilterRemove)
+	// clang-format off
 	ON_NOTIFY(NM_DBLCLK, IDC_SEARCHES, OnDblClkList)
+	// clang-format on
 	ON_NOTIFY(NM_CUSTOMDRAW, IDC_SEARCHES, OnCustomDrawList)
 END_MESSAGE_MAP()
 
