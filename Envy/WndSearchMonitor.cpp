@@ -40,7 +40,7 @@ static char THIS_FILE[] = __FILE__;
 // Set Column Order
 enum {
 	COL_SEARCH,
-//	COL_URN,
+	COL_URN,
 //	COL_SIZE,
 	COL_SCHEMA,
 //	COL_NETWORK,
@@ -113,7 +113,7 @@ int CSearchMonitorWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 //	m_wndList.SetFont( &theApp.m_gdiFont );
 
 	m_wndList.InsertColumn( COL_SEARCH, L"Search", LVCFMT_LEFT, 400, -1 );
-//	m_wndList.InsertColumn( COL_URN, L"URN", LVCFMT_LEFT, 340, 0 );
+	m_wndList.InsertColumn(COL_URN, L"URN", LVCFMT_LEFT, 200, 0);
 //	m_wndList.InsertColumn( COL_SIZE, L"Size", LVCFMT_LEFT, 100, 1 );
 	m_wndList.InsertColumn( COL_SCHEMA, L"Schema", LVCFMT_LEFT, 150, 1 );
 //	m_wndList.InsertColumn( COL_NETWORK, L"Network", LVCFMT_LEFT, 60, 3 );
@@ -196,16 +196,16 @@ void CSearchMonitorWnd::OnSearchMonitorSearch()
 	if ( nItem >= 0 )
 	{
 		CQuerySearchPtr pSearch = new CQuerySearch();
-		pSearch->m_sSearch = m_wndList.GetItemText( nItem, 0 );
+		pSearch->m_sSearch = m_wndList.GetItemText(nItem, COL_SEARCH);
 
 		if ( pSearch->m_sSearch.IsEmpty() ||
 			 _tcscmp( pSearch->m_sSearch, L"\\" ) == 0 )
 		{
-			pSearch->m_sSearch = m_wndList.GetItemText( nItem, 1 );
+			pSearch->m_sSearch = m_wndList.GetItemText(nItem, COL_URN);
 
 			if ( _tcsicmp( pSearch->m_sSearch, L"None" ) != 0 &&
 				 _tcsncmp( pSearch->m_sSearch, L"btih:", 5 ) != 0 )
-				pSearch->m_sSearch = L"urn:" + m_wndList.GetItemText( nItem, 1 );
+				pSearch->m_sSearch = L"urn:" + m_wndList.GetItemText(nItem, COL_URN);
 			else
 				pSearch->m_sSearch.Empty();
 		}
@@ -227,6 +227,14 @@ void CSearchMonitorWnd::OnSearchMonitorPause()
 
 void CSearchMonitorWnd::OnSearchMonitorClear()
 {
+	{
+		// Drop queued rows too, or they reappear on the next timer tick
+		CSingleLock pLock(&m_pSection, TRUE);
+		for (POSITION pos = m_pQueue.GetHeadPosition(); pos;)
+			delete m_pQueue.GetNext(pos);
+		m_pQueue.RemoveAll();
+	}
+
 	m_wndList.DeleteAllItems();
 }
 
@@ -325,9 +333,9 @@ void CSearchMonitorWnd::OnQuerySearch(const CQuerySearch* pSearch)
 
 	if ( pSearch->m_pXML )
 	{
-		strSearch += L'�';
+		strSearch += L'\x00AB';
 		strSearch += pSearch->m_pXML->GetRecursiveWords();
-		strSearch += L'�';
+		strSearch += L'\x00BB';
 	}
 
 	CString strSchema;
@@ -345,23 +353,8 @@ void CSearchMonitorWnd::OnQuerySearch(const CQuerySearch* pSearch)
 			strSchema = strSize;
 	}
 
-	// Only append hash if there's actual search text, otherwise indicate it's a hash-based search
-	if ( pSearch->HasHash() && ! strURN.IsEmpty() && strURN != L"None" )
-	{
-		if ( strSearch.GetLength() > 1 )
-		{
-			// Append hash to search text
-			strSearch += L"  " + strURN;
-		}
-		else
-		{
-			// Hash-based search with no text - indicate it's a hash search
-			strSearch = L"[Hash Search]  " + strURN;
-		}
-	}
-
 	pItem->Set( COL_SEARCH, strSearch );
-//	pItem->Set( COL_URN, strURN );
+	pItem->Set(COL_URN, strURN);
 //	pItem->Set( COL_SIZE, strSize );
 	pItem->Set( COL_SCHEMA, strSchema );
 //	pItem->Set( COL_NETWORK, strNetwork );
@@ -413,6 +406,22 @@ void CSearchMonitorWnd::OnTimer(UINT_PTR nIDEvent)
 		m_wndList.EnsureVisible( m_wndList.GetItemCount() - 1, FALSE );
 }
 
+// The endpoint column holds "a.b.c.d:port" optionally followed by a network tag
+BOOL CSearchMonitorWnd::GetItemEndpoint(int nItem, SOCKADDR_IN& pHost) const
+{
+	const CString strNode = m_wndList.GetItemText(nItem, COL_ENDPOINT);
+	const int nPos = strNode.Find(L':');
+	if (nPos <= 0) return FALSE;
+
+	const ULONG nAddress = inet_addr(CT2CA((LPCTSTR)strNode.Left(nPos)));
+	if (nAddress == INADDR_NONE || nAddress == INADDR_ANY) return FALSE;
+
+	pHost.sin_family = AF_INET;
+	pHost.sin_addr.s_addr = nAddress;
+	pHost.sin_port = htons((WORD)_tstoi(strNode.Mid(nPos + 1)));
+	return TRUE;
+}
+
 void CSearchMonitorWnd::OnUpdateSecurityBan(CCmdUI* pCmdUI)
 {
 	pCmdUI->Enable( m_wndList.GetNextItem( -1, LVNI_SELECTED ) >= 0 );
@@ -424,11 +433,7 @@ void CSearchMonitorWnd::OnSecurityBan()
 	if ( nItem < 0 ) return;
 
 	SOCKADDR_IN pHost = { 0 };
-	pHost.sin_family = AF_INET;
-	CString strNode = m_wndList.GetItemText( nItem, 3 );
-	int nPos = strNode.Find( L':' );
-	pHost.sin_addr.s_addr = inet_addr( CT2CA( (LPCTSTR)strNode.Left( nPos ) ) );
-	pHost.sin_port = htons( (WORD)_tstoi( strNode.Mid( nPos + 1 ) ) );
+	if (!GetItemEndpoint(nItem, pHost)) return;
 	Security.Ban( &pHost.sin_addr, banSession );
 }
 
@@ -443,12 +448,8 @@ void CSearchMonitorWnd::OnBrowseLaunch()
 	if ( nItem >= 0 )
 	{
 		SOCKADDR_IN pHost = { 0 };
-		pHost.sin_family = AF_INET;
-		CString strNode = m_wndList.GetItemText( nItem, 3 );
-		int nPos = strNode.Find( L':' );
-		pHost.sin_addr.s_addr = inet_addr( CT2CA( (LPCTSTR)strNode.Left( nPos ) ) );
-		pHost.sin_port = htons( (WORD)_tstoi( strNode.Mid( nPos + 1 ) ) );
-		new CBrowseHostWnd( PROTOCOL_ANY, &pHost );
+		if (GetItemEndpoint(nItem, pHost))
+			new CBrowseHostWnd( PROTOCOL_ANY, &pHost );
 	}
 }
 
