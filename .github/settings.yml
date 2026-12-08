@@ -102,10 +102,13 @@ labels:
     color: "1D76DB"
     description: "Later / nice-to-have"
 
-  # PR lifecycle (maintainer-applied)
+  # PR lifecycle (see AGENTS.md, Autonomy and risk tiers)
   - name: "stage:live-test"
     color: "97F826"
-    description: "Request full Windows validation in Build (maintainer-only; see AGENTS.md PR workflow)"
+    description: "Full Windows validation and maintainer runtime test queue (agents: tiers M/H only)"
+  - name: "needs-human"
+    color: "d93f0b"
+    description: "An agent stopped and escalated; maintainer decision required"
 
   # File/area labels (applied by .github/labeler.yml)
   - name: "area: build"

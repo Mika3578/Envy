@@ -1,6 +1,6 @@
 # Pull request workflow and CI governance
 
-Last verified: 2026-11-26. Root `AGENTS.md` is canonical; the live Protect
+Last verified: 2026-12-08. Root `AGENTS.md` is canonical; the live Protect
 develop ruleset (16457466) is authoritative and
 `.github/scripts/audit-ruleset.py` reports drift without applying settings.
 Agent procedures: `.agents/skills/envy-pr-workflow/SKILL.md` and
@@ -12,19 +12,31 @@ Branch from the latest `origin/develop`, open Draft, run cheap deterministic
 checks, and batch corrections. Agents may inspect, correct, test, commit, push
 the feature branch, request reviews per the review skill, reply to and resolve
 treated threads and watch CI, up to *technically ready for human validation*.
-**Only the maintainer** applies `stage:live-test` (when a manual runtime test
-is needed; not for docs-only, workflow-only or test-only PRs, which need no
-runtime result), marks Ready and approves.
-**Only the maintainer** performs the live runtime test and the manual squash
-merge. Ready/live-test run real Release x64 and Win32 builds
-with EnvyTests; a Draft deferral is not build evidence, and any later push
-requires reassessment of runtime evidence.
+What happens next depends on the PR's risk tier (`AGENTS.md`, *Autonomy and
+risk tiers*; tiers follow `risk_level` from `classify-changes.sh`):
+
+- Tier L (docs, Markdown, templates, translations): the agent marks Ready and
+  may squash-merge once every required check succeeded on the head in runs
+  started after Draft, threads are resolved and the approval the live ruleset
+  requires is present (never the agent's own).
+- Tiers M and H (product code; protocol, packet, crypto, Remote, Installer):
+  the agent marks Ready and applies `stage:live-test` when a manual runtime
+  test is needed (not for docs-only, workflow-only or test-only PRs). The
+  maintainer performs the runtime test, approves and squash-merges.
+- Tier G (governance paths, rulesets, settings): the agent keeps the PR in
+  Draft; the maintainer marks Ready, approves and merges.
+
+Ready/live-test run real Release x64 and Win32 builds with EnvyTests; a Draft
+deferral is not build evidence, and any later push requires reassessment of
+runtime evidence.
 
 Live Protect develop requires: a pull request, resolved conversations,
 strictly current required checks, linear squash-only history, CodeQL/Gitleaks
 code-scanning thresholds, GitHub Code Quality at severity All, and no bypass
-actors. It requires **1** approving review from a reviewer other than the
-author (verified 2026-11-26; raised from 0). That approval may come from
+actors. On 2026-12-08 it required **0** approving reviews, while the
+committed target `.github/rulesets/protect-develop.desired.json` keeps **1**;
+`docs/10_dev/agent-governance-proposal.md` records the decision left to the
+maintainer. When an approval is required it may come from
 Sourcery (`sourcery-ai[bot]`), from Copilot when repository settings permit
 approval/counting and the path allowlist covers the entire diff, or from an
 independent human. A COMMENTED review, quota error, summary heading or CLEAN
@@ -33,9 +45,9 @@ maintainer's explicit human review of the final diff.
 
 ## Required checks and reviews
 
-The eight required contexts are Build x64 Release, Build Win32 Release, Lint
+The nine required contexts are Build x64 Release, Build Win32 Release, Lint
 build files, Vcpkg manifest sanity, Format Check, secret-scan, Analyze (c-cpp),
-and SonarCloud Code Analysis. Code scanning and GitHub Code Quality are
+SonarCloud Code Analysis and Dependency review. Code scanning and GitHub Code Quality are
 additional native rules, not replacements for those contexts.
 
 AI reviews are advisory and on request only (one primary reviewer per HEAD, a

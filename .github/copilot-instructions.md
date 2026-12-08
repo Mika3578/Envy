@@ -38,4 +38,5 @@ reliably. Full reviewer procedure:
   `COMMENTED`, or `APPROVED` only when checks are green, the branch is up to
   date, no thread or `CHANGES_REQUESTED` is open, the branch name has no
   tool prefix and the Squash Commit Summary matches the final head.
-- A Copilot review is advisory. The maintainer merges; CI stays independent.
+- A Copilot review is advisory. Merges follow the tiers in `AGENTS.md`; CI
+  stays independent.

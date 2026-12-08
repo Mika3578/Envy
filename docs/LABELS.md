@@ -22,11 +22,16 @@ labeler-applied): `bug`, `enhancement`, `question`, `duplicate`, `invalid`,
 `wontfix`, `triage`, `area: build`, `area: ci/cd`, `javascript`, `major`,
 `good first issue`, `help wanted`.
 
-## PR lifecycle: `stage:live-test`
+## PR lifecycle: `stage:live-test` and `needs-human`
 
-Maintainer-only. Agents must not apply it (PR workflow in `AGENTS.md`);
-it is the switch the maintainer uses to run real Windows validation on a
-stabilized PR before marking it Ready.
+`stage:live-test` runs real Windows validation on a stabilized PR and queues
+it for the maintainer's manual runtime test. Agents may apply it to tier M
+and H PRs whose technical verdict holds (`AGENTS.md`, *Autonomy and risk
+tiers*); tier G stays with the maintainer.
+
+`needs-human` marks a PR or issue where an agent stopped and escalated
+(`AGENTS.md`, *Autonomy*). Agents apply it with an explaining comment and do
+not push again until the maintainer answers.
 
 ## Not currently defined
 

@@ -1,11 +1,11 @@
-# Mirrors the technical limits in AGENTS.md (Autonomy). Keep in sync.
+# Mirrors the technical limits in AGENTS.md (Autonomy and risk tiers). Keep in sync.
 # Prefix rules cannot match a flag placed after the remote: best-effort only.
 prefix_rule(
-    pattern = ["gh", "pr", ["merge", "ready"]],
-    decision = "forbidden",
-    justification = "Only the maintainer marks Ready and squash-merges into develop.",
-    match = ["gh pr merge 1 --squash", "gh pr ready 1"],
-    not_match = ["gh pr view 1"],
+    pattern = ["gh", "pr", "merge"],
+    decision = "prompt",
+    justification = "Agents merge tier L PRs only, through the AGENTS.md merge gate; the operator confirms each merge.",
+    match = ["gh pr merge 1 --squash"],
+    not_match = ["gh pr ready 1", "gh pr view 1"],
 )
 prefix_rule(
     pattern = ["git", "push", ["--force", "-f", "--force-with-lease"]],
