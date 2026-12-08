@@ -16,7 +16,7 @@
 // of sockets on a cold cache (many leaves), which floods the log with
 // NEEDAPEER / "not a hub" closes without improving hub acquisition.
 inline std::uint32_t GnutellaHubDialAttempts(std::uint32_t nFreeHubSlots,
-	std::uint32_t nConnectFactor, std::uint32_t nMaxConnectingSources) noexcept
+                                             std::uint32_t nConnectFactor, std::uint32_t nMaxConnectingSources) noexcept
 {
 	if (nFreeHubSlots == 0)
 		return 0;
@@ -33,7 +33,7 @@ inline std::uint32_t GnutellaHubDialAttempts(std::uint32_t nFreeHubSlots,
 // Unknown topology (both zero) stays eligible in a later pass; never ban a host
 // solely for being a leaf.
 inline bool GnutellaHostLooksLikeHub(std::uint32_t nUserCount,
-	std::uint32_t nUserLimit) noexcept
+                                     std::uint32_t nUserLimit) noexcept
 {
 	return nUserLimit > 0 || nUserCount > 0;
 }

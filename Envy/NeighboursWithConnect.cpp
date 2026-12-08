@@ -1047,15 +1047,15 @@ void CNeighboursWithConnect::Maintain()
 				// freeSlots×factor (that burst dials many cache leaves and floods
 				// NEEDAPEER / "not a hub" closes — #496).
 				nAttempt = GnutellaHubDialAttempts(
-					nLimit[ nProtocol ][ ntHub ] - nCount[ nProtocol ][ ntHub ],
-					Settings.Gnutella.ConnectFactor,
-					Settings.Downloads.MaxConnectingSources );
+				    nLimit[nProtocol][ntHub] - nCount[nProtocol][ntHub],
+				    Settings.Gnutella.ConnectFactor,
+				    Settings.Downloads.MaxConnectingSources);
 			}
 
 			// ED2K/DC still apply the connecting-source cap here; G1/G2 already
 			// folded MaxConnectingSources into GnutellaHubDialAttempts.
-			if ( nProtocol == PROTOCOL_ED2K || nProtocol == PROTOCOL_DC )
-				nAttempt = min( nAttempt, ( Settings.Downloads.MaxConnectingSources - 1 ) );
+			if (nProtocol == PROTOCOL_ED2K || nProtocol == PROTOCOL_DC)
+				nAttempt = min(nAttempt, (Settings.Downloads.MaxConnectingSources - 1));
 
 			CHostCacheList* pCache = HostCache.ForProtocol( (PROTOCOLID)nProtocol );
 
@@ -1101,32 +1101,32 @@ void CNeighboursWithConnect::Maintain()
 			if ( tNow > m_tPriority[ nProtocol ] + 10 )
 			{
 				const bool bPreferKnownHubs =
-					( nProtocol == PROTOCOL_G1 || nProtocol == PROTOCOL_G2 );
+				    (nProtocol == PROTOCOL_G1 || nProtocol == PROTOCOL_G2);
 
 				// Pass 0: G1/G2 prefer cache entries that advertised hub capacity.
 				// Pass 1: remaining non-priority hosts (including unknown topology).
-				for ( int nPass = 0; nPass < ( bPreferKnownHubs ? 2 : 1 ); ++nPass )
+				for (int nPass = 0; nPass < (bPreferKnownHubs ? 2 : 1); ++nPass)
 				{
-					for ( CHostCacheIterator i = pCache->Begin();
-						i != pCache->End() && nCount[ nProtocol ][ ntNode ] < nAttempt;
-						++i )
+					for (CHostCacheIterator i = pCache->Begin();
+					     i != pCache->End() && nCount[nProtocol][ntNode] < nAttempt;
+					     ++i)
 					{
 						CHostCacheHostPtr pHost = (*i);
 
-						if ( pHost->m_bPriority || ! pHost->CanConnect( tNow ) )
+						if (pHost->m_bPriority || !pHost->CanConnect(tNow))
 							continue;
 
-						if ( bPreferKnownHubs )
+						if (bPreferKnownHubs)
 						{
 							const bool bLooksHub = GnutellaHostLooksLikeHub(
-								pHost->m_nUserCount, pHost->m_nUserLimit );
-							if ( nPass == 0 && ! bLooksHub )
+							    pHost->m_nUserCount, pHost->m_nUserLimit);
+							if (nPass == 0 && !bLooksHub)
 								continue;
-							if ( nPass == 1 && bLooksHub )
+							if (nPass == 1 && bLooksHub)
 								continue; // already considered in pass 0
 						}
 
-						if ( ! pHost->ConnectTo( TRUE ) )
+						if (!pHost->ConnectTo(TRUE))
 							continue;
 
 						pHost->m_nFailures = 0;
