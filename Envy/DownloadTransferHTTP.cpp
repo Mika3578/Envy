@@ -1062,7 +1062,10 @@ BOOL CDownloadTransferHTTP::OnHeaderLine(CString& strHeader, CString& strValue)
 			if ( ! Settings.Downloads.AllowBackwards )
 			{
 				theApp.Message( MSG_DEBUG, L"Backwards encoding disabled" );
-				Close( TRI_FALSE );
+				Close( KeepSourceOnUnsupportedEncodingDuringOptionalThex(
+					       m_bTigerFetch != FALSE, m_bTigerFault != FALSE )
+					? TRI_TRUE
+					: TRI_FALSE );
 				return FALSE;
 			}
 		}
@@ -1070,21 +1073,30 @@ BOOL CDownloadTransferHTTP::OnHeaderLine(CString& strHeader, CString& strValue)
 		{
 			m_bGzip = TRUE;
 			theApp.Message( MSG_DEBUG, L"Gzip encoding not supported" );
-			Close( TRI_FALSE );
+			Close( KeepSourceOnUnsupportedEncodingDuringOptionalThex(
+				       m_bTigerFetch != FALSE, m_bTigerFault != FALSE )
+				? TRI_TRUE
+				: TRI_FALSE );
 			return FALSE;
 		}
 		if ( _tcsistr( strValue, L"compress" ) )	// compress or x-compress
 		{
 			m_bCompress = TRUE;
 			theApp.Message( MSG_DEBUG, L"Compress encoding not supported" );
-			Close( TRI_FALSE );
+			Close( KeepSourceOnUnsupportedEncodingDuringOptionalThex(
+				       m_bTigerFetch != FALSE, m_bTigerFault != FALSE )
+				? TRI_TRUE
+				: TRI_FALSE );
 			return FALSE;
 		}
 		if ( _tcsistr( strValue, L"deflate" ) )	// deflate
 		{
 			m_bDeflate = TRUE;
 			theApp.Message( MSG_DEBUG, L"Deflate encoding not supported" );
-			Close( TRI_FALSE );
+			Close( KeepSourceOnUnsupportedEncodingDuringOptionalThex(
+				       m_bTigerFetch != FALSE, m_bTigerFault != FALSE )
+				? TRI_TRUE
+				: TRI_FALSE );
 			return FALSE;
 		}
 		break;
