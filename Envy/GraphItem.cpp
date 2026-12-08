@@ -157,7 +157,9 @@ void CGraphItem::SetHistory(DWORD nSize, BOOL bMax)
 
 DWORD CGraphItem::Update()
 {
-	return Add( (DWORD)GetValue( m_nCode, m_nMultiplier ) );
+	// Saturate instead of wrapping when a sample exceeds the 32-bit history
+	const QWORD nValue = GetValue(m_nCode, m_nMultiplier);
+	return Add(nValue > 0xFFFFFFFFull ? 0xFFFFFFFFul : (DWORD)nValue);
 }
 
 //////////////////////////////////////////////////////////////////////

@@ -69,6 +69,7 @@ protected:
 	static G2_PACKET	m_nG2[nTypeG2Size];
 
 	void AddNeighbour(CMenu* pMenus, int nGroup, UINT nID, DWORD_PTR nTarget, LPCTSTR pszText);
+	void ClearQueue();
 
 	afx_msg int  OnCreate(LPCREATESTRUCT lpCreateStruct);
 	afx_msg void OnSize(UINT nType, int cx, int cy);
