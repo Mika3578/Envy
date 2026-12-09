@@ -61,11 +61,12 @@ platform, toolset and MSVC tools version, executable/setup SHA256, EnvyTests
 totals, startup smoke result). Release test builds also run the advisory
 `scripts/test/startup-smoke.ps1` against the staged portable tree: it starts
 Envy twice under a throwaway registry key and portable `Data` folder seeded
-offline (no auto-connect, UPnP, firewall change or update check), checks the
-main window, responsiveness, clean exit, the `Running` flag, the debug log (no
-crash or network lines) and (x64) where shipped DLLs load from, then uploads
-`startup-smoke.json` and both logs. It refuses to run where a real Envy
-profile exists. A PASS proves
+offline (no auto-connect, UPnP, firewall change or update check) and, when
+elevated, firewalled off for the run. It checks the main window,
+responsiveness, a clean `WM_CLOSE` exit, the `Running` flag, the debug log (no
+crash, connect, update or firewall lines) and (x64) where shipped DLLs load
+from, then uploads `startup-smoke.json` and the log. It refuses to run where a
+real Envy profile exists. A PASS proves
 startup and shutdown only, not network or protocol behavior; it never replaces
 a runtime attestation. Retention is seven days for PR binaries.
 The maintainer records the actual tested artifact and commit in the PR.
