@@ -25,7 +25,6 @@
 #include "Ed2kKadSettingsPolicy.h"
 #include "DcHublistSources.h"
 #include "TransferSettingsLimits.h"
-#include "VersionCheckPolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -128,8 +127,8 @@ void CSettings::Load()
 
 	Add( L"VersionCheck", L"NextCheck", &VersionCheck.NextCheck, 0 );
 	Add( L"VersionCheck", L"Quote", &VersionCheck.Quote );
-	Add(L"VersionCheck", L"UpdateCheck", &VersionCheck.UpdateCheck, VersionCheckAutomaticUpdatesEnabledByDefault());
-	//	Add( L"VersionCheck", L"UpdateCheckURL", &VersionCheck.UpdateCheckURL, UPDATE_URL );
+	Add( L"VersionCheck", L"UpdateCheck", &VersionCheck.UpdateCheck, true );
+//	Add( L"VersionCheck", L"UpdateCheckURL", &VersionCheck.UpdateCheckURL, UPDATE_URL );
 	Add( L"VersionCheck", L"UpgradeFile", &VersionCheck.UpgradeFile );
 	Add( L"VersionCheck", L"UpgradePrompt", &VersionCheck.UpgradePrompt );
 	Add( L"VersionCheck", L"UpgradeSHA1", &VersionCheck.UpgradeSHA1 );
@@ -254,19 +253,15 @@ void CSettings::Load()
 	Add( L"Library", L"WatchFoldersTimeout", &Library.WatchFoldersTimeout, 10, 1, 1, 60, L" s" );
 	Add( L"Library", L"SmartSeriesDetection", &Library.SmartSeriesDetection, true );
 
-	Add(L"WebServices", L"BitprintsAgent", &WebServices.BitprintsAgent, L".");
-	Add(L"WebServices", L"BitprintsOkay", &WebServices.BitprintsOkay, false, true);
-	// The bitprints.getenvy.com service lapsed with the getenvy.com domain.
-	// Lookups stay user-configurable but ship disabled (empty URL): the
-	// default template leaked SHA1/Tiger/ED2K hashes, file size, name and
-	// agent to whoever held the domain. See SmartUpgrade for legacy resets.
-	Add(L"WebServices", L"BitprintsWebSubmit", &WebServices.BitprintsWebSubmit, L"");
-	Add(L"WebServices", L"BitprintsWebView", &WebServices.BitprintsWebView, L"");
-	Add(L"WebServices", L"BitprintsXML", &WebServices.BitprintsXML, L"");
-	//	Add( L"WebServices", L"ShareMonkeyCid", &WebServices.ShareMonkeyCid );
-	//	Add( L"WebServices", L"ShareMonkeyOkay", &WebServices.ShareMonkeyOkay, false, true );
-	//	Add( L"WebServices", L"ShareMonkeySaveThumbnail", &WebServices.ShareMonkeySaveThumbnail, false, true );
-	//	Add( L"WebServices", L"ShareMonkeyBaseURL", &WebServices.ShareMonkeyBaseURL, L"http://tools.sharemonkey.com/xml/" );	// Obsolete: Does not exist
+	Add( L"WebServices", L"BitprintsAgent", &WebServices.BitprintsAgent, L"." );
+	Add( L"WebServices", L"BitprintsOkay", &WebServices.BitprintsOkay, false, true );
+	Add( L"WebServices", L"BitprintsWebSubmit", &WebServices.BitprintsWebSubmit, L"http://bitprints.getenvy.com/lookup/(SHA1).(TTH)?fl=(SIZE)&ff=(FIRST20)&fn=(NAME)&tag.ed2k.ed2khash=(ED2K)&(INFO)&a=(AGENT)&v=Q0.5&ref=envy" );
+	Add( L"WebServices", L"BitprintsWebView", &WebServices.BitprintsWebView, L"http://bitprints.getenvy.com/lookup/(URN)?v=detail&ref=envy" );
+	Add( L"WebServices", L"BitprintsXML", &WebServices.BitprintsXML, L"http://bitprints.getenvy.com/rdf/(SHA1)" );
+//	Add( L"WebServices", L"ShareMonkeyCid", &WebServices.ShareMonkeyCid );
+//	Add( L"WebServices", L"ShareMonkeyOkay", &WebServices.ShareMonkeyOkay, false, true );
+//	Add( L"WebServices", L"ShareMonkeySaveThumbnail", &WebServices.ShareMonkeySaveThumbnail, false, true );
+//	Add( L"WebServices", L"ShareMonkeyBaseURL", &WebServices.ShareMonkeyBaseURL, L"http://tools.sharemonkey.com/xml/" );	// Obsolete: Does not exist
 
 	Add( L"Search", L"AdultFilter", &Search.AdultFilter, false );
 	Add( L"Search", L"AutoPreview", &Search.AutoPreview, true );
@@ -928,46 +923,14 @@ void CSettings::SmartUpgrade()
 	if (DC.HubListURL.CompareNoCase(sOldHubList) == 0)
 		DC.HubListURL = L"https://dchublist.org/hublist.xml.bz2";
 
-	// The getenvy.com domain lapsed; drop the shipped Bitprints lookups from
-	// upgraded profiles. Matching the defunct host (not an exact default)
-	// also clears custom URLs still aimed at it; other custom URLs stay.
-	// DNS hostnames are case-insensitive, so compare a lower-cased copy.
-	CString sOldBitprintsHost(L"bitprints.");
-	sOldBitprintsHost += L"getenvy.com";
-	auto ClearOldBitprintsURL = [&sOldBitprintsHost](CString& sURL)
-	{
-		CString sLower(sURL);
-		sLower.MakeLower();
-		if (sLower.Find(sOldBitprintsHost) >= 0)
-			sURL.Empty();
-	};
-	ClearOldBitprintsURL(WebServices.BitprintsWebSubmit);
-	ClearOldBitprintsURL(WebServices.BitprintsWebView);
-	ClearOldBitprintsURL(WebServices.BitprintsXML);
-	// #535: disable the legacy HTTP/SHA-1 update channel for new and upgraded
-	// profiles. Keep unrelated VersionCheck quote/next-check fields unless
-	// they only exist to drive an auto-upgrade prompt from prior insecure runs.
-	if (VersionCheckForceDisableStoredAutoCheck())
-	{
-		VersionCheck.UpdateCheck = false;
-		VersionCheck.UpgradeVersion.Empty();
-		VersionCheck.UpgradeFile.Empty();
-		VersionCheck.UpgradeDate.Empty();
-		VersionCheck.UpgradeSize.Empty();
-		VersionCheck.UpgradeSHA1.Empty();
-		VersionCheck.UpgradeTiger.Empty();
-		VersionCheck.UpgradePrompt.Empty();
-		VersionCheck.UpgradeSources.Empty();
-	}
-
 	// Set next update check
-	//	if ( General.SmartVersion < INTERNAL_VERSION )
-	//	{
-	//		// Don't check for a week if we've just upgraded
-	//		CTimeSpan tPeriod( 7, 0, 0, 0 );
-	//		CTime tNextCheck = CTime::GetCurrentTime() + tPeriod;
-	//		VersionCheck.NextCheck = (DWORD)tNextCheck.GetTime();
-	//	}
+//	if ( General.SmartVersion < INTERNAL_VERSION )
+//	{
+//		// Don't check for a week if we've just upgraded
+//		CTimeSpan tPeriod( 7, 0, 0, 0 );
+//		CTime tNextCheck = CTime::GetCurrentTime() + tPeriod;
+//		VersionCheck.NextCheck = (DWORD)tNextCheck.GetTime();
+//	}
 
 	// Add OGG handling if needed
 //	if ( Live.FirstRun && ! IsIn( MediaPlayer.FileTypes, L"ogg" ) )

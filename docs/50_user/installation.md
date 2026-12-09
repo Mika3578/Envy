@@ -45,7 +45,8 @@ For testing new features:
 
 **⚠️ Warning**: Only download from official sources to avoid malware.
 
-- **GitHub Releases**: https://github.com/Mika3578/Envy/releases
+- **SourceForge**: https://sourceforge.net/projects/getenvy/
+- **Official Website**: https://getenvy.com (if available)
 
 ## 🚀 Installation Process
 

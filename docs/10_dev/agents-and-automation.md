@@ -72,10 +72,16 @@ matching the forbidden list (getenvy.com and the legacy update hosts) or on
 an attempt the firewall let through, and restores both settings. Once the tree
 disables the legacy update channel (#535), a second run seeds an upgraded
 profile with update checks on and checks they end off without contacting a
-legacy update host (`startup-smoke-legacy-update.json`). It refuses to run
-where a real Envy profile exists. A PASS proves
-startup and shutdown only, not network or protocol behavior; it never replaces
-a runtime attestation. Retention is seven days for PR binaries.
+legacy update host (`startup-smoke-legacy-update.json`). Once the tree gates
+local service discovery for private torrents (#548), a third run opens a
+private and a public test torrent, sends BEP 14 announces for both from the
+loopback and fails if the private torrent connects to an announced peer; the
+public torrent must connect and the private one must announce to its
+loopback tracker, or the result is NOT_RUN (`startup-smoke-private-lsd.json`).
+It refuses to run where a real Envy profile exists. A PASS proves startup and
+shutdown, and for the third run that one discovery source stays closed to a
+private torrent; it covers no other network or protocol behavior and never
+replaces a runtime attestation. Retention is seven days for PR binaries.
 The maintainer records the actual tested artifact and commit in the PR.
 After any push or base update, reassess runtime evidence; repeat live testing
 when behavior or the tested binary changes. A Ready push alone is not a new

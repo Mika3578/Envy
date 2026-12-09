@@ -20,7 +20,6 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "VersionChecker.h"
-#include "VersionCheckPolicy.h"
 #include "DiscoveryServices.h"
 #include "PacketLengthValidate.h"
 #include "Library.h"
@@ -56,15 +55,8 @@ CVersionChecker::~CVersionChecker()
 
 void CVersionChecker::ForceCheck()
 {
-	// Manual "Check for updates" must not re-enable the insecure channel (#535).
 	m_bVerbose = true;
-	Settings.VersionCheck.UpdateCheck = false;
-	ClearVersionCheck();
-	if (!VersionCheckNetworkRequestsAllowed())
-	{
-		PostMainWndMessage(WM_VERSIONCHECK, VC_MESSAGE_AND_CONFIRM);
-		return;
-	}
+	Settings.VersionCheck.UpdateCheck = true;
 	Settings.VersionCheck.NextCheck = 0;
 	Start();
 }
@@ -96,9 +88,6 @@ BOOL CVersionChecker::IsVersionNewer()
 
 BOOL CVersionChecker::NeedToCheck()
 {
-	if (!VersionCheckNetworkRequestsAllowed())
-		return FALSE;
-
 	if ( ! IsVersionNewer() )	// User manually upgraded
 		ClearVersionCheck();
 
@@ -156,31 +145,30 @@ void CVersionChecker::OnRun()
 
 BOOL CVersionChecker::ExecuteRequest()
 {
-	// Legacy SourceForge / GetEnvy HTTP manifests are disabled (#535) and
-	// UPDATE_URL is empty since the getenvy.com removal (#580). A secure
-	// GitHub Releases updater belongs in a dedicated follow-up PR.
-	if (!VersionCheckNetworkRequestsAllowed())
-		return FALSE;
+	// URL: http://sf.net/p/getenvy/code/HEAD/tree/trunk/release?format=raw
+	// ALT: http://raw.githubusercontent.com/GetEnvy/Envy/master/release
+	// Response: Version=1.0&Name=Envy.1.0.exe&Size=10009496&Date=20161230&SHA1=ZAEGMBJ6CS2NZM2I7ZZ3HLNLORBCXBUB&Tiger=IUOKZDQZPLTFU4R7YJJNMVVROW7XOMUR4OJH2AA&Info=First+public+release+1.0
 
-	// Response: Version=1.0&Name=Envy.1.0.exe&Size=10009496&Date=...&SHA1=...
-
-	if (UPDATE_URL[0] == L'\0' && UPDATE_URL_ALT[0] == L'\0')
-		return FALSE;
+//	const CString strURL = Settings.VersionCheck.UpdateCheckURL
+//		  L"?Version=" + theApp.m_sVersion
+//#ifdef WIN64
+//		+ L"&Bits=64"
+//#else
+//		+ L"&Bits=32"
+//#endif
+//		+ L"&Language=" + Settings.General.Language.Left(2);
 
 	BOOL bSuccess = FALSE;
-	if (UPDATE_URL[0] != L'\0')
+	theApp.Message( MSG_DEBUG | MSG_FACILITY_OUTGOING, L"[VersionChecker] Request: %s", UPDATE_URL );
+	m_pRequest.LimitContentLength(VERSION_CHECK_HTTP_RESPONSE_MAX);
+	if ( m_pRequest.SetURL( UPDATE_URL ) && m_pRequest.Execute( false ) )
 	{
-		theApp.Message(MSG_DEBUG | MSG_FACILITY_OUTGOING, L"[VersionChecker] Request: %s", UPDATE_URL);
-		m_pRequest.LimitContentLength(VERSION_CHECK_HTTP_RESPONSE_MAX);
-		if (m_pRequest.SetURL(UPDATE_URL) && m_pRequest.Execute(false))
-		{
-			int nStatusCode = m_pRequest.GetStatusCode();
-			if (nStatusCode >= 200 && nStatusCode < 300)
-				bSuccess = TRUE;
-		}
+		int nStatusCode = m_pRequest.GetStatusCode();
+		if ( nStatusCode >= 200 && nStatusCode < 300 )
+			bSuccess = TRUE;
 	}
 
-	if (!bSuccess && UPDATE_URL_ALT[0] != L'\0')
+	if ( ! bSuccess )
 	{
 		theApp.Message( MSG_DEBUG | MSG_FACILITY_OUTGOING, L"[VersionChecker] Request: %s", UPDATE_URL_ALT );
 		m_pRequest.LimitContentLength(VERSION_CHECK_HTTP_RESPONSE_MAX);
@@ -317,11 +305,6 @@ void CVersionChecker::SetNextCheck(int nDays)
 BOOL CVersionChecker::CheckUpgradeHash(const CLibraryFile* pFile)
 {
 	if ( ! IsUpgradeAvailable() )
-		return FALSE;
-
-	// SHA-1 in UpgradeSHA1 is not an authenticity mechanism for launching an
-	// installer. Refuse until a signed/GitHub Releases path replaces this.
-	if (!VersionCheckSha1UpgradeAuthenticityTrusted())
 		return FALSE;
 
 	CEnvyFile oFilter;

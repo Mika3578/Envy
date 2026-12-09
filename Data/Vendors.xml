@@ -3,7 +3,7 @@
 
 	<vendor code="ENVY">
 		<title>Envy</title>
-		<link>https://github.com/Mika3578/Envy</link>
+		<link>http://getenvy.com</link>
 		<capability name="htmlHostBrowse"/>
 		<capability name="chatFlag"/>
 		<capability name="extended"/>

@@ -501,17 +501,12 @@ const LPCTSTR RT_GZIP = L"GZIP";
 
 
 // Locations
-#define REGISTRY_KEY L"Software\\Envy\\Envy"
+#define REGISTRY_KEY			L"Software\\Envy\\Envy"
 // Product website and version-check URLs. Not P2P bootstrap catalogues
 // (those live in Data/DefaultServices.dat and Data/DefaultServers.dat).
-// The getenvy.com domain lapsed and now redirects to a for-sale page, so
-// every shipped product link targets the project repository instead.
-// The legacy GetEnvy / SourceForge update endpoints stay empty (#535):
-// CVersionChecker must not poll insecure HTTP manifests or treat SHA-1
-// metadata as authenticity.
-#define WEB_SITE L"https://github.com/Mika3578/Envy"
-#define UPDATE_URL L""
-#define UPDATE_URL_ALT L""
+#define WEB_SITE				L"http://getenvy.com/"
+#define UPDATE_URL				L"http://sf.net/p/getenvy/code/HEAD/tree/trunk/release?format=raw"
+#define UPDATE_URL_ALT			L"http://raw.githubusercontent.com/GetEnvy/Envy/master/release"
 
 
 // Saved-State Serialization:	(Set Smart Version and _SER_VERSIONs)

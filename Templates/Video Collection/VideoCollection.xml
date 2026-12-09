@@ -4,7 +4,7 @@
 <manifest	name="Template for Video"
 			author="Envy"
 			version="1.0"
-			link="https://github.com/Mika3578/Envy"
+			link="http://getenvy.com"
 			description="A template for video collections. With metadata for each file."
 			icon="Video.ico"
 />

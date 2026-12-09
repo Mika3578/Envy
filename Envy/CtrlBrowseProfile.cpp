@@ -249,13 +249,11 @@ void CBrowseProfileCtrl::UpdateDocumentLeft(CHostBrowser* pBrowser, CGProfile* p
 	if ( ! str.IsEmpty() && m_pdContactGetEnvy != NULL )
 	{
 		bContact = TRUE;
-		m_pdContactGetEnvy->SetText(str);
-		// Former GetEnvy profile hosting is gone; keep the handle visible
-		// but do not invent a project-home link that ignores the identifier.
-		m_pdContactGetEnvy->m_sLink.Empty();
+		m_pdContactGetEnvy->SetText( str );
+		m_pdContactGetEnvy->m_sLink = L"http://getenvy.com/users/" + str;	// ToDo: Update user profile link
 	}
 
-	str = pProfile->GetContact(L"Facebook");
+	str = pProfile->GetContact( L"Facebook" );
 	m_pDocumentLeft->ShowGroup( 47, ! str.IsEmpty() );
 	if ( ! str.IsEmpty() && m_pdContactFacebook != NULL )
 	{

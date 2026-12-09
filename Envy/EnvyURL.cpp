@@ -473,10 +473,10 @@ BOOL CEnvyURL::ParseFTP(LPCTSTR pszURL, BOOL bResolve)
 	else
 	{
 		m_sLogin = L"anonymous";
-		m_sPassword = L"guest@";
+		m_sPassword = L"guest@getenvy.com";
 	}
 
-	if (m_sAddress.IsEmpty() || m_sLogin.IsEmpty())
+	if ( m_sAddress.IsEmpty() || m_sLogin.IsEmpty() )
 		return FALSE;
 
 	// Add fix set name

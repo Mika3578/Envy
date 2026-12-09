@@ -3,7 +3,8 @@
 <manifest	name="CSV Collection"
 			author="Envy"
 			version="1.0"
-			link="https://github.com/Mika3578/Envy"
+			link="http://getenvy.com/"
+			email="contact@getenvy.com"
 			description="Simple .csv spreadsheet"
 			filename="Files.csv"
 />
