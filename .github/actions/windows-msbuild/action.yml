@@ -353,8 +353,8 @@ runs:
         $msvcFile = Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
         $msvc = if (Test-Path -LiteralPath $msvcFile) { (Get-Content -LiteralPath $msvcFile -Raw).Trim() } else { 'unknown' }
         $runtimeTest = switch ($smoke) {
-          'PASS' { 'Startup smoke PASS (start, responsive, clean close, restart; startup-smoke.json). Not a functional or network test: manual runtime test per docs/10_dev/merge-train.md, What needs a runtime test' }
-          'FAIL' { 'Startup smoke FAIL (startup-smoke.json); manual runtime test per docs/10_dev/merge-train.md' }
+          'PASS' { 'Startup smoke PASS (start, responsive, clean close, restart; startup-smoke.json). Not a functional or network test; maintainer runtime checkpoint per docs/10_dev/agents-and-automation.md' }
+          'FAIL' { 'Startup smoke FAIL (startup-smoke.json); maintainer runtime checkpoint required' }
           default { 'NOT PERFORMED; maintainer checkpoint required' }
         }
         @{
