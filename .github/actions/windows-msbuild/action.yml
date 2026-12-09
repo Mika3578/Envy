@@ -233,14 +233,27 @@ runs:
 
     - name: Run EnvyTests
       if: ${{ inputs.run-tests == 'true' }}
-      shell: cmd
+      shell: pwsh
+      env:
+        TEST_EXE: tests\${{ inputs.configuration }} ${{ inputs.platform }}\EnvyTests.exe
       run: |
-        set "EXE=tests\${{ inputs.configuration }} ${{ inputs.platform }}\EnvyTests.exe"
-        if not exist "%EXE%" (
-          echo ::error::EnvyTests.exe not found at %EXE%
-          exit /b 1
-        )
-        "%EXE%"
+        if (-not (Test-Path -LiteralPath $env:TEST_EXE)) {
+          Write-Output "::error::EnvyTests.exe not found at $env:TEST_EXE"
+          exit 1
+        }
+        # Keep the output for the provenance record; the exit code decides.
+        & $env:TEST_EXE 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'envytests.log')
+        exit $LASTEXITCODE
+
+    # Advisory while it proves stable on hosted runners: a FAIL is reported in
+    # the step summary and artifact-provenance.json but does not fail the build.
+    - name: Startup smoke test (Release, advisory)
+      if: ${{ inputs.run-tests == 'true' && inputs.configuration == 'Release' }}
+      continue-on-error: true
+      shell: pwsh
+      env:
+        SMOKE_PLATFORM: ${{ inputs.platform }}
+      run: pwsh -NoProfile -File scripts/test/startup-smoke.ps1 -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -ReportPath (Join-Path $env:RUNNER_TEMP 'startup-smoke.json')
 
     # On pull_request, upload logs only after failure (green PRs still paid
     # ~2s + artifact storage for unused logs). Push/dispatch keep always-on
@@ -331,6 +344,22 @@ runs:
         if (-not (Test-Path -LiteralPath $exe)) { throw "Missing runtime: $exe" }
         $setups = @(Get-ChildItem -LiteralPath Builds -Filter *.exe -File)
         if ($setups.Count -ne 1) { throw 'Expected one usable setup executable' }
+        $tests = Join-Path $env:RUNNER_TEMP 'envytests.log'
+        $testSummary = if (Test-Path -LiteralPath $tests) { (Select-String -LiteralPath $tests -Pattern 'Total:\s*\d+\s+Passed:\s*\d+\s+Failed:\s*\d+' | Select-Object -Last 1).Matches.Value } else { 'NOT_RUN' }
+        $smokeReport = Join-Path $env:RUNNER_TEMP 'startup-smoke.json'
+        $smoke = if (Test-Path -LiteralPath $smokeReport) { (Get-Content -LiteralPath $smokeReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
+        foreach ($name in 'startup-smoke.json', 'startup-smoke.envy.log') {
+          $file = Join-Path $env:RUNNER_TEMP $name
+          if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination artifacts }
+        }
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+        $msvcFile = Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
+        $msvc = if (Test-Path -LiteralPath $msvcFile) { (Get-Content -LiteralPath $msvcFile -Raw).Trim() } else { 'unknown' }
+        $runtimeTest = switch ($smoke) {
+          'PASS' { 'Startup smoke PASS (start, responsive, clean close, restart; startup-smoke.json). Not a functional or network test: manual runtime test per docs/10_dev/merge-train.md, What needs a runtime test' }
+          'FAIL' { 'Startup smoke FAIL (startup-smoke.json); manual runtime test per docs/10_dev/merge-train.md' }
+          default { 'NOT PERFORMED; maintainer checkpoint required' }
+        }
         @{
           head = $env:PR_HEAD_SHA
           base = $env:PR_BASE_SHA
@@ -340,7 +369,11 @@ runs:
           platform = $env:BUILD_PLATFORM
           runtime_sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
           setup_sha256 = (Get-FileHash -LiteralPath $setups[0].FullName -Algorithm SHA256).Hash
-          runtime_test = 'NOT PERFORMED; maintainer checkpoint required'
+          toolset = $env:EFFECTIVE_TOOLSET
+          msvc_tools = $msvc
+          envytests = $testSummary
+          startup_smoke = $smoke
+          runtime_test = $runtimeTest
         } | ConvertTo-Json | Set-Content -LiteralPath artifacts/artifact-provenance.json -Encoding utf8
 
     # Artifact layout matches the release workflow's packaging contract
@@ -355,6 +388,8 @@ runs:
         name: envy-${{ inputs.platform }}-${{ inputs.configuration }}
         path: |
           artifacts/artifact-provenance.json
+          artifacts/startup-smoke.json
+          artifacts/startup-smoke.envy.log
           artifacts/portable/**
           artifacts/setup/**
         if-no-files-found: error
