@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ea37a416d7a902d2ef46b5f8448349fa8a0811e3
+          ref: cdb20c6ad141f55aff5b550d7e4a0f3e3628dce3
           fetch-depth: 2
           persist-credentials: false
 
@@ -46,7 +46,8 @@ jobs:
           #!/usr/bin/env bash
           # Run the PreToolUse commands from .claude/settings.json and .codex/hooks.json
           # the way the agents do on Windows (through Git Bash), with Windows paths.
-          set -u
+          # GitHub runs bash with -e -o pipefail; a blocked hook exits 2 on purpose.
+          set +e -u +o pipefail
           root_w=$(cygpath -w "$PWD")
           claude_cmd=$(python -c "import json;print(json.load(open('.claude/settings.json'))['hooks']['PreToolUse'][0]['hooks'][0]['command'])")
           codex_cmd=$(python -c "import json;print(json.load(open('.codex/hooks.json'))['hooks']['PreToolUse'][0]['hooks'][0]['command'])")
