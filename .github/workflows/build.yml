@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: cdb20c6ad141f55aff5b550d7e4a0f3e3628dce3
-          fetch-depth: 2
+          fetch-depth: 4
           persist-credentials: false
 
       - name: Environment
@@ -54,7 +54,8 @@ jobs:
           echo "CLAUDE_PROJECT_DIR=$root_w"
           echo "claude: $claude_cmd"
           echo "codex:  $codex_cmd"
-          git show HEAD~1:.github/scripts/agent-hook.sh >.github/scripts/agent-hook-old.sh
+          git show 50aadbc39cf2e427cf04ada3ab4a3c01bfaca307:.github/scripts/agent-hook.sh >.github/scripts/agent-hook-old.sh
+          grep -q "py -3 -c" .github/scripts/agent-hook-old.sh && { echo "control wrapper already has the fix"; exit 1; }
           old_cmd=${claude_cmd/agent-hook.sh/agent-hook-old.sh}
           fail=0 total=0
           case_() { # case_ LABEL WANT PATH CMD PAYLOAD [ENV=VAL]
