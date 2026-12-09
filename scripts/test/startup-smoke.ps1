@@ -181,10 +181,12 @@ function Receive-LoopbackConnection([Net.Sockets.TcpListener] $Listener, [bool] 
 }
 
 # Run 1 of private-torrent-lsd, while Envy runs with the private torrent open:
-# open the public control through a second Envy.exe (it forwards the path to
-# the running instance and exits; reopened until its tracker sees it), then
-# announce both torrents over LSD every two seconds. Stops when the public
-# control has connected and 30 more seconds have passed, or after LsdSeconds.
+# open the public control over DDE, as the Windows shell does (reopened until
+# its tracker sees it; Envy leaves a loaded torrent as is), then announce both
+# torrents over LSD every two seconds. Stops when the public control has
+# connected and 30 more seconds have passed, or after LsdSeconds. A second
+# Envy.exe cannot open it: the running instance only tests a path passed on
+# (CMainWnd::OnCopyData calls CEnvyApp::Open with bTest = TRUE).
 function Invoke-LsdProbe([Diagnostics.Process] $Process) {
 	$udp = [Net.Sockets.UdpClient]::new()
 	$clock = [Diagnostics.Stopwatch]::StartNew()
@@ -197,14 +199,7 @@ function Invoke-LsdProbe([Diagnostics.Process] $Process) {
 		while ($clock.Elapsed.TotalSeconds -lt $LsdSeconds -and -not $Process.HasExited) {
 			$now = $clock.Elapsed.TotalSeconds
 			if ($publicTorrent.tracker_requests.Count -eq 0 -and $now -ge $nextOpen) {
-				# Process.Start keeps the handle, so the exit code of a process
-				# that exits at once stays readable.
-				$startInfo = [Diagnostics.ProcessStartInfo]::new($exe)
-				$startInfo.WorkingDirectory = $work
-				foreach ($argument in '-nowarn', '-nosplash', $publicTorrent.path) { $startInfo.ArgumentList.Add($argument) }
-				$second = [Diagnostics.Process]::Start($startInfo)
-				$started.Add($second.Id)
-				$lsd.public_opens += $(if ($second.WaitForExit(30000)) { "exit $($second.ExitCode) at $([math]::Round($now)) s" } else { "still running at $([math]::Round($now)) s" })
+				$lsd.public_opens += "DDE $([EnvySmoke.Dde]::Execute('Envy', 'ENVYFORMAT', $publicTorrent.path, 10000)) at $([math]::Round($now)) s"
 				$nextOpen = $now + 20
 			}
 			if ($now -ge $nextAnnounce) {
@@ -254,6 +249,45 @@ Add-Type -Namespace EnvySmoke -Name Win32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
 public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+'@
+
+# DDE client for Envy's DDE server (service "Envy", topic "ENVYFORMAT"), which
+# opens a file in the running instance as the Windows shell does.
+Add-Type -Namespace EnvySmoke -Name Dde -MemberDefinition @'
+public delegate IntPtr DdeCallback(uint type, uint format, IntPtr conv, IntPtr hsz1, IntPtr hsz2, IntPtr data, IntPtr data1, IntPtr data2);
+[DllImport("user32.dll")] static extern uint DdeInitializeW(ref uint instance, DdeCallback callback, uint flags, uint reserved);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr DdeCreateStringHandleW(uint instance, string text, int codePage);
+[DllImport("user32.dll")] static extern bool DdeFreeStringHandle(uint instance, IntPtr hsz);
+[DllImport("user32.dll")] static extern IntPtr DdeConnect(uint instance, IntPtr service, IntPtr topic, IntPtr context);
+[DllImport("user32.dll")] static extern IntPtr DdeClientTransaction(byte[] data, uint length, IntPtr conv, IntPtr item, uint format, uint type, uint timeout, out uint result);
+[DllImport("user32.dll")] static extern bool DdeDisconnect(IntPtr conv);
+[DllImport("user32.dll")] static extern uint DdeGetLastError(uint instance);
+[DllImport("user32.dll")] static extern bool DdeUninitialize(uint instance);
+static readonly DdeCallback Ignore = (type, format, conv, hsz1, hsz2, data, data1, data2) => IntPtr.Zero;
+public static string Execute(string service, string topic, string command, uint timeoutMs) {
+	uint instance = 0;
+	uint error = DdeInitializeW(ref instance, Ignore, 0x10 /* APPCMD_CLIENTONLY */, 0);
+	if (error != 0) return "DdeInitialize error 0x" + error.ToString("X");
+	IntPtr hszService = DdeCreateStringHandleW(instance, service, 1200 /* CP_WINUNICODE */);
+	IntPtr hszTopic = DdeCreateStringHandleW(instance, topic, 1200);
+	try {
+		IntPtr conv = DdeConnect(instance, hszService, hszTopic, IntPtr.Zero);
+		if (conv == IntPtr.Zero) return "DdeConnect error 0x" + DdeGetLastError(instance).ToString("X");
+		try {
+			// Envy copies the bytes as they come: send the terminating null.
+			byte[] data = System.Text.Encoding.Unicode.GetBytes(command + "\0");
+			uint result;
+			IntPtr done = DdeClientTransaction(data, (uint)data.Length, conv, IntPtr.Zero, 0, 0x4050 /* XTYP_EXECUTE */, timeoutMs, out result);
+			return done != IntPtr.Zero ? "accepted" : "DdeClientTransaction error 0x" + DdeGetLastError(instance).ToString("X");
+		} finally {
+			DdeDisconnect(conv);
+		}
+	} finally {
+		DdeFreeStringHandle(instance, hszService);
+		DdeFreeStringHandle(instance, hszTopic);
+		DdeUninitialize(instance);
+	}
+}
 '@
 
 # Top-level windows of one process: handle, class, title, visible, enabled.

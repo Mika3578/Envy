@@ -282,10 +282,7 @@ runs:
       env:
         SMOKE_PLATFORM: ${{ inputs.platform }}
       run: |
-        if (-not (Select-String -LiteralPath Envy/Datagrams.cpp -Pattern 'BtAllowsPublicDiscovery' -Quiet)) {
-          Write-Host '::notice::NOT_RUN: this tree does not gate local service discovery for private torrents yet (#548)'
-          exit 0
-        }
+        Write-Host '::notice::validation only: LSD scenario forced on a tree without the #548 gate (negative control)'
         pwsh -NoProfile -File scripts/test/startup-smoke.ps1 -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario private-torrent-lsd -ReportPath (Join-Path $env:RUNNER_TEMP 'startup-smoke-private-lsd.json')
 
     # On pull_request, upload logs only after failure (green PRs still paid

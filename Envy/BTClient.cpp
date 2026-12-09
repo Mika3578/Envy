@@ -25,7 +25,6 @@
 #include "BENode.h"
 #include "Buffer.h"
 #include "PacketLengthValidate.h"
-#include "BTDiscoveryPolicy.h"
 
 #include "EnvyURL.h"
 #include "Download.h"
@@ -1171,12 +1170,7 @@ void CBTClient::SendBeHandshake()
 	if ( ! strNick.IsEmpty() )
 		pRoot->Add( BT_DICT_NICKNAME )->SetString( strNick );						// "nickname"
 
-	// BEP 27: private torrents use no peer discovery, so they must not
-	// advertise the Envy/Shareaza source-exchange capability either.
-	if (m_pDownload &&
-	    BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
-		pRoot->Add(BT_DICT_SRC_EXCHANGE)->SetInt(BT_HANDSHAKE_SOURCE); // "source-exchange"
-
+	pRoot->Add( BT_DICT_SRC_EXCHANGE )->SetInt( BT_HANDSHAKE_SOURCE );				// "source-exchange"
 	pRoot->Add( BT_DICT_USER_AGENT )->SetString( Settings.SmartAgent() );			// "user-agent"
 
 	Send( pPacket );
@@ -1241,12 +1235,6 @@ BOOL CBTClient::OnBeHandshake(CBTPacket* pPacket)
 
 void CBTClient::SendSourceRequest()
 {
-	// BEP 27: private torrent peers come only from its own tracker, so never
-	// ask connected peers for more sources.
-	if (!m_pDownload ||
-	    !BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
-		return;
-
 	if ( m_nSrcExchangeID && m_pDownloadTransfer )
 		Send( CBTPacket::New( BT_PACKET_SOURCE_REQUEST ) );
 }
@@ -1255,8 +1243,7 @@ BOOL CBTClient::OnSourceRequest(CBTPacket* /*pPacket*/)
 {
 	//if ( m_bClosing ) return TRUE;
 
-	if (!m_pDownload ||
-	    !BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
+	if ( ! m_pDownload || m_pDownload->m_pTorrent.m_bPrivate )
 		return TRUE;
 
 	CBTPacket* pResponse = CBTPacket::New( BT_PACKET_SOURCE_RESPONSE );
@@ -1336,26 +1323,17 @@ void CBTClient::SendExtendedHandshake()
 		{
 			if ( CBENode* pM = pRoot->Add( BT_DICT_EXT_MSG ) )						// "m"
 			{
-				if (m_pDownload->IsTorrent())
+				if ( m_pDownload->IsTorrent() && ! m_pDownload->m_pTorrent.m_bPrivate )
 				{
-					// BEP 9: ut_metadata is not peer discovery; private torrents
-					// still need it for magnet peers that already reached them.
-					if (BtAllowsUtMetadata(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
-					{
-						pM->Add(BT_DICT_UT_METADATA)->SetInt(BT_EXTENSION_UT_METADATA); // "ut_metadata"
-						if (m_pDownload->m_pTorrent.GetInfoSize())
-							pRoot->Add(BT_DICT_METADATA_SIZE)->SetInt(m_pDownload->m_pTorrent.GetInfoSize()); // "metadata_size"
-					}
+					pM->Add( BT_DICT_UT_METADATA )->SetInt( BT_EXTENSION_UT_METADATA );		// "ut_metadata"
+					if ( m_pDownload->m_pTorrent.GetInfoSize() )
+						pRoot->Add( BT_DICT_METADATA_SIZE )->SetInt( m_pDownload->m_pTorrent.GetInfoSize() );	// "metadata_size"
 
-					// BEP 27: discovery extensions stay off for private torrents.
-					if (BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
-					{
-						pM->Add(BT_DICT_LT_TEX)->SetInt(BT_EXTENSION_LT_TEX); // "lt_tex"
-						pRoot->Add(BT_DICT_TRACKERS)->SetString(m_pDownload->m_pTorrent.GetTrackerHash());
-
-						pM->Add(BT_DICT_UT_PEX)->SetInt(BT_EXTENSION_UT_PEX); // "ut_pex"
-					}
+					pM->Add( BT_DICT_LT_TEX )->SetInt( BT_EXTENSION_LT_TEX );		// "lt_tex"
+					pRoot->Add( BT_DICT_TRACKERS )->SetString( m_pDownload->m_pTorrent.GetTrackerHash() );
 				}
+
+				pM->Add( BT_DICT_UT_PEX )->SetInt( BT_EXTENSION_UT_PEX );			// "ut_pex"
 
 				pRoot->Add( BT_DICT_PORT )->SetInt( Network.GetPort() );			// "p"
 				pRoot->Add( BT_DICT_VENDOR )->SetString( Settings.SmartAgent() );	// "v"
@@ -1474,10 +1452,7 @@ void CBTClient::SendMetadataRequest(QWORD nPiece)
 
 	BYTE* pInfoPiece = NULL;
 	DWORD InfoLen = m_pDownload->m_pTorrent.GetInfoPiece( nPiece, &pInfoPiece );
-	// BEP 9 metadata is allowed for private torrents; BEP 27 only blocks
-	// discovery. Reject when the piece is unavailable.
-	if (InfoLen == 0 ||
-	    !BtAllowsUtMetadata(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
+	if ( InfoLen == 0 || m_pDownload->m_pTorrent.m_bPrivate )
 	{
 		pRoot->Add( BT_DICT_MSG_TYPE )->SetInt( UT_METADATA_REJECT );				// "msg_type"
 	}
@@ -1556,8 +1531,7 @@ BOOL CBTClient::OnMetadataRequest(CBTPacket* pPacket)
 
 void CBTClient::SendUtPex(DWORD tConnectedAfter)
 {
-	if (m_nUtPexID == 0 ||
-	    !BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
+	if ( m_nUtPexID == 0 || m_pDownload->m_pTorrent.m_bPrivate )
 		return;
 
 	CBuffer pAddedBuffer;
@@ -1613,12 +1587,6 @@ void CBTClient::SendUtPex(DWORD tConnectedAfter)
 
 BOOL CBTClient::OnUtPex(CBTPacket* pPacket)
 {
-	// BEP 27: incoming PEX must not add sources to a private torrent, even
-	// when a peer sends it without being advertised to.
-	if (!m_pDownload ||
-	    !BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
-		return TRUE;
-
 	const CBENode* pRoot = pPacket->m_pNode.get();
 
 	if ( CBENode* pPeersAdd = pRoot->GetNode( BT_DICT_ADDED ) )
@@ -1673,9 +1641,8 @@ void CBTClient::SendLtTex()
 	if ( m_nLtTexID == 0 )
 		return;		// Unsupported
 
-	// Don't send private tracker URLs
-	if (!BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
-		return;
+	if ( m_pDownload->m_pTorrent.m_bPrivate )
+		return;		// Don't send private tracker URLs
 
 	const int nCount = m_pDownload->m_pTorrent.GetTrackerCount();
 	if ( nCount == 0 )
@@ -1695,12 +1662,6 @@ void CBTClient::SendLtTex()
 
 BOOL CBTClient::OnLtTex(CBTPacket* pPacket)
 {
-	// BEP 27/BEP 28: incoming tracker exchange must not add trackers to a
-	// private torrent, even when a peer sends it without being advertised to.
-	if (!m_pDownload ||
-	    !BtAllowsPublicDiscovery(m_pDownload->m_pTorrent.m_bPrivate != FALSE))
-		return TRUE;
-
 	const CBENode* pRoot = pPacket->m_pNode.get();
 
 	if ( CBENode* pTrackerList = pRoot->GetNode( BT_DICT_ADDED ) )

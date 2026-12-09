@@ -1655,9 +1655,6 @@
     <ClInclude Include="BTTrackerRequest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="BTTrackerLogRedaction.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Buffer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
