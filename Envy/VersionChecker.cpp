@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "VersionChecker.h"
+#include "VersionCheckPolicy.h"
 #include "DiscoveryServices.h"
 #include "PacketLengthValidate.h"
 #include "Library.h"
@@ -55,8 +56,15 @@ CVersionChecker::~CVersionChecker()
 
 void CVersionChecker::ForceCheck()
 {
+	// Manual "Check for updates" must not re-enable the insecure channel (#535).
 	m_bVerbose = true;
-	Settings.VersionCheck.UpdateCheck = true;
+	Settings.VersionCheck.UpdateCheck = false;
+	ClearVersionCheck();
+	if (!VersionCheckNetworkRequestsAllowed())
+	{
+		PostMainWndMessage(WM_VERSIONCHECK, VC_MESSAGE_AND_CONFIRM);
+		return;
+	}
 	Settings.VersionCheck.NextCheck = 0;
 	Start();
 }
@@ -88,6 +96,9 @@ BOOL CVersionChecker::IsVersionNewer()
 
 BOOL CVersionChecker::NeedToCheck()
 {
+	if (!VersionCheckNetworkRequestsAllowed())
+		return FALSE;
+
 	if ( ! IsVersionNewer() )	// User manually upgraded
 		ClearVersionCheck();
 
@@ -145,8 +156,14 @@ void CVersionChecker::OnRun()
 
 BOOL CVersionChecker::ExecuteRequest()
 {
-	// UPDATE_URL is empty after the getenvy.com removal (#580). Do not fall
-	// back to SourceForge/GetEnvy. Full auto-check disable is #535 / PR #638.
+	// Legacy SourceForge / GetEnvy HTTP manifests are disabled (#535) and
+	// UPDATE_URL is empty since the getenvy.com removal (#580). A secure
+	// GitHub Releases updater belongs in a dedicated follow-up PR.
+	if (!VersionCheckNetworkRequestsAllowed())
+		return FALSE;
+
+	// Response: Version=1.0&Name=Envy.1.0.exe&Size=10009496&Date=...&SHA1=...
+
 	if (UPDATE_URL[0] == L'\0' && UPDATE_URL_ALT[0] == L'\0')
 		return FALSE;
 
@@ -300,6 +317,11 @@ void CVersionChecker::SetNextCheck(int nDays)
 BOOL CVersionChecker::CheckUpgradeHash(const CLibraryFile* pFile)
 {
 	if ( ! IsUpgradeAvailable() )
+		return FALSE;
+
+	// SHA-1 in UpgradeSHA1 is not an authenticity mechanism for launching an
+	// installer. Refuse until a signed/GitHub Releases path replaces this.
+	if (!VersionCheckSha1UpgradeAuthenticityTrusted())
 		return FALSE;
 
 	CEnvyFile oFilter;

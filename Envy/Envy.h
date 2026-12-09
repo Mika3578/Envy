@@ -506,8 +506,9 @@ const LPCTSTR RT_GZIP = L"GZIP";
 // (those live in Data/DefaultServices.dat and Data/DefaultServers.dat).
 // The getenvy.com domain lapsed and now redirects to a for-sale page, so
 // every shipped product link targets the project repository instead.
-// UPDATE_URL stays empty here: do not poll a provisional raw.githubusercontent
-// manifest from this privacy PR. Full VersionChecker disable is #535 / PR #638.
+// The legacy GetEnvy / SourceForge update endpoints stay empty (#535):
+// CVersionChecker must not poll insecure HTTP manifests or treat SHA-1
+// metadata as authenticity.
 #define WEB_SITE L"https://github.com/Mika3578/Envy"
 #define UPDATE_URL L""
 #define UPDATE_URL_ALT L""
