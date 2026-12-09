@@ -12,11 +12,6 @@
 // and upgrade-launch based on that metadata stay off until a dedicated
 // GitHub Releases + stronger integrity path lands in a later PR.
 
-constexpr bool VersionCheckAutomaticUpdatesEnabledByDefault() noexcept
-{
-	return false;
-}
-
 constexpr bool VersionCheckNetworkRequestsAllowed() noexcept
 {
 	return false;
@@ -27,9 +22,23 @@ constexpr bool VersionCheckSha1UpgradeAuthenticityTrusted() noexcept
 	return false;
 }
 
-// Stored profiles may still have UpdateCheck=true from older builds. Always
-// force the setting off at SmartUpgrade until a secure updater ships.
-constexpr bool VersionCheckForceDisableStoredAutoCheck() noexcept
+template<typename Profile>
+void ClearLegacyUpgrade(Profile& profile)
 {
-	return true;
+	profile.UpgradeVersion.Empty();
+	profile.UpgradeFile.Empty();
+	profile.UpgradeDate.Empty();
+	profile.UpgradeSize.Empty();
+	profile.UpgradeSHA1.Empty();
+	profile.UpgradeTiger.Empty();
+	profile.UpgradePrompt.Empty();
+	profile.UpgradeSources.Empty();
+}
+
+// Older profiles may still opt in and carry untrusted installer metadata.
+template<typename Profile>
+void DisableLegacyVersionCheck(Profile& profile)
+{
+	profile.UpdateCheck = false;
+	ClearLegacyUpgrade(profile);
 }

@@ -4712,6 +4712,7 @@ BEGIN
 	IDS_UPNP_SERVICES_ERROR		"UPnP Device Host Service is not running. This service is required to perform the setup.\nYou need to set the startup type of the service to automatic."
 	IDS_UPGRADE_LAUNCH			"Envy has finished downloading the next Envy version (%s).  Would you like to upgrade now?\n\nIf you select Yes, Envy will close temporarily while the upgrade is installed."
 	IDS_UPGRADE_NO_NEW			"Update: No new version detected."
+	IDS_UPGRADE_DISABLED		"In-app update checks are disabled. Visit the Envy releases page on GitHub to check for a new version."
 	IDS_USER_PROFILE			"User Profile"
 	IDS_LOCK_TIMEOUT			"Overloaded lock timeout in %s"
 	IDS_TOO_MANY_FILES			"%u Files selected.  Are you sure?"

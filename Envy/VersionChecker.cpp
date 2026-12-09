@@ -56,29 +56,20 @@ CVersionChecker::~CVersionChecker()
 
 void CVersionChecker::ForceCheck()
 {
-	// Manual "Check for updates" must not re-enable the insecure channel (#535).
-	m_bVerbose = true;
-	Settings.VersionCheck.UpdateCheck = false;
-	ClearVersionCheck();
+	DisableLegacyVersionCheck(Settings.VersionCheck);
 	if (!VersionCheckNetworkRequestsAllowed())
 	{
-		PostMainWndMessage(WM_VERSIONCHECK, VC_MESSAGE_AND_CONFIRM);
+		PostMainWndMessage(WM_VERSIONCHECK, VC_DISABLED);
 		return;
 	}
+	m_bVerbose = true;
 	Settings.VersionCheck.NextCheck = 0;
 	Start();
 }
 
 void CVersionChecker::ClearVersionCheck()
 {
-	Settings.VersionCheck.UpgradeVersion.Empty();
-	Settings.VersionCheck.UpgradeFile.Empty();
-	Settings.VersionCheck.UpgradeDate.Empty();
-	Settings.VersionCheck.UpgradeSize.Empty();
-	Settings.VersionCheck.UpgradeSHA1.Empty();
-	Settings.VersionCheck.UpgradeTiger.Empty();
-	Settings.VersionCheck.UpgradePrompt.Empty();
-	Settings.VersionCheck.UpgradeSources.Empty();
+	ClearLegacyUpgrade(Settings.VersionCheck);
 }
 
 BOOL CVersionChecker::IsVersionNewer()
