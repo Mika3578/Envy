@@ -72,7 +72,7 @@ try {
 	# Regeneration: newer sources force the CustomBuild step to run again.
 	Update-Sources
 	$code = Invoke-CustomBuild 'regenerate'
-	$left = Get-Leftovers
+	$left = @(Get-Leftovers)
 	Add-Result 'regeneration succeeds' ($code -eq 0) "MSBuild exit code $code"
 	Add-Result 'regenerated .gz files are byte-identical' (Test-TrackedIdentical) 'deterministic gzip -n output'
 	Add-Result 'no staging file left after success' ($left.Count -eq 0) $(if ($left.Count) { $left -join ', ' } else { 'none' })
