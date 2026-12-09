@@ -273,6 +273,22 @@ runs:
         SMOKE_PLATFORM: ${{ inputs.platform }}
       run: pwsh -NoProfile -File scripts/test/startup-smoke.ps1 -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -ReportPath (Join-Path $env:RUNNER_TEMP 'startup-smoke.json')
 
+    # An upgraded profile with update checks on must stay off the legacy update
+    # channel. Runs once the tree carries that policy (#535); before, the
+    # legacy checker is expected to contact sf.net, so the step is NOT_RUN.
+    - name: Startup smoke test, legacy update profile (Release, advisory)
+      if: ${{ inputs.run-tests == 'true' && inputs.configuration == 'Release' }}
+      continue-on-error: true
+      shell: pwsh
+      env:
+        SMOKE_PLATFORM: ${{ inputs.platform }}
+      run: |
+        if (-not (Select-String -LiteralPath Envy/Settings.cpp -Pattern 'VersionCheckForceDisableStoredAutoCheck' -Quiet)) {
+          Write-Host '::notice::NOT_RUN: this tree does not disable the legacy update channel yet (#535)'
+          exit 0
+        }
+        pwsh -NoProfile -File scripts/test/startup-smoke.ps1 -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario legacy-update-profile -ReportPath (Join-Path $env:RUNNER_TEMP 'startup-smoke-legacy-update.json')
+
     # On pull_request, upload logs only after failure (green PRs still paid
     # ~2s + artifact storage for unused logs). Push/dispatch keep always-on
     # retention for post-merge triage.
@@ -366,6 +382,8 @@ runs:
         $testSummary = if (Test-Path -LiteralPath $tests) { (Select-String -LiteralPath $tests -Pattern 'Total:\s*\d+\s+Passed:\s*\d+\s+Failed:\s*\d+' | Select-Object -Last 1).Matches.Value } else { 'NOT_RUN' }
         $smokeReport = Join-Path $env:RUNNER_TEMP 'startup-smoke.json'
         $smoke = if (Test-Path -LiteralPath $smokeReport) { (Get-Content -LiteralPath $smokeReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
+        $legacyReport = Join-Path $env:RUNNER_TEMP 'startup-smoke-legacy-update.json'
+        $smokeLegacy = if (Test-Path -LiteralPath $legacyReport) { (Get-Content -LiteralPath $legacyReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
         Get-ChildItem -LiteralPath $env:RUNNER_TEMP -Filter 'startup-smoke*' -File | Copy-Item -Destination artifacts
         $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
         $msvcFile = Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
@@ -388,6 +406,7 @@ runs:
           msvc_tools = $msvc
           envytests = $testSummary
           startup_smoke = $smoke
+          startup_smoke_legacy_update = $smokeLegacy
           runtime_test = $runtimeTest
         } | ConvertTo-Json | Set-Content -LiteralPath artifacts/artifact-provenance.json -Encoding utf8
 
