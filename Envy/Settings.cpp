@@ -22,6 +22,7 @@
 #include "Registry.h"
 #include "Schema.h"
 #include "Skin.h"
+#include "BitprintsUrlPolicy.h"
 #include "Ed2kKadSettingsPolicy.h"
 #include "DcHublistSources.h"
 #include "TransferSettingsLimits.h"
@@ -927,22 +928,15 @@ void CSettings::SmartUpgrade()
 	if (DC.HubListURL.CompareNoCase(sOldHubList) == 0)
 		DC.HubListURL = L"https://dchublist.org/hublist.xml.bz2";
 
-	// The getenvy.com domain lapsed; drop the shipped Bitprints lookups from
-	// upgraded profiles. Matching the defunct host (not an exact default)
-	// also clears custom URLs still aimed at it; other custom URLs stay.
-	// DNS hostnames are case-insensitive, so compare a lower-cased copy.
-	CString sOldBitprintsHost(L"bitprints.");
-	sOldBitprintsHost += L"getenvy.com";
-	auto ClearOldBitprintsURL = [&sOldBitprintsHost](CString& sURL)
+	// A persisted lookup may predate the retired domain policy.
+	auto ClearUnsafeBitprintsURL = [](CString& sURL)
 	{
-		CString sLower(sURL);
-		sLower.MakeLower();
-		if (sLower.Find(sOldBitprintsHost) >= 0)
+		if (!BitprintsUrlPolicy::Allows({ sURL.GetString(), static_cast<size_t>(sURL.GetLength()) }))
 			sURL.Empty();
 	};
-	ClearOldBitprintsURL(WebServices.BitprintsWebSubmit);
-	ClearOldBitprintsURL(WebServices.BitprintsWebView);
-	ClearOldBitprintsURL(WebServices.BitprintsXML);
+	ClearUnsafeBitprintsURL(WebServices.BitprintsWebSubmit);
+	ClearUnsafeBitprintsURL(WebServices.BitprintsWebView);
+	ClearUnsafeBitprintsURL(WebServices.BitprintsXML);
 
 	// Set next update check
 	//	if ( General.SmartVersion < INTERNAL_VERSION )

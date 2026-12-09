@@ -296,6 +296,8 @@ Live Uploads/Downloads limit mapping: [transfer-settings.md](../transfer-setting
 | | BitprintsXML | (empty) | Bitprints XML API URL; disabled by default since the former Bitprints service ended |
 | | BitprintsOkay | Bitprints Enabled | Enable Bitprints integration |
 
+On upgrade, Envy clears Bitprints URLs on `getenvy.com` and its subdomains, and URLs without an unambiguous HTTP(S) destination. For a custom service, use an ASCII hostname (punycode for international names) or a literal address, with no user information or substitutions in the authority. The legacy XML downloader does not follow redirects.
+
 ---
 
 ## 📥 Download Settings

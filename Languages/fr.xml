@@ -4730,7 +4730,7 @@
 		<control text="&#169; Envy Development Team, 2016-"/>
 		<control text="Envy™ is free software; you can redistribute and/or modify it{n}under terms of the GNU Affero General Public License as published{n}by the Free Software Foundation, version 3 or later. (AGPL v3)"/>
 		<control text="Parties à l'origine du Shareaza 2002-2008 & PeerProject 2008-2016."/>
-		<control text="http://GetEnvy.com"/>
+		<control text="https://github.com/Mika3578/Envy"/>
 		<control text="Valider"/>
 	</dialog>
 </dialogs>
