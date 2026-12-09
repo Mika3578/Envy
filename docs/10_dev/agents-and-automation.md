@@ -65,8 +65,15 @@ offline (no auto-connect, UPnP, firewall change or update check) and, when
 elevated, firewalled off for the run. It checks the main window,
 responsiveness, a clean `WM_CLOSE` exit, the `Running` flag, the debug log (no
 crash, connect, update or firewall lines) and (x64) where shipped DLLs load
-from, then uploads `startup-smoke.json` and the log. It refuses to run where a
-real Envy profile exists. A PASS proves
+from, then uploads `startup-smoke.json` and the log. When elevated it also
+records, per run, the names the tested process resolves (DNS-Client log) and
+the connections it attempts (Filtering Platform audit), fails on a host
+matching the forbidden list (getenvy.com and the legacy update hosts) or on
+an attempt the firewall let through, and restores both settings. Once the tree
+disables the legacy update channel (#535), a second run seeds an upgraded
+profile with update checks on and checks they end off without contacting a
+legacy update host (`startup-smoke-legacy-update.json`). It refuses to run
+where a real Envy profile exists. A PASS proves
 startup and shutdown only, not network or protocol behavior; it never replaces
 a runtime attestation. Retention is seven days for PR binaries.
 The maintainer records the actual tested artifact and commit in the PR.

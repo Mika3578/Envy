@@ -16,6 +16,18 @@
   on, it also blocks the tested Envy.exe in both directions for the run. It
   only stops the processes it started.
 
+  When elevated it also records outbound activity per run, attributed to the
+  tested process: the names it resolves (DNS-Client operational log) and the
+  connections it attempts (Windows Filtering Platform audit, events 5156 and
+  5157). It restores both settings afterwards. Every resolved or logged host
+  is checked against -ForbiddenHostPattern (default: the lapsed getenvy.com
+  domain and the legacy update hosts), and no attempt may leave the runner
+  while the firewall rule is in place.
+
+  -Scenario legacy-update-profile seeds VersionCheck\UpdateCheck = 1, as an
+  upgraded profile that had automatic update checks on, and checks that Envy
+  turns it off without contacting a legacy update host.
+
   Each check is PASS, FAIL or NOT_RUN. The script exits 1 when any check
   fails. A PASS proves startup, responsiveness, clean shutdown and settings
   persistence on this runner only; it is not a functional or network test.
@@ -30,6 +42,8 @@ param(
 	[int] $StartupTimeoutSec = 90,
 	[int] $RunSeconds = 15,
 	[int] $CloseTimeoutSec = 90,
+	[ValidateSet('fresh', 'legacy-update-profile')] [string] $Scenario = 'fresh',
+	[string] $ForbiddenHostPattern = '(^|\.)(getenvy\.com|sf\.net|sourceforge\.net)$|^raw\.githubusercontent\.com$',
 	[switch] $KeepProfile
 )
 
@@ -50,6 +64,13 @@ $script:logOffset = 0
 # whether or not it connects.
 $forbiddenPattern = 'Firewall setup for|Update: |Connecting to'
 $discoveryPattern = 'Querying discovery service|GWebCache transaction'
+$urlHostPattern = '\b[a-z][a-z0-9+.-]*://(?<host>[a-z0-9.-]+)'
+
+# Outbound monitoring sources: names resolved for a process, and the
+# connections the Windows Filtering Platform permits (5156) or blocks (5157).
+$dnsLog = 'Microsoft-Windows-DNS-Client/Operational'
+$wfpSubcategory = '{0CCE9226-69AE-11D9-BED3-505054503030}'  # Filtering Platform Connection
+$monitor = [ordered]@{ dns = $false; wfp = $false; dns_was_enabled = $true; wfp_previous = $null }
 
 function Add-Check([string] $Name, [string] $Result, [string] $Detail) {
 	$checks.Add([ordered]@{ name = $Name; result = $Result; detail = $Detail })
@@ -123,7 +144,58 @@ function Test-Responsive([IntPtr] $Handle) {
 	return [EnvySmoke.Win32]::SendMessageTimeout($Handle, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero, 0x0002, 5000, [ref] $result) -ne [IntPtr]::Zero
 }
 
-function Test-EnvyLog([int] $Run, [string] $DataDir) {
+function Enable-OutboundMonitoring {
+	$state = (wevtutil gl $dnsLog 2>$null) -join "`n"
+	$monitor.dns_was_enabled = $state -match 'enabled:\s*true'
+	wevtutil sl $dnsLog /e:true 2>$null | Out-Null
+	$monitor.dns = $LASTEXITCODE -eq 0
+	$previous = auditpol /get "/subcategory:$wfpSubcategory" /r 2>$null
+	if ($LASTEXITCODE -eq 0) {
+		$monitor.wfp_previous = ($previous | ConvertFrom-Csv | Select-Object -First 1).'Inclusion Setting'
+		auditpol /set "/subcategory:$wfpSubcategory" /success:enable /failure:enable 2>$null | Out-Null
+		$monitor.wfp = $LASTEXITCODE -eq 0
+	}
+}
+
+function Restore-OutboundMonitoring {
+	if ($monitor.dns -and -not $monitor.dns_was_enabled) { wevtutil sl $dnsLog /e:false 2>$null | Out-Null }
+	if ($monitor.wfp -and $null -ne $monitor.wfp_previous) {
+		$success = if ($monitor.wfp_previous -match 'Success') { 'enable' } else { 'disable' }
+		$failure = if ($monitor.wfp_previous -match 'Failure') { 'enable' } else { 'disable' }
+		auditpol /set "/subcategory:$wfpSubcategory" "/success:$success" "/failure:$failure" 2>$null | Out-Null
+	}
+}
+
+function Get-EventField([object] $Record, [string] $Name) {
+	$field = @(([xml]$Record.ToXml()).Event.EventData.Data | Where-Object { $_.Name -eq $Name }) | Select-Object -First 1
+	if ($null -eq $field) { return $null }
+	return $field.'#text'
+}
+
+# Names resolved by and connections attempted by one run of the tested process.
+function Get-RunOutbound([object] $RunInfo) {
+	$out = [ordered]@{ dns = @(); connections = @() }
+	if ($null -eq $RunInfo -or $null -eq $RunInfo.pid) { return $out }
+	if ($monitor.dns) {
+		$events = @(Get-WinEvent -FilterHashtable @{ LogName = $dnsLog; Id = 3006; StartTime = $RunInfo.started } -ErrorAction SilentlyContinue |
+			Where-Object { $_.ProcessId -eq $RunInfo.pid })
+		$out.dns = @($events | ForEach-Object { Get-EventField $_ 'QueryName' } | Where-Object { $_ } |
+			ForEach-Object { $_.TrimEnd('.').ToLowerInvariant() } | Sort-Object -Unique)
+	}
+	if ($monitor.wfp) {
+		$events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5156, 5157; StartTime = $RunInfo.started } -ErrorAction SilentlyContinue |
+			Where-Object { "$(Get-EventField $_ 'ProcessID')" -eq "$($RunInfo.pid)" })
+		$out.connections = @($events | ForEach-Object {
+			'{0} {1} {2} {3}:{4}' -f $(if ($_.Id -eq 5156) { 'permitted' } else { 'blocked' }),
+				$(if ((Get-EventField $_ 'Direction') -eq '%%14593') { 'outbound' } else { 'inbound' }),
+				$(switch (Get-EventField $_ 'Protocol') { '6' { 'tcp' } '17' { 'udp' } default { "proto-$_" } }),
+				(Get-EventField $_ 'DestAddress'), (Get-EventField $_ 'DestPort')
+		} | Sort-Object -Unique)
+	}
+	return $out
+}
+
+function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 	$log = Join-Path $DataDir 'Envy.log'
 	if (-not (Test-Path -LiteralPath $log)) {
 		Add-Check "run $Run debug log" 'FAIL' "no $log (DebugLog = 1)"
@@ -138,10 +210,27 @@ function Test-EnvyLog([int] $Run, [string] $DataDir) {
 	$forbidden = @($lines | Select-String -Pattern $forbiddenPattern)
 	Add-Check "run $Run no connect, update check or firewall change" ($(if ($forbidden.Count -eq 0) { 'PASS' } else { 'FAIL' })) ("{0} line(s){1}" -f $forbidden.Count, $(if ($forbidden.Count) { ': ' + $forbidden[0].Line.Trim() } else { '' }))
 	$report.discovery_queries += @($lines | Select-String -Pattern $discoveryPattern | ForEach-Object { "run ${Run}: " + $_.Line.Trim() })
+
+	# Outbound: every host the run resolved or logged, against the forbidden list.
+	$outbound = Get-RunOutbound $RunInfo
+	$logHosts = @($lines | Select-String -Pattern $urlHostPattern -AllMatches | ForEach-Object { $_.Matches } |
+		ForEach-Object { $_.Groups['host'].Value.ToLowerInvariant() } | Sort-Object -Unique)
+	$report.outbound.runs += [ordered]@{ run = $Run; dns = $outbound.dns; log_hosts = $logHosts; connections = $outbound.connections }
+	$hosts = @(@($outbound.dns) + $logHosts | Sort-Object -Unique)
+	$bad = @($hosts | Where-Object { $_ -match $ForbiddenHostPattern })
+	$source = if ($monitor.dns) { "$(@($outbound.dns).Count) resolved name(s) and $($logHosts.Count) logged host(s)" } else { "$($logHosts.Count) logged host(s); DNS not monitored" }
+	Add-Check "run $Run no forbidden host" ($(if ($bad.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($bad.Count) { "contacted: $($bad -join ', ')" } else { "$source, none matches the forbidden list" })
+	if ($ruleAdded -and $monitor.wfp) {
+		$escaped = @($outbound.connections | Where-Object { $_ -like 'permitted outbound *' -and $_ -notmatch ' (127\.\d+\.\d+\.\d+|::1):' })
+		$blocked = @($outbound.connections | Where-Object { $_ -like 'blocked *' })
+		Add-Check "run $Run no traffic left the runner" ($(if ($escaped.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($escaped.Count) { "permitted: $($escaped -join ', ')" } else { "$($blocked.Count) blocked attempt(s), none permitted off the loopback" })
+	} else {
+		Add-Check "run $Run no traffic left the runner" 'NOT_RUN' 'needs the firewall rule and the Filtering Platform audit (elevated session)'
+	}
 }
 
 function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[]] $ShippedDlls) {
-	$run = [ordered]@{ index = $Index; pid = $null; startup_seconds = $null; exit_code = $null; close = $null; windows = $null; modules = $null }
+	$run = [ordered]@{ index = $Index; pid = $null; started = (Get-Date); startup_seconds = $null; exit_code = $null; close = $null; windows = $null; modules = $null }
 	$process = Start-Process -FilePath $Exe -ArgumentList '-nowarn', '-nosplash' -WorkingDirectory $WorkDir -PassThru
 	$null = $process.Handle  # keep the handle so ExitCode stays readable
 	$run.pid = $process.Id
@@ -249,8 +338,10 @@ $report = [ordered]@{
 	result = 'FAIL'
 	checks = $checks
 	runs = $runs
+	scenario = $Scenario
 	data_files = @()
 	discovery_queries = @()
+	outbound = [ordered]@{ forbidden_host_pattern = $ForbiddenHostPattern; monitor = $monitor; runs = @() }
 }
 
 try {
@@ -264,7 +355,8 @@ try {
 		@('Connection', 'AutoConnect', 0),
 		@('Connection', 'EnableUPnP', 0),
 		@('Connection', 'EnableFirewallException', 0),
-		@('VersionCheck', 'UpdateCheck', 0),
+		# legacy-update-profile: an upgraded profile that had update checks on.
+		@('VersionCheck', 'UpdateCheck', $(if ($Scenario -eq 'legacy-update-profile') { 1 } else { 0 })),
 		@('', 'DebugLog', 1)
 	)
 	foreach ($s in $seed) { Set-EnvyDword $s[0] $s[1] $s[2] }
@@ -283,6 +375,8 @@ try {
 	} else {
 		Add-Check 'network blocked for the tested Envy.exe' 'NOT_RUN' $(if ($admin) { 'a Windows firewall profile is off' } else { 'not elevated' })
 	}
+	if ($admin) { Enable-OutboundMonitoring }
+	Add-Check 'outbound monitoring' ($(if ($monitor.dns -and $monitor.wfp) { 'PASS' } else { 'NOT_RUN' })) ("DNS-Client log: {0}; Filtering Platform audit: {1}" -f $(if ($monitor.dns) { 'on' } else { 'off' }), $(if ($monitor.wfp) { 'on' } else { 'off' }))
 
 	# Never start Envy on a profile that might connect or show first-run dialogs.
 	if ($unseeded.Count -eq 0) {
@@ -292,10 +386,14 @@ try {
 		$report.data_files = $firstFiles
 		$smart = Get-EnvyValue 'Settings' 'SmartVersion'
 		Add-Check 'settings saved by Envy' ($(if ($null -ne $smart) { 'PASS' } else { 'FAIL' })) "Settings\SmartVersion = $smart after run 1"
-		Test-EnvyLog 1 $dataDir
+		Test-EnvyLog 1 $dataDir $runs[0]
+		if ($Scenario -eq 'legacy-update-profile') {
+			$update = Get-EnvyValue 'VersionCheck' 'UpdateCheck'
+			Add-Check 'legacy update check turned off' ($(if ($update -eq 0) { 'PASS' } else { 'FAIL' })) "VersionCheck\UpdateCheck = $update after run 1 (seeded 1, expected 0)"
+		}
 
 		$runs.Add((Invoke-EnvyRun 2 $exe $work $shipped))
-		Test-EnvyLog 2 $dataDir
+		Test-EnvyLog 2 $dataDir $runs[1]
 		$auto = Get-EnvyValue 'Connection' 'AutoConnect'
 		$secondFiles = @(if (Test-Path -LiteralPath $dataDir) { Get-ChildItem -LiteralPath $dataDir -File | ForEach-Object { $_.Name } })
 		$lost = @($firstFiles | Where-Object { $secondFiles -notcontains $_ })
@@ -311,6 +409,7 @@ finally {
 		if ($left) { $left.Kill() }
 	}
 	if ($ruleAdded) { Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue }
+	Restore-OutboundMonitoring
 	if (-not $KeepProfile) {
 		Remove-Item -LiteralPath $regRoot -Recurse -Force -ErrorAction SilentlyContinue
 		Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -321,8 +420,11 @@ finally {
 	$report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ReportPath -Encoding utf8
 	if ($env:GITHUB_STEP_SUMMARY) {
 		$rows = $checks | ForEach-Object { "| $($_.name) | $($_.result) | $($_.detail -replace '\|', '/') |" }
-		$summary = @("### Startup smoke test ($Platform): $($report.result)", '', '| Check | Result | Detail |', '| --- | --- | --- |') + $rows +
-			@('', "Discovery queries logged while loading the empty host cache: $(@($report.discovery_queries).Count) (listed in startup-smoke.json).",
+		$outboundRows = @($report.outbound.runs | ForEach-Object {
+			"- run $($_.run): resolved $(if (@($_.dns).Count) { @($_.dns) -join ', ' } else { 'none' }); attempts $(if (@($_.connections).Count) { @($_.connections) -join ', ' } else { 'none' })" })
+		$summary = @("### Startup smoke test ($Platform, $Scenario): $($report.result)", '', '| Check | Result | Detail |', '| --- | --- | --- |') + $rows +
+			@('', 'Outbound activity of the tested process (DNS-Client log, Filtering Platform audit):') + $outboundRows +
+			@('', "Discovery queries logged while loading the empty host cache: $(@($report.discovery_queries).Count) (listed in the JSON report).",
 				'Startup, responsiveness, clean shutdown and persistence only; not a functional or network test.')
 		[IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, ($summary -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 	}
