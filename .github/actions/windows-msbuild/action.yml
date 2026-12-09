@@ -187,6 +187,16 @@ runs:
           /flp1:LogFile=build-${{ inputs.platform }}-${{ inputs.configuration }}.warnings.log;WarningsOnly;Verbosity=normal ^
           /flp2:LogFile=build-${{ inputs.platform }}-${{ inputs.configuration }}.errors.log;ErrorsOnly;Verbosity=normal
 
+    # #478: regenerate the gzip resources, rebuild incrementally, and check that a
+    # compressor launch failure fails the build without destroying the tracked
+    # About.htm.gz / Browser.htm.gz. CustomBuild target only: a few seconds.
+    - name: Check gzip resource build steps (Release)
+      if: ${{ inputs.configuration == 'Release' }}
+      shell: pwsh
+      env:
+        CHECK_PLATFORM: ${{ inputs.platform }}
+      run: ./scripts/test/gzip-resources-check.ps1 -Platform $env:CHECK_PLATFORM -PlatformToolset $env:EFFECTIVE_TOOLSET
+
     - name: Verify BugSplat output layout (x64)
       if: ${{ inputs.platform == 'x64' }}
       shell: pwsh
