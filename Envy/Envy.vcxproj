@@ -1289,6 +1289,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="BTDiscoveryPolicy.h" />
     <ClInclude Include="BTPacket.h" />
     <ClInclude Include="BTTrackerRequest.h" />
+    <ClInclude Include="BTTrackerLogRedaction.h" />
     <ClInclude Include="Buffer.h" />
     <ClInclude Include="ChatCore.h" />
     <ClInclude Include="ChatSession.h" />
