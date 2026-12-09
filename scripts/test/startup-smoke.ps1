@@ -48,8 +48,28 @@ function Add-Check([string] $Name, [string] $Result, [string] $Detail) {
 
 function Set-EnvyDword([string] $Section, [string] $Name, [int] $Value) {
 	$path = if ($Section) { "$regKey\$Section" } else { $regKey }
-	New-Item -Path $path -Force | Out-Null
+	# New-Item -Force recreates an existing registry key empty, dropping the
+	# values seeded before it: create missing keys only.
+	if (-not (Test-Path -LiteralPath $path)) { New-Item -Path $path -Force | Out-Null }
 	New-ItemProperty -Path $path -Name $Name -PropertyType DWord -Value $Value -Force | Out-Null
+}
+
+# Log lines that only appear when Envy goes online or changes the firewall.
+$networkPattern = 'Querying discovery service|GWebCache transaction|Update: |Firewall setup for|Connecting to'
+
+function Test-EnvyLog([int] $Run, [string] $DataDir) {
+	$log = Join-Path $DataDir 'Envy.log'
+	if (-not (Test-Path -LiteralPath $log)) {
+		Add-Check "run $Run debug log" 'FAIL' "no $log (DebugLog = 1)"
+		return
+	}
+	$lines = @(Get-Content -LiteralPath $log)
+	$report["log_lines_run$Run"] = $lines.Count
+	$fatal = @($lines | Select-String -Pattern 'access violation|unhandled exception')
+	Add-Check "run $Run debug log" ($(if ($lines.Count -gt 0 -and $fatal.Count -eq 0) { 'PASS' } else { 'FAIL' })) "$($lines.Count) line(s), $($fatal.Count) access-violation or unhandled-exception line(s)"
+	$online = @($lines | Select-String -Pattern $networkPattern)
+	Add-Check "run $Run offline" ($(if ($online.Count -eq 0) { 'PASS' } else { 'FAIL' })) ("{0} network or firewall line(s){1}" -f $online.Count, $(if ($online.Count) { ': ' + ($online[0].Line.Trim()) } else { '' }))
+	Copy-Item -LiteralPath $log -Destination ([IO.Path]::ChangeExtension($ReportPath, ".run$Run.envy.log")) -Force
 }
 
 function Get-EnvyValue([string] $Section, [string] $Name) {
@@ -192,45 +212,43 @@ $report = [ordered]@{
 	checks = $checks
 	runs = $runs
 	data_files = @()
-	log_lines = $null
 }
 
 try {
 	# Offline, dialog-free first start: ordinary settings, written as DWORDs
 	# the way CRegistry stores booleans.
-	Set-EnvyDword 'Settings' 'FirstRun' 0
-	Set-EnvyDword 'Windows' 'RunWizard' 1
-	Set-EnvyDword 'Windows' 'RunWarnings' 1
-	Set-EnvyDword 'Windows' 'RunPromote' 1
-	Set-EnvyDword 'Connection' 'AutoConnect' 0
-	Set-EnvyDword 'Connection' 'EnableUPnP' 0
-	Set-EnvyDword 'VersionCheck' 'UpdateCheck' 0
-	Set-EnvyDword '' 'DebugLog' 1
+	$seed = @(
+		@('Settings', 'FirstRun', 0),
+		@('Windows', 'RunWizard', 1),
+		@('Windows', 'RunWarnings', 1),
+		@('Windows', 'RunPromote', 1),
+		@('Connection', 'AutoConnect', 0),
+		@('Connection', 'EnableUPnP', 0),
+		@('Connection', 'EnableFirewallException', 0),
+		@('VersionCheck', 'UpdateCheck', 0),
+		@('', 'DebugLog', 1)
+	)
+	foreach ($s in $seed) { Set-EnvyDword $s[0] $s[1] $s[2] }
+	$unseeded = @($seed | Where-Object { (Get-EnvyValue $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[0])\$($_[1])" })
+	Add-Check 'test profile seeded' ($(if ($unseeded.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($unseeded.Count) { "not stored: $($unseeded -join ', ')" } else { "$($seed.Count) offline, dialog-free settings stored" })
+	# Never start Envy on a profile that might connect or show first-run dialogs.
+	if ($unseeded.Count -eq 0) {
+		$runs.Add((Invoke-EnvyRun 1 $exe $work $shipped))
+		$dataDir = Join-Path $work 'Data'
+		$firstFiles = @(if (Test-Path -LiteralPath $dataDir) { Get-ChildItem -LiteralPath $dataDir -File | ForEach-Object { $_.Name } | Sort-Object })
+		$report.data_files = $firstFiles
+		$smart = Get-EnvyValue 'Settings' 'SmartVersion'
+		Add-Check 'settings saved by Envy' ($(if ($null -ne $smart) { 'PASS' } else { 'FAIL' })) "Settings\SmartVersion = $smart after run 1"
+		Test-EnvyLog 1 $dataDir
 
-	$runs.Add((Invoke-EnvyRun 1 $exe $work $shipped))
-	$dataDir = Join-Path $work 'Data'
-	$firstFiles = @(if (Test-Path -LiteralPath $dataDir) { Get-ChildItem -LiteralPath $dataDir -File | ForEach-Object { $_.Name } | Sort-Object })
-	$report.data_files = $firstFiles
-	$smart = Get-EnvyValue 'Settings' 'SmartVersion'
-	Add-Check 'settings saved by Envy' ($(if ($null -ne $smart) { 'PASS' } else { 'FAIL' })) "Settings\SmartVersion = $smart after run 1"
-
-	$log = Join-Path $dataDir 'Envy.log'
-	if (Test-Path -LiteralPath $log) {
-		$lines = @(Get-Content -LiteralPath $log)
-		$report.log_lines = $lines.Count
-		$fatal = @($lines | Select-String -Pattern 'access violation|unhandled exception')
-		Add-Check 'debug log' ($(if ($lines.Count -gt 0 -and $fatal.Count -eq 0) { 'PASS' } else { 'FAIL' })) "$($lines.Count) line(s), $($fatal.Count) access-violation or unhandled-exception line(s)"
-		Copy-Item -LiteralPath $log -Destination ([IO.Path]::ChangeExtension($ReportPath, '.envy.log')) -Force
-	} else {
-		Add-Check 'debug log' 'FAIL' "no $log after run 1 (DebugLog = 1)"
+		$runs.Add((Invoke-EnvyRun 2 $exe $work $shipped))
+		Test-EnvyLog 2 $dataDir
+		$auto = Get-EnvyValue 'Connection' 'AutoConnect'
+		$secondFiles = @(if (Test-Path -LiteralPath $dataDir) { Get-ChildItem -LiteralPath $dataDir -File | ForEach-Object { $_.Name } })
+		$lost = @($firstFiles | Where-Object { $secondFiles -notcontains $_ })
+		$persisted = ($auto -eq 0) -and ($lost.Count -eq 0)
+		Add-Check 'settings and data persist across restart' ($(if ($persisted) { 'PASS' } else { 'FAIL' })) "AutoConnect = $auto; $($firstFiles.Count) data file(s) from run 1, $($lost.Count) missing after run 2"
 	}
-
-	$runs.Add((Invoke-EnvyRun 2 $exe $work $shipped))
-	$auto = Get-EnvyValue 'Connection' 'AutoConnect'
-	$secondFiles = @(if (Test-Path -LiteralPath $dataDir) { Get-ChildItem -LiteralPath $dataDir -File | ForEach-Object { $_.Name } })
-	$lost = @($firstFiles | Where-Object { $secondFiles -notcontains $_ })
-	$persisted = ($auto -eq 0) -and ($lost.Count -eq 0)
-	Add-Check 'settings and data persist across restart' ($(if ($persisted) { 'PASS' } else { 'FAIL' })) "AutoConnect = $auto; $($firstFiles.Count) data file(s) from run 1, $($lost.Count) missing after run 2"
 }
 finally {
 	foreach ($id in $started) {
