@@ -289,6 +289,23 @@ runs:
         }
         pwsh -NoProfile -File scripts/test/startup-smoke.ps1 -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario legacy-update-profile -ReportPath (Join-Path $env:RUNNER_TEMP 'startup-smoke-legacy-update.json')
 
+    # A private torrent must not take peers from local service discovery
+    # (BEP 27/BEP 14), checked over the loopback only. Runs once the tree
+    # gates LSD for private torrents (#548); before, the private torrent is
+    # expected to connect, so the step is NOT_RUN.
+    - name: Startup smoke test, private torrent LSD (Release, advisory)
+      if: ${{ inputs.run-tests == 'true' && inputs.configuration == 'Release' }}
+      continue-on-error: true
+      shell: pwsh
+      env:
+        SMOKE_PLATFORM: ${{ inputs.platform }}
+      run: |
+        if (-not (Select-String -LiteralPath Envy/Datagrams.cpp -Pattern 'BtAllowsPublicDiscovery' -Quiet)) {
+          Write-Host '::notice::NOT_RUN: this tree does not gate local service discovery for private torrents yet (#548)'
+          exit 0
+        }
+        pwsh -NoProfile -File scripts/test/startup-smoke.ps1 -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario private-torrent-lsd -ReportPath (Join-Path $env:RUNNER_TEMP 'startup-smoke-private-lsd.json')
+
     # On pull_request, upload logs only after failure (green PRs still paid
     # ~2s + artifact storage for unused logs). Push/dispatch keep always-on
     # retention for post-merge triage.
@@ -384,6 +401,8 @@ runs:
         $smoke = if (Test-Path -LiteralPath $smokeReport) { (Get-Content -LiteralPath $smokeReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
         $legacyReport = Join-Path $env:RUNNER_TEMP 'startup-smoke-legacy-update.json'
         $smokeLegacy = if (Test-Path -LiteralPath $legacyReport) { (Get-Content -LiteralPath $legacyReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
+        $lsdReport = Join-Path $env:RUNNER_TEMP 'startup-smoke-private-lsd.json'
+        $smokePrivateLsd = if (Test-Path -LiteralPath $lsdReport) { (Get-Content -LiteralPath $lsdReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
         Get-ChildItem -LiteralPath $env:RUNNER_TEMP -Filter 'startup-smoke*' -File | Copy-Item -Destination artifacts
         $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
         $msvcFile = Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
@@ -407,6 +426,7 @@ runs:
           envytests = $testSummary
           startup_smoke = $smoke
           startup_smoke_legacy_update = $smokeLegacy
+          startup_smoke_private_lsd = $smokePrivateLsd
           runtime_test = $runtimeTest
         } | ConvertTo-Json | Set-Content -LiteralPath artifacts/artifact-provenance.json -Encoding utf8
 
