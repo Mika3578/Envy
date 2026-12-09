@@ -265,7 +265,8 @@ runs:
       env:
         SMOKE_PLATFORM: ${{ inputs.platform }}
       run: |
-        if (-not (Select-String -LiteralPath Envy/Settings.cpp -Pattern 'VersionCheckForceDisableStoredAutoCheck' -Quiet)) {
+        # VALIDATION ONLY (positive control): run the scenario on a tree without #535.
+        if ($false) {
           Write-Host '::notice::NOT_RUN: this tree does not disable the legacy update channel yet (#535)'
           exit 0
         }
