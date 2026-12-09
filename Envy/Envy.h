@@ -509,8 +509,8 @@ const LPCTSTR RT_GZIP = L"GZIP";
 // SHA-1 metadata as authenticity. WEB_SITE branding cleanup for the
 // lapsed getenvy.com domain is tracked separately (#580 / PR #575).
 #define WEB_SITE				L"http://getenvy.com/"
-#define UPDATE_URL				L""
-#define UPDATE_URL_ALT			L""
+#define UPDATE_URL L""
+#define UPDATE_URL_ALT L""
 
 
 // Saved-State Serialization:	(Set Smart Version and _SER_VERSIONs)

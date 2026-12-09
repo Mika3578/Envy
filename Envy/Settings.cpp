@@ -128,8 +128,8 @@ void CSettings::Load()
 
 	Add( L"VersionCheck", L"NextCheck", &VersionCheck.NextCheck, 0 );
 	Add( L"VersionCheck", L"Quote", &VersionCheck.Quote );
-	Add( L"VersionCheck", L"UpdateCheck", &VersionCheck.UpdateCheck, VersionCheckAutomaticUpdatesEnabledByDefault() );
-//	Add( L"VersionCheck", L"UpdateCheckURL", &VersionCheck.UpdateCheckURL, UPDATE_URL );
+	Add(L"VersionCheck", L"UpdateCheck", &VersionCheck.UpdateCheck, VersionCheckAutomaticUpdatesEnabledByDefault());
+	//	Add( L"VersionCheck", L"UpdateCheckURL", &VersionCheck.UpdateCheckURL, UPDATE_URL );
 	Add( L"VersionCheck", L"UpgradeFile", &VersionCheck.UpgradeFile );
 	Add( L"VersionCheck", L"UpgradePrompt", &VersionCheck.UpgradePrompt );
 	Add( L"VersionCheck", L"UpgradeSHA1", &VersionCheck.UpgradeSHA1 );

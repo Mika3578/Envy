@@ -60,9 +60,9 @@ void CVersionChecker::ForceCheck()
 	m_bVerbose = true;
 	Settings.VersionCheck.UpdateCheck = false;
 	ClearVersionCheck();
-	if ( ! VersionCheckNetworkRequestsAllowed() )
+	if (!VersionCheckNetworkRequestsAllowed())
 	{
-		PostMainWndMessage( WM_VERSIONCHECK, VC_MESSAGE_AND_CONFIRM );
+		PostMainWndMessage(WM_VERSIONCHECK, VC_MESSAGE_AND_CONFIRM);
 		return;
 	}
 	Settings.VersionCheck.NextCheck = 0;
@@ -96,7 +96,7 @@ BOOL CVersionChecker::IsVersionNewer()
 
 BOOL CVersionChecker::NeedToCheck()
 {
-	if ( ! VersionCheckNetworkRequestsAllowed() )
+	if (!VersionCheckNetworkRequestsAllowed())
 		return FALSE;
 
 	if ( ! IsVersionNewer() )	// User manually upgraded
@@ -158,28 +158,28 @@ BOOL CVersionChecker::ExecuteRequest()
 {
 	// Legacy SourceForge / GetEnvy HTTP manifests are disabled (#535). A secure
 	// GitHub Releases updater belongs in a dedicated follow-up PR.
-	if ( ! VersionCheckNetworkRequestsAllowed() )
+	if (!VersionCheckNetworkRequestsAllowed())
 		return FALSE;
 
 	// Response: Version=1.0&Name=Envy.1.0.exe&Size=10009496&Date=...&SHA1=...
 
-	if ( UPDATE_URL[ 0 ] == L'\0' && UPDATE_URL_ALT[ 0 ] == L'\0' )
+	if (UPDATE_URL[0] == L'\0' && UPDATE_URL_ALT[0] == L'\0')
 		return FALSE;
 
 	BOOL bSuccess = FALSE;
-	if ( UPDATE_URL[ 0 ] != L'\0' )
+	if (UPDATE_URL[0] != L'\0')
 	{
-		theApp.Message( MSG_DEBUG | MSG_FACILITY_OUTGOING, L"[VersionChecker] Request: %s", UPDATE_URL );
+		theApp.Message(MSG_DEBUG | MSG_FACILITY_OUTGOING, L"[VersionChecker] Request: %s", UPDATE_URL);
 		m_pRequest.LimitContentLength(VERSION_CHECK_HTTP_RESPONSE_MAX);
-		if ( m_pRequest.SetURL( UPDATE_URL ) && m_pRequest.Execute( false ) )
+		if (m_pRequest.SetURL(UPDATE_URL) && m_pRequest.Execute(false))
 		{
 			int nStatusCode = m_pRequest.GetStatusCode();
-			if ( nStatusCode >= 200 && nStatusCode < 300 )
+			if (nStatusCode >= 200 && nStatusCode < 300)
 				bSuccess = TRUE;
 		}
 	}
 
-	if ( ! bSuccess && UPDATE_URL_ALT[ 0 ] != L'\0' )
+	if (!bSuccess && UPDATE_URL_ALT[0] != L'\0')
 	{
 		theApp.Message( MSG_DEBUG | MSG_FACILITY_OUTGOING, L"[VersionChecker] Request: %s", UPDATE_URL_ALT );
 		m_pRequest.LimitContentLength(VERSION_CHECK_HTTP_RESPONSE_MAX);
@@ -320,7 +320,7 @@ BOOL CVersionChecker::CheckUpgradeHash(const CLibraryFile* pFile)
 
 	// SHA-1 in UpgradeSHA1 is not an authenticity mechanism for launching an
 	// installer. Refuse until a signed/GitHub Releases path replaces this.
-	if ( ! VersionCheckSha1UpgradeAuthenticityTrusted() )
+	if (!VersionCheckSha1UpgradeAuthenticityTrusted())
 		return FALSE;
 
 	CEnvyFile oFilter;
