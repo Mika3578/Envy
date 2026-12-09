@@ -73,7 +73,7 @@ jobs:
           psp() { printf '{"tool_name":"PowerShell","tool_input":{"command":"%s"}}' "$1"; }
           full=$PATH
           nopy=/usr/bin
-          win=$(cygpath -u "$WINDIR")
+          win=$(cygpath -u "$(cygpath -W)")
           wa=$(cygpath -u "$LOCALAPPDATA")/Microsoft/WindowsApps
 
           case_ "python: Bash force push blocked" 2 "$full" "$claude_cmd" "$(bashp 'git push --force origin x')"
@@ -87,7 +87,12 @@ jobs:
 
           # Real py.exe with no matching Python 3 runtime (PY_PYTHON3 names one that
           # is not installed). Precondition, fixed wrapper, then the previous wrapper.
-          if PATH="$nopy:$win" PY_PYTHON3=3.99 py -3 -c pass >/dev/null 2>&1; then
+          pyexe=$(PATH="$nopy:$win" command -v py)
+          echo "INFO  py on the no-Python PATH: ${pyexe:-not found}; python: $(PATH="$nopy:$win" command -v python || echo none)"
+          echo "INFO  PY_PYTHON3=3.99 py -3: $(PATH="$nopy:$win" PY_PYTHON3=3.99 py -3 -c pass 2>&1 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
+          if [[ -z $pyexe ]]; then
+          	echo "FAIL  py launcher without runtime: py.exe not on the test PATH"; fail=$((fail + 1)); total=$((total + 1))
+          elif PATH="$nopy:$win" PY_PYTHON3=3.99 py -3 -c pass >/dev/null 2>&1; then
           	echo "SKIP  py launcher without runtime: py -3 still runs with PY_PYTHON3=3.99"
           else
           	case_ "py launcher without runtime: push refused" 2 "$nopy:$win" "$claude_cmd" "$(bashp 'git push origin x')" PY_PYTHON3=3.99
@@ -98,6 +103,7 @@ jobs:
 
           # Real Store aliases, when the image has them.
           if ls "$wa"/python*.exe >/dev/null 2>&1; then
+          	echo "INFO  python on the alias PATH: $(PATH="$nopy:$wa" command -v python); output: $(PATH="$nopy:$wa" python -c pass 2>&1 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
           	if PATH="$nopy:$wa" python -c pass >/dev/null 2>&1; then
           		echo "SKIP  Store alias runs a real Python here"
           	else
