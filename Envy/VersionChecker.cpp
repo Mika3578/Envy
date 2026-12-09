@@ -147,23 +147,23 @@ BOOL CVersionChecker::ExecuteRequest()
 {
 	// UPDATE_URL is empty after the getenvy.com removal (#580). Do not fall
 	// back to SourceForge/GetEnvy. Full auto-check disable is #535 / PR #638.
-	if ( UPDATE_URL[ 0 ] == L'\0' && UPDATE_URL_ALT[ 0 ] == L'\0' )
+	if (UPDATE_URL[0] == L'\0' && UPDATE_URL_ALT[0] == L'\0')
 		return FALSE;
 
 	BOOL bSuccess = FALSE;
-	if ( UPDATE_URL[ 0 ] != L'\0' )
+	if (UPDATE_URL[0] != L'\0')
 	{
-		theApp.Message( MSG_DEBUG | MSG_FACILITY_OUTGOING, L"[VersionChecker] Request: %s", UPDATE_URL );
+		theApp.Message(MSG_DEBUG | MSG_FACILITY_OUTGOING, L"[VersionChecker] Request: %s", UPDATE_URL);
 		m_pRequest.LimitContentLength(VERSION_CHECK_HTTP_RESPONSE_MAX);
-		if ( m_pRequest.SetURL( UPDATE_URL ) && m_pRequest.Execute( false ) )
+		if (m_pRequest.SetURL(UPDATE_URL) && m_pRequest.Execute(false))
 		{
 			int nStatusCode = m_pRequest.GetStatusCode();
-			if ( nStatusCode >= 200 && nStatusCode < 300 )
+			if (nStatusCode >= 200 && nStatusCode < 300)
 				bSuccess = TRUE;
 		}
 	}
 
-	if ( ! bSuccess && UPDATE_URL_ALT[ 0 ] != L'\0' )
+	if (!bSuccess && UPDATE_URL_ALT[0] != L'\0')
 	{
 		theApp.Message( MSG_DEBUG | MSG_FACILITY_OUTGOING, L"[VersionChecker] Request: %s", UPDATE_URL_ALT );
 		m_pRequest.LimitContentLength(VERSION_CHECK_HTTP_RESPONSE_MAX);
