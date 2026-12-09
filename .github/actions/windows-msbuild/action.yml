@@ -366,10 +366,7 @@ runs:
         $testSummary = if (Test-Path -LiteralPath $tests) { (Select-String -LiteralPath $tests -Pattern 'Total:\s*\d+\s+Passed:\s*\d+\s+Failed:\s*\d+' | Select-Object -Last 1).Matches.Value } else { 'NOT_RUN' }
         $smokeReport = Join-Path $env:RUNNER_TEMP 'startup-smoke.json'
         $smoke = if (Test-Path -LiteralPath $smokeReport) { (Get-Content -LiteralPath $smokeReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
-        foreach ($name in 'startup-smoke.json', 'startup-smoke.envy.log') {
-          $file = Join-Path $env:RUNNER_TEMP $name
-          if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination artifacts }
-        }
+        Get-ChildItem -LiteralPath $env:RUNNER_TEMP -Filter 'startup-smoke*' -File | Copy-Item -Destination artifacts
         $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
         $msvcFile = Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
         $msvc = if (Test-Path -LiteralPath $msvcFile) { (Get-Content -LiteralPath $msvcFile -Raw).Trim() } else { 'unknown' }
@@ -406,8 +403,7 @@ runs:
         name: envy-${{ inputs.platform }}-${{ inputs.configuration }}
         path: |
           artifacts/artifact-provenance.json
-          artifacts/startup-smoke.json
-          artifacts/startup-smoke.envy.log
+          artifacts/startup-smoke*
           artifacts/portable/**
           artifacts/setup/**
         if-no-files-found: error
