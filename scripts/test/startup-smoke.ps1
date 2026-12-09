@@ -28,6 +28,18 @@
   upgraded profile that had automatic update checks on, and checks that Envy
   turns it off without contacting a legacy update host.
 
+  -Scenario private-torrent-lsd opens a private (BEP 27) and a public test
+  torrent and sends BEP 14 local service discovery announces for both from
+  the loopback, each naming its own loopback listener. The private torrent
+  must not connect to a peer it learned through LSD; the public torrent is
+  the control that shows the announces reach Envy. Each torrent's tracker is
+  a loopback listener too: an announce there shows the torrent was active.
+  Opening a torrent connects, so this scenario turns Gnutella, Gnutella2,
+  eDonkey and DHT off, lets the loopback peers through (IgnoreOwnIP and
+  IgnoreOwnUDP off) and limits the firewall rule to non-loopback addresses.
+  Without both a tracker announce from the private torrent and a connection
+  from the public one, the result is NOT_RUN.
+
   Each check is PASS, FAIL or NOT_RUN. The script exits 1 when any check
   fails. A PASS proves startup, responsiveness, clean shutdown and settings
   persistence on this runner only; it is not a functional or network test.
@@ -42,7 +54,8 @@ param(
 	[int] $StartupTimeoutSec = 90,
 	[int] $RunSeconds = 15,
 	[int] $CloseTimeoutSec = 90,
-	[ValidateSet('fresh', 'legacy-update-profile')] [string] $Scenario = 'fresh',
+	[ValidateSet('fresh', 'legacy-update-profile', 'private-torrent-lsd')] [string] $Scenario = 'fresh',
+	[int] $LsdSeconds = 150,
 	[string] $ForbiddenHostPattern = '(^|\.)(getenvy\.com|sf\.net|sourceforge\.net)$|^raw\.githubusercontent\.com$',
 	[switch] $KeepProfile
 )
@@ -58,11 +71,14 @@ $checks = [System.Collections.Generic.List[object]]::new()
 $runs = [System.Collections.Generic.List[object]]::new()
 $started = [System.Collections.Generic.List[int]]::new()  # every PID this script started
 $script:logOffset = 0
+$lsdScenario = $Scenario -eq 'private-torrent-lsd'
+$lsdCheck = 'private torrent ignores LSD peers'
 
 # Log lines the seeded settings must prevent, and lines recorded as data:
 # with an empty host cache Envy queries discovery services while loading it,
-# whether or not it connects.
-$forbiddenPattern = 'Firewall setup for|Update: |Connecting to'
+# whether or not it connects. Opening a torrent connects on purpose.
+$forbiddenPattern = if ($lsdScenario) { 'Firewall setup for|Update: ' } else { 'Firewall setup for|Update: |Connecting to' }
+$forbiddenLabel = if ($lsdScenario) { 'no update check or firewall change' } else { 'no connect, update check or firewall change' }
 $discoveryPattern = 'Querying discovery service|GWebCache transaction'
 $urlHostPattern = '\b[a-z][a-z0-9+.-]*://(?<host>[a-z0-9.-]+)'
 
@@ -92,6 +108,137 @@ function Get-EnvyValue([string] $Section, [string] $Name) {
 	return $item.$Name
 }
 
+function Set-EnvyString([string] $Section, [string] $Name, [string] $Value) {
+	$path = "$regKey\$Section"
+	if (-not (Test-Path -LiteralPath $path)) { New-Item -Path $path -Force | Out-Null }
+	New-ItemProperty -Path $path -Name $Name -PropertyType String -Value $Value -Force | Out-Null
+}
+
+# --- private-torrent-lsd: test torrents, LSD announces, loopback listeners ---
+$ascii = [Text.Encoding]::ASCII
+
+function Join-Bytes([object[]] $Parts) {
+	$stream = [IO.MemoryStream]::new()
+	foreach ($part in $Parts) {
+		[byte[]] $bytes = if ($part -is [string]) { $ascii.GetBytes($part) } else { $part }
+		$stream.Write($bytes, 0, $bytes.Length)
+	}
+	return , $stream.ToArray()
+}
+
+function ConvertTo-BencodedString([byte[]] $Bytes) { return , (Join-Bytes @("$($Bytes.Length):", $Bytes)) }
+
+# Single-file torrent with keys in byte order and random piece hashes, so no
+# peer can ever complete it. Returns the infohash as lowercase hex.
+function New-TestTorrent([string] $Path, [string] $Name, [string] $Announce, [bool] $Private) {
+	$pieceLength = 262144
+	$info = @('d', '6:length', "i$(4 * $pieceLength)e", '4:name', (ConvertTo-BencodedString $ascii.GetBytes($Name)),
+		'12:piece length', "i$($pieceLength)e", '6:pieces', (ConvertTo-BencodedString ([Security.Cryptography.RandomNumberGenerator]::GetBytes(20 * 4))))
+	if ($Private) { $info += @('7:private', 'i1e') }
+	[byte[]] $infoBytes = Join-Bytes ($info + 'e')
+	[IO.File]::WriteAllBytes($Path, (Join-Bytes @('d', '8:announce', (ConvertTo-BencodedString $ascii.GetBytes($Announce)), '4:info', $infoBytes, 'e')))
+	return [Convert]::ToHexString([Security.Cryptography.SHA1]::HashData($infoBytes)).ToLowerInvariant()
+}
+
+function New-LsdAnnounce([string] $InfoHash, [int] $Port) {
+	return , $ascii.GetBytes("BT-SEARCH * HTTP/1.1`r`nHost: 239.192.152.143:6771`r`nPort: $Port`r`nInfohash: $InfoHash`r`n`r`n`r`n")
+}
+
+# Accept one pending connection and read what the client sends first. A
+# tracker request gets an empty peer list; a peer gets nothing and is closed.
+function Receive-LoopbackConnection([Net.Sockets.TcpListener] $Listener, [bool] $Tracker) {
+	$client = $Listener.AcceptTcpClient()
+	try {
+		$stream = $client.GetStream()
+		$stream.ReadTimeout = 3000
+		$buffer = [byte[]]::new(4096)
+		$count = 0
+		try {
+			while ($count -lt $buffer.Length) {
+				$read = $stream.Read($buffer, $count, $buffer.Length - $count)
+				if ($read -le 0) { break }
+				$count += $read
+				if ($Tracker -and $ascii.GetString($buffer, 0, $count).Contains("`r`n`r`n")) { break }
+				if (-not $Tracker -and $count -ge 68) { break }
+			}
+		} catch {
+			# Read timeout or reset: keep what arrived.
+		}
+		if ($Tracker) {
+			$body = 'd8:completei0e10:incompletei0e8:intervali1800e5:peers0:e'
+			$reply = $ascii.GetBytes("HTTP/1.0 200 OK`r`nContent-Type: text/plain`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n$body")
+			try { $stream.Write($reply, 0, $reply.Length) } catch { }
+			$line = ($ascii.GetString($buffer, 0, $count) -split "`r`n")[0]
+			return ($line -replace '(?<=[?&]peer_id=)[^&\s]*', '...')
+		}
+		if ($count -ge 48 -and $ascii.GetString($buffer, 0, 20) -eq "`u{13}BitTorrent protocol") {
+			return 'plaintext handshake for ' + [Convert]::ToHexString($buffer, 28, 20).ToLowerInvariant()
+		}
+		return "$count byte(s), not a plaintext handshake (MSE/PE)"
+	} finally {
+		$client.Dispose()
+	}
+}
+
+# Run 1 of private-torrent-lsd, while Envy runs with the private torrent open:
+# open the public control over DDE, as the Windows shell does (reopened until
+# its tracker sees it; Envy leaves a loaded torrent as is), then announce both
+# torrents over LSD every two seconds. Stops when the public control has
+# connected and 30 more seconds have passed, or after LsdSeconds. A second
+# Envy.exe cannot open it: the running instance only tests a path passed on
+# (CMainWnd::OnCopyData calls CEnvyApp::Open with bTest = TRUE).
+function Invoke-LsdProbe([Diagnostics.Process] $Process) {
+	$udp = [Net.Sockets.UdpClient]::new()
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	$nextAnnounce = 0.0
+	$nextOpen = 0.0
+	$publicAt = $null
+	$privateTorrent = $lsd.torrents['private']
+	$publicTorrent = $lsd.torrents['public']
+	try {
+		while ($clock.Elapsed.TotalSeconds -lt $LsdSeconds -and -not $Process.HasExited) {
+			$now = $clock.Elapsed.TotalSeconds
+			if ($publicTorrent.tracker_requests.Count -eq 0 -and $now -ge $nextOpen) {
+				$lsd.public_opens += "DDE $([EnvySmoke.Dde]::Execute('Envy', 'ENVYFORMAT', $publicTorrent.path, 10000)) at $([math]::Round($now)) s"
+				$nextOpen = $now + 20
+			}
+			if ($now -ge $nextAnnounce) {
+				foreach ($torrent in $privateTorrent, $publicTorrent) {
+					$bytes = New-LsdAnnounce $torrent.infohash $torrent.peer_port
+					foreach ($port in $lsd.udp_ports) { [void]$udp.Send($bytes, $bytes.Length, '127.0.0.1', $port) }
+				}
+				$lsd.announce_rounds++
+				$nextAnnounce = $now + 2
+			}
+			foreach ($kind in 'private', 'public') {
+				$torrent = $lsd.torrents[$kind]
+				while ($lsdListeners["$kind-tracker"].Pending()) { $torrent.tracker_requests.Add((Receive-LoopbackConnection $lsdListeners["$kind-tracker"] $true)) }
+				while ($lsdListeners["$kind-peer"].Pending()) { $torrent.peer_connections.Add("$([math]::Round($clock.Elapsed.TotalSeconds)) s: " + (Receive-LoopbackConnection $lsdListeners["$kind-peer"] $false)) }
+			}
+			if ($null -eq $publicAt -and $publicTorrent.peer_connections.Count) { $publicAt = $clock.Elapsed.TotalSeconds }
+			if ($null -ne $publicAt -and ($privateTorrent.peer_connections.Count -or $clock.Elapsed.TotalSeconds -ge $publicAt + 30)) { break }
+			Start-Sleep -Milliseconds 200
+		}
+	} finally {
+		$udp.Dispose()
+	}
+	$lsd.seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
+	$lsd.public_first_connection_seconds = if ($null -ne $publicAt) { [math]::Round($publicAt, 1) } else { $null }
+}
+
+function Add-LsdCheck {
+	$privateTorrent = $lsd.torrents['private']
+	$publicTorrent = $lsd.torrents['public']
+	$counts = "private: $($privateTorrent.tracker_requests.Count) tracker request(s), $($privateTorrent.peer_connections.Count) LSD peer connection(s); public: $($publicTorrent.tracker_requests.Count) and $($publicTorrent.peer_connections.Count); $($lsd.announce_rounds) announce round(s) in $($lsd.seconds) s"
+	if ($privateTorrent.peer_connections.Count) {
+		Add-Check $lsdCheck 'FAIL' "the private torrent connected to a peer it learned through LSD ($counts; first: $($privateTorrent.peer_connections[0]))"
+	} elseif ($publicTorrent.peer_connections.Count -and $privateTorrent.tracker_requests.Count) {
+		Add-Check $lsdCheck 'PASS' "public control connected after $($lsd.public_first_connection_seconds) s; the active private torrent connected to no LSD peer ($counts)"
+	} else {
+		Add-Check $lsdCheck 'NOT_RUN' "inconclusive: needs a tracker request from the private torrent and an LSD connection from the public control ($counts)"
+	}
+}
+
 Add-Type -Namespace EnvySmoke -Name Win32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
@@ -102,6 +249,45 @@ Add-Type -Namespace EnvySmoke -Name Win32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
 public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+'@
+
+# DDE client for Envy's DDE server (service "Envy", topic "ENVYFORMAT"), which
+# opens a file in the running instance as the Windows shell does.
+Add-Type -Namespace EnvySmoke -Name Dde -MemberDefinition @'
+public delegate IntPtr DdeCallback(uint type, uint format, IntPtr conv, IntPtr hsz1, IntPtr hsz2, IntPtr data, IntPtr data1, IntPtr data2);
+[DllImport("user32.dll")] static extern uint DdeInitializeW(ref uint instance, DdeCallback callback, uint flags, uint reserved);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr DdeCreateStringHandleW(uint instance, string text, int codePage);
+[DllImport("user32.dll")] static extern bool DdeFreeStringHandle(uint instance, IntPtr hsz);
+[DllImport("user32.dll")] static extern IntPtr DdeConnect(uint instance, IntPtr service, IntPtr topic, IntPtr context);
+[DllImport("user32.dll")] static extern IntPtr DdeClientTransaction(byte[] data, uint length, IntPtr conv, IntPtr item, uint format, uint type, uint timeout, out uint result);
+[DllImport("user32.dll")] static extern bool DdeDisconnect(IntPtr conv);
+[DllImport("user32.dll")] static extern uint DdeGetLastError(uint instance);
+[DllImport("user32.dll")] static extern bool DdeUninitialize(uint instance);
+static readonly DdeCallback Ignore = (type, format, conv, hsz1, hsz2, data, data1, data2) => IntPtr.Zero;
+public static string Execute(string service, string topic, string command, uint timeoutMs) {
+	uint instance = 0;
+	uint error = DdeInitializeW(ref instance, Ignore, 0x10 /* APPCMD_CLIENTONLY */, 0);
+	if (error != 0) return "DdeInitialize error 0x" + error.ToString("X");
+	IntPtr hszService = DdeCreateStringHandleW(instance, service, 1200 /* CP_WINUNICODE */);
+	IntPtr hszTopic = DdeCreateStringHandleW(instance, topic, 1200);
+	try {
+		IntPtr conv = DdeConnect(instance, hszService, hszTopic, IntPtr.Zero);
+		if (conv == IntPtr.Zero) return "DdeConnect error 0x" + DdeGetLastError(instance).ToString("X");
+		try {
+			// Envy copies the bytes as they come: send the terminating null.
+			byte[] data = System.Text.Encoding.Unicode.GetBytes(command + "\0");
+			uint result;
+			IntPtr done = DdeClientTransaction(data, (uint)data.Length, conv, IntPtr.Zero, 0, 0x4050 /* XTYP_EXECUTE */, timeoutMs, out result);
+			return done != IntPtr.Zero ? "accepted" : "DdeClientTransaction error 0x" + DdeGetLastError(instance).ToString("X");
+		} finally {
+			DdeDisconnect(conv);
+		}
+	} finally {
+		DdeFreeStringHandle(instance, hszService);
+		DdeFreeStringHandle(instance, hszTopic);
+		DdeUninitialize(instance);
+	}
+}
 '@
 
 # Top-level windows of one process: handle, class, title, visible, enabled.
@@ -208,7 +394,7 @@ function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 	$fatal = @($lines | Select-String -Pattern 'access violation|unhandled exception')
 	Add-Check "run $Run debug log" ($(if ($lines.Count -gt 0 -and $fatal.Count -eq 0) { 'PASS' } else { 'FAIL' })) "$($lines.Count) line(s), $($fatal.Count) access-violation or unhandled-exception line(s)"
 	$forbidden = @($lines | Select-String -Pattern $forbiddenPattern)
-	Add-Check "run $Run no connect, update check or firewall change" ($(if ($forbidden.Count -eq 0) { 'PASS' } else { 'FAIL' })) ("{0} line(s){1}" -f $forbidden.Count, $(if ($forbidden.Count) { ': ' + $forbidden[0].Line.Trim() } else { '' }))
+	Add-Check "run $Run $forbiddenLabel" ($(if ($forbidden.Count -eq 0) { 'PASS' } else { 'FAIL' })) ("{0} line(s){1}" -f $forbidden.Count, $(if ($forbidden.Count) { ': ' + $forbidden[0].Line.Trim() } else { '' }))
 	$report.discovery_queries += @($lines | Select-String -Pattern $discoveryPattern | ForEach-Object { "run ${Run}: " + $_.Line.Trim() })
 
 	# Outbound: every host the run resolved or logged, against the forbidden list.
@@ -229,9 +415,9 @@ function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 	}
 }
 
-function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[]] $ShippedDlls) {
+function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[]] $ShippedDlls, [string[]] $Arguments = @(), [scriptblock] $WhileRunning = $null) {
 	$run = [ordered]@{ index = $Index; pid = $null; started = (Get-Date); startup_seconds = $null; exit_code = $null; close = $null; windows = $null; modules = $null }
-	$process = Start-Process -FilePath $Exe -ArgumentList '-nowarn', '-nosplash' -WorkingDirectory $WorkDir -PassThru
+	$process = Start-Process -FilePath $Exe -ArgumentList (@('-nowarn', '-nosplash') + $Arguments) -WorkingDirectory $WorkDir -PassThru
 	$null = $process.Handle  # keep the handle so ExitCode stays readable
 	$run.pid = $process.Id
 	$started.Add($process.Id)
@@ -274,6 +460,11 @@ function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[
 		}
 	}
 	Add-Check "run $Index alive and responsive" $verdict $detail
+	if ($WhileRunning -and -not $process.HasExited) {
+		& $WhileRunning $process
+		$alive = (-not $process.HasExited) -and (Test-Responsive $main.handle)
+		Add-Check "run $Index alive and responsive after the scenario" ($(if ($alive) { 'PASS' } else { 'FAIL' })) $(if ($process.HasExited) { "exited with code 0x{0:X8}" -f $process.ExitCode } elseif ($alive) { 'answered WM_NULL' } else { 'no answer to WM_NULL within 5 s' })
+	}
 	if ($process.HasExited) {
 		$run.exit_code = $process.ExitCode
 		return $run
@@ -343,6 +534,9 @@ $report = [ordered]@{
 	discovery_queries = @()
 	outbound = [ordered]@{ forbidden_host_pattern = $ForbiddenHostPattern; monitor = $monitor; runs = @() }
 }
+$lsd = [ordered]@{ udp_ports = @(); torrents = [ordered]@{}; public_opens = @(); announce_rounds = 0; seconds = 0; public_first_connection_seconds = $null }
+$lsdListeners = @{}
+if ($lsdScenario) { $report.lsd = $lsd }
 
 try {
 	# Offline, dialog-free first start: ordinary settings, written as DWORDs
@@ -359,7 +553,50 @@ try {
 		@('VersionCheck', 'UpdateCheck', $(if ($Scenario -eq 'legacy-update-profile') { 1 } else { 0 })),
 		@('', 'DebugLog', 1)
 	)
-	foreach ($s in $seed) { Set-EnvyDword $s[0] $s[1] $s[2] }
+	if ($lsdScenario) {
+		# One loopback listener per torrent tracker and per LSD peer, then a
+		# free port for Envy itself: a source on Envy's own port is rejected.
+		foreach ($name in 'private-tracker', 'private-peer', 'public-tracker', 'public-peer') {
+			$lsdListeners[$name] = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+			$lsdListeners[$name].Start()
+		}
+		$free = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Any, 0)
+		$free.Start()
+		$inPort = $free.LocalEndpoint.Port
+		$free.Stop()
+		$lsd.udp_ports = @(6771, $inPort)  # the BEP 14 port and Envy's own UDP port
+		$lsdDir = Join-Path $work 'lsd-test'
+		foreach ($dir in 'Incomplete', 'Downloads', 'Torrents') { New-Item -ItemType Directory -Path (Join-Path $lsdDir $dir) -Force | Out-Null }
+		foreach ($kind in 'private', 'public') {
+			$path = Join-Path $lsdDir "envy-lsd-$kind.torrent"
+			$trackerPort = $lsdListeners["$kind-tracker"].LocalEndpoint.Port
+			$lsd.torrents[$kind] = [ordered]@{
+				path = $path
+				infohash = New-TestTorrent $path "envy-lsd-$kind-$tag.bin" "http://127.0.0.1:$trackerPort/announce" ($kind -eq 'private')
+				tracker_port = $trackerPort
+				peer_port = $lsdListeners["$kind-peer"].LocalEndpoint.Port
+				tracker_requests = [System.Collections.Generic.List[string]]::new()
+				peer_connections = [System.Collections.Generic.List[string]]::new()
+			}
+		}
+		$seed += @(
+			@('Connection', 'InPort', $inPort),
+			@('Connection', 'RandomPort', 0),
+			# Loopback peers count as this host's own address otherwise.
+			@('Connection', 'IgnoreOwnIP', 0),
+			@('Connection', 'IgnoreOwnUDP', 0),
+			# Opening a torrent connects: keep every other network off.
+			@('Gnutella1', 'EnableAlways', 0),
+			@('Gnutella2', 'EnableAlways', 0),
+			@('eDonkey', 'EnableAlways', 0),
+			@('BitTorrent', 'EnableDHT', 0),
+			@('Downloads', 'ShowMonitorURLs', 0),
+			@('Downloads', 'IncompletePath', (Join-Path $lsdDir 'Incomplete')),
+			@('Downloads', 'CompletePath', (Join-Path $lsdDir 'Downloads')),
+			@('Downloads', 'TorrentPath', (Join-Path $lsdDir 'Torrents'))
+		)
+	}
+	foreach ($s in $seed) { if ($s[2] -is [string]) { Set-EnvyString $s[0] $s[1] $s[2] } else { Set-EnvyDword $s[0] $s[1] $s[2] } }
 	$unseeded = @($seed | Where-Object { (Get-EnvyValue $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[0])\$($_[1])" })
 	Add-Check 'test profile seeded' ($(if ($unseeded.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($unseeded.Count) { "not stored: $($unseeded -join ', ')" } else { "$($seed.Count) offline, dialog-free settings stored" })
 
@@ -367,11 +604,13 @@ try {
 	$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 	$firewallOn = $admin -and @(Get-NetFirewallProfile | Where-Object { "$($_.Enabled)" -eq 'True' }).Count -eq 3
 	if ($firewallOn) {
+		# The LSD scenario talks to Envy over the loopback only.
+		$remote = if ($lsdScenario) { @('1.0.0.0-126.255.255.255', '128.0.0.0-255.255.255.255', '::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff') } else { @('Any') }
 		foreach ($direction in 'Outbound', 'Inbound') {
-			New-NetFirewallRule -DisplayName $ruleName -Direction $direction -Program $exe -Action Block | Out-Null
+			New-NetFirewallRule -DisplayName $ruleName -Direction $direction -Program $exe -RemoteAddress $remote -Action Block | Out-Null
 		}
 		$ruleAdded = $true
-		Add-Check 'network blocked for the tested Envy.exe' 'PASS' "firewall rule $ruleName blocks it in both directions (DNS goes through the system resolver)"
+		Add-Check 'network blocked for the tested Envy.exe' 'PASS' ("firewall rule $ruleName blocks it in both directions{0} (DNS goes through the system resolver)" -f $(if ($lsdScenario) { ' for every non-loopback address' } else { '' }))
 	} else {
 		Add-Check 'network blocked for the tested Envy.exe' 'NOT_RUN' $(if ($admin) { 'a Windows firewall profile is off' } else { 'not elevated' })
 	}
@@ -381,7 +620,12 @@ try {
 	# Never start Envy on a profile that might connect or show first-run dialogs.
 	if ($unseeded.Count -eq 0) {
 		$dataDir = Join-Path $work 'Data'
-		$runs.Add((Invoke-EnvyRun 1 $exe $work $shipped))
+		if ($lsdScenario) {
+			$runs.Add((Invoke-EnvyRun 1 $exe $work $shipped @("`"$($lsd.torrents['private'].path)`"") { param($p) Invoke-LsdProbe $p }))
+			Add-LsdCheck
+		} else {
+			$runs.Add((Invoke-EnvyRun 1 $exe $work $shipped))
+		}
 		$firstFiles = @(if (Test-Path -LiteralPath $dataDir) { Get-ChildItem -LiteralPath $dataDir -File | ForEach-Object { $_.Name } | Sort-Object })
 		$report.data_files = $firstFiles
 		$smart = Get-EnvyValue 'Settings' 'SmartVersion'
@@ -408,6 +652,7 @@ finally {
 		$left = Get-Process -Id $id -ErrorAction SilentlyContinue
 		if ($left) { $left.Kill() }
 	}
+	foreach ($listener in $lsdListeners.Values) { $listener.Stop() }
 	if ($ruleAdded) { Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue }
 	Restore-OutboundMonitoring
 	if (-not $KeepProfile) {
@@ -416,6 +661,8 @@ finally {
 	}
 	$failed = @($checks | Where-Object { $_.result -eq 'FAIL' })
 	$report.result = if ($checks.Count -gt 0 -and $failed.Count -eq 0) { 'PASS' } else { 'FAIL' }
+	# The LSD scenario passes only on its own verdict.
+	if ($lsdScenario -and $report.result -eq 'PASS' -and -not @($checks | Where-Object { $_.name -eq $lsdCheck -and $_.result -eq 'PASS' })) { $report.result = 'NOT_RUN' }
 	$report.finished_utc = [DateTime]::UtcNow.ToString('o')
 	$report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ReportPath -Encoding utf8
 	if ($env:GITHUB_STEP_SUMMARY) {
@@ -425,7 +672,7 @@ finally {
 		$summary = @("### Startup smoke test ($Platform, $Scenario): $($report.result)", '', '| Check | Result | Detail |', '| --- | --- | --- |') + $rows +
 			@('', 'Outbound activity of the tested process (DNS-Client log, Filtering Platform audit):') + $outboundRows +
 			@('', "Discovery queries logged while loading the empty host cache: $(@($report.discovery_queries).Count) (listed in the JSON report).",
-				'Startup, responsiveness, clean shutdown and persistence only; not a functional or network test.')
+				$(if ($lsdScenario) { 'Run 1 also checks that a private torrent ignores LSD peers announced from the loopback (BEP 27/BEP 14); trackers, DHT and PEX are not covered.' } else { 'Startup, responsiveness, clean shutdown and persistence only; not a functional or network test.' }))
 		[IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, ($summary -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 	}
 }
