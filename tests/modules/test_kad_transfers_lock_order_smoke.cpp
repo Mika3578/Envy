@@ -20,33 +20,23 @@
 
 static bool test_kad_lock_order_transfers_before_kad()
 {
-	return KadLockOrderTransfersBeforeKad()
-		&& KAD_LOCK_ORDER_TRANSFERS == 1
-		&& KAD_LOCK_ORDER_KAD == 2;
+	return KadLockOrderTransfersBeforeKad() && KAD_LOCK_ORDER_TRANSFERS == 1 && KAD_LOCK_ORDER_KAD == 2;
 }
 
 static bool test_source_delivery_refused_while_kad_held()
 {
-	return !KadSourceDeliveryAllowed(true)
-		&& KadMustDeferSourceDelivery(true)
-		&& KadSourceDeliveryAllowed(false)
-		&& !KadMustDeferSourceDelivery(false);
+	return !KadSourceDeliveryAllowed(true) && KadMustDeferSourceDelivery(true) && KadSourceDeliveryAllowed(false) && !KadMustDeferSourceDelivery(false);
 }
 
 static bool test_outstanding_mutation_requires_kad_lock()
 {
-	return KadMayMutateOutstandingRequests(true)
-		&& !KadMayMutateOutstandingRequests(false);
+	return KadMayMutateOutstandingRequests(true) && !KadMayMutateOutstandingRequests(false);
 }
 
 static bool test_kad_file_hash_input_validation()
 {
 	unsigned char hash[16] = {};
-	return !KadFileHashAcceptable(nullptr, 16u)
-		&& !KadFileHashAcceptable(hash, 0u)
-		&& !KadFileHashAcceptable(hash, 15u)
-		&& !KadFileHashAcceptable(hash, 17u)
-		&& KadFileHashAcceptable(hash, 16u);
+	return !KadFileHashAcceptable(nullptr, 16u) && !KadFileHashAcceptable(hash, 0u) && !KadFileHashAcceptable(hash, 15u) && !KadFileHashAcceptable(hash, 17u) && KadFileHashAcceptable(hash, 16u);
 }
 
 static bool test_kad_section_hold_tracks_nested_ownership()
@@ -81,17 +71,18 @@ static bool test_corrected_kad_transfers_order_completes()
 {
 	std::mutex transfers;
 	std::mutex kad;
-	std::atomic<int> finished{0};
-	std::atomic<bool> deliveredWhileHeld{false};
+	std::atomic<int> finished{ 0 };
+	std::atomic<bool> deliveredWhileHeld{ false };
 
-	std::thread transfersWork([&] {
+	std::thread transfersWork([&]
+	                          {
 		std::lock_guard<std::mutex> transfersLock(transfers);
 		std::this_thread::sleep_for(std::chrono::milliseconds(40));
 		std::lock_guard<std::mutex> kadLock(kad);
-		finished.fetch_add(1);
-	});
+		finished.fetch_add(1); });
 
-	std::thread kadWork([&] {
+	std::thread kadWork([&]
+	                    {
 		const bool defer = [&] {
 			std::lock_guard<std::mutex> kadLock(kad);
 			KadSectionHoldScope hold;
@@ -104,8 +95,7 @@ static bool test_corrected_kad_transfers_order_completes()
 		{
 			std::lock_guard<std::mutex> transfersLock(transfers);
 			finished.fetch_add(1);
-		}
-	});
+		} });
 
 	transfersWork.join();
 	kadWork.join();
@@ -118,11 +108,12 @@ static bool test_outstanding_hello_and_search_res_serialized()
 {
 	std::mutex tableLock;
 	std::map<unsigned, int> table;
-	std::atomic<unsigned> nextId{1};
-	std::atomic<bool> mutatedUnlocked{false};
-	std::atomic<int> failures{0};
+	std::atomic<unsigned> nextId{ 1 };
+	std::atomic<bool> mutatedUnlocked{ false };
+	std::atomic<int> failures{ 0 };
 
-	std::thread hello([&] {
+	std::thread hello([&]
+	                  {
 		KadSectionHoldScope hold;
 		for (int i = 0; i < 300; ++i)
 		{
@@ -136,10 +127,10 @@ static bool test_outstanding_hello_and_search_res_serialized()
 			table[id] = 7;
 			if (table.size() > 64)
 				table.erase(table.begin());
-		}
-	});
+		} });
 
-	std::thread searchRes([&] {
+	std::thread searchRes([&]
+	                      {
 		KadSectionHoldScope hold;
 		for (int i = 0; i < 300; ++i)
 		{
@@ -160,8 +151,7 @@ static bool test_outstanding_hello_and_search_res_serialized()
 			table[id] = 3;
 			if (table.find(id) == table.end())
 				failures.fetch_add(1);
-		}
-	});
+		} });
 
 	hello.join();
 	searchRes.join();
