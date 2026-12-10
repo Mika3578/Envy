@@ -1,6 +1,15 @@
-UnRAR 5.3.8	Nov.2015
+UnRAR 7.3.2	Oct.2026
 
-NoCrypt-only DLL source from
-www.rarlab.com/rar_add.htm
+DLL source (RAR_NOCRYPT build) from
+https://www.rarlab.com/rar/unrarsrc-7.3.2.tar.gz
+Internal version.hpp reports 7.30 beta 2, dated 2026-10-27.
+RARLAB currently publishes this tree as the UnRAR source package
+(no newer non-beta source was listed on rar_add.htm at replacement time).
 
-DLL currently used by the RARBuilder plugin (optional update).
+Built by UnRARDLL.vcxproj:
+  Release|Win32 -> Unrar.dll
+  Release|x64   -> Unrar64.dll
+
+Consumed by Plugins/RARBuilder (shipped binaries + installer).
+RARBuilder sets ROADOF_SHARED on RAROpenArchiveDataEx so library
+scans keep shared opens after the 7.3.2 default change.
