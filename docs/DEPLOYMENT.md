@@ -31,6 +31,7 @@ Notes:
 - Inno writes each platform setup to repo-root `Builds/` (e.g. `Envy.4.2.0.2.64.Preview.exe` / `Envy.4.2.0.2.32.Preview.exe`); `release.yml` stages exactly one `.exe` from that directory per matrix job, then renames for GitHub Release assets.
 - Inno channel is driven by MSBuild `/p:InstallerAlpha=…` (from the tag: `Preview` / `True` / `False`).
 - Authenticode signing is **not** configured for Preview 2; SmartScreen may warn.
+- LibGFL / GFLImageServices / GFLLibraryBuilder are excluded from default Release builds and Preview 2 binary packages (#404). Formats supported only by GFL will no longer open or generate thumbnails; ImageViewer / MediaImageServices remain available for the formats they support. Installer upgrades remove retired files and matching COM classes for the install directory, not registrations belonging to other installations. Repository snapshots and GitHub's automatic source archives still contain the retained LibGFL files; excluding them from binary packages does not settle their redistribution terms.
 - The in-app `VersionChecker` automatic update channel is **disabled** for Preview 2 (#535): legacy HTTP/SHA-1 manifests are not polled, and stored `UpdateCheck=true` profiles are forced off at `SmartUpgrade`. Download releases from GitHub; a secure updater is a later PR.
 - Releases are created as **draft** so assets can be verified before publish.
 - The automatic pipeline **never** publishes (`draft` stays `true`); a human publishes after smoke tests.
