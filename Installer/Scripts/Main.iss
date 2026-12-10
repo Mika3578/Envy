@@ -290,10 +290,11 @@ Source: "Services\GeoIP\Release x64\GeoIP.dll";   DestDir: "{app}"; Flags: overw
 Source: "Services\GeoIP\Release Win32\GeoIP.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: not Install64Bit
 ;Source: "Data\GeoIP.dat"; DestDir: "{app}\Data"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
 
-Source: "Services\LibGFL\x64\LibGFL340.dll";   DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: Install64Bit
-Source: "Services\LibGFL\Win32\LibGFL340.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: not Install64Bit
-Source: "Services\LibGFL\x64\LibGFL340.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall ; Check: Install64Bit
-Source: "Services\LibGFL\Win32\LibGFL340.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall ; Check: not Install64Bit
+; LibGFL omitted from Preview 2 packages (#404): non-free XnView terms vs AGPL.
+;Source: "Services\LibGFL\x64\LibGFL340.dll";   DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: Install64Bit
+;Source: "Services\LibGFL\Win32\LibGFL340.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: not Install64Bit
+;Source: "Services\LibGFL\x64\LibGFL340.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall ; Check: Install64Bit
+;Source: "Services\LibGFL\Win32\LibGFL340.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall ; Check: not Install64Bit
 
 #else
 
@@ -303,8 +304,8 @@ Source: "Services\SQLite\{#ConfigurationName} {#PlatformName}\SQLite.dll"; DestD
 Source: "Services\GeoIP\{#ConfigurationName} {#PlatformName}\GeoIP.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
 ;Source: "Data\GeoIP.dat"; DestDir: "{app}\Data"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
 Source: "Services\MiniUPnP\{#ConfigurationName} {#PlatformName}\MiniUPnPc.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
-Source: "Services\LibGFL\{#PlatformName}\LibGFL340.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
-Source: "Services\LibGFL\{#PlatformName}\LibGFL340.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall
+;Source: "Services\LibGFL\{#PlatformName}\LibGFL340.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
+;Source: "Services\LibGFL\{#PlatformName}\LibGFL340.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall
 
 #endif
 
@@ -318,10 +319,11 @@ Source: "Plugins\DocumentReader\Release Win32\DocumentReader.dll"; DestDir: "{ap
 Source: "Plugins\ImageViewer\Release x64\ImageViewer.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
 Source: "Plugins\ImageViewer\Release Win32\ImageViewer.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
 
-Source: "Plugins\GFLImageServices\Release x64\GFLImageServices.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
-Source: "Plugins\GFLImageServices\Release Win32\GFLImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
-Source: "Plugins\GFLLibraryBuilder\Release x64\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
-Source: "Plugins\GFLLibraryBuilder\Release Win32\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
+; GFLImageServices / GFLLibraryBuilder omitted (#404 licensing)
+;Source: "Plugins\GFLImageServices\Release x64\GFLImageServices.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
+;Source: "Plugins\GFLImageServices\Release Win32\GFLImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
+;Source: "Plugins\GFLLibraryBuilder\Release x64\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
+;Source: "Plugins\GFLLibraryBuilder\Release Win32\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
 
 Source: "Plugins\MediaImageServices\Release x64\MediaImageServices.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
 Source: "Plugins\MediaImageServices\Release Win32\MediaImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
@@ -370,8 +372,8 @@ Source: "Plugins\DocumentReader\{#ConfigurationName} {#PlatformName}\DocumentRea
 
 Source: "Plugins\ImageViewer\{#ConfigurationName} {#PlatformName}\ImageViewer.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
 
-Source: "Plugins\GFLImageServices\{#ConfigurationName} {#PlatformName}\GFLImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
-Source: "Plugins\GFLLibraryBuilder\{#ConfigurationName} {#PlatformName}\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
+;Source: "Plugins\GFLImageServices\{#ConfigurationName} {#PlatformName}\GFLImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
+;Source: "Plugins\GFLLibraryBuilder\{#ConfigurationName} {#PlatformName}\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
 
 Source: "Plugins\MediaImageServices\{#ConfigurationName} {#PlatformName}\MediaImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
 Source: "Plugins\MediaLibraryBuilder\{#ConfigurationName} {#PlatformName}\MediaLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
@@ -724,7 +726,11 @@ Type: files; Name: "{app}\vc2.dll"
 
 ; Clean up old files from Envy
 Type: files; Name: "{app}\*.pdb"
+; Remove previously shipped LibGFL / GFL plugins on upgrade (#404).
 Type: files; Name: "{app}\LibGFL*.dll"
+Type: files; Name: "{app}\Plugins\LibGFL*.dll"
+Type: files; Name: "{app}\Plugins\GFLImageServices.dll"
+Type: files; Name: "{app}\Plugins\GFLLibraryBuilder.dll"
 Type: files; Name: "{app}\Plugins\WebHook.dll"
 Type: files; Name: "{app}\Plugins\7zx*.dll"
 Type: files; Name: "{app}\Plugins\*.pdb"
@@ -1259,6 +1265,24 @@ end;
 
 // Do Tasks (Pinning, Firewall, Download Paths):
 
+procedure RemoveGflClass(RootKey: Integer; ClassId, DllName: String);
+var
+  ClassKey, ServerPath: String;
+begin
+  ClassKey := 'Software\Classes\CLSID\' + ClassId;
+  if RegQueryStringValue(RootKey, ClassKey + '\InprocServer32', '', ServerPath) then
+    // The CLSID may belong to a different Envy installation.
+    if CompareText(ServerPath, ExpandConstant('{app}\Plugins\') + DllName) = 0 then
+      if not RegDeleteKeyIncludingSubkeys(RootKey, ClassKey) then
+        Log('Could not remove the retired GFL COM class ' + ClassId);
+end;
+
+procedure RemoveGflClasses(RootKey: Integer);
+begin
+  RemoveGflClass(RootKey, '{C9314782-CB91-40B8-B375-F631FF30C1C8}', 'GFLImageServices.dll');
+  RemoveGflClass(RootKey, '{C937FE9E-FC47-49F8-A115-1925D95E1FE5}', 'GFLLibraryBuilder.dll');
+end;
+
 Procedure CurStepChanged(CurStep: TSetupStep);
 var
   InstallFolder: string;
@@ -1270,6 +1294,12 @@ var
   Path: string;
 Begin
   if CurStep=ssPostInstall then begin
+    RemoveGflClasses(HKLM32);
+    RemoveGflClasses(HKCU32);
+    if IsWin64 then begin
+      RemoveGflClasses(HKLM64);
+      RemoveGflClasses(HKCU64);
+    end;
 //  if IsTaskSelected('firewall') then begin
     if (not Installed) then begin
       if WizardSilent = True then begin
