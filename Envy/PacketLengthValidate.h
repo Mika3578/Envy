@@ -114,6 +114,19 @@ inline BOOL GgepItemHasTypeByte(const BYTE* pBuffer, DWORD nLength)
 	return pBuffer != nullptr && nLength >= 1;
 }
 
+// Bytes a sequential CGGEPItem read may copy: the request, clamped to what is
+// left after the read position. Clamping to the whole item length instead
+// copies past the item buffer and overruns the caller's destination as soon as
+// the position is non-zero.
+inline DWORD GgepItemReadableBytes(DWORD nItemLength, DWORD nPosition, int nRequested)
+{
+	if (nRequested <= 0 || nPosition >= nItemLength)
+		return 0;
+	const DWORD nLeft = nItemLength - nPosition;
+	const DWORD nWanted = static_cast<DWORD>(nRequested);
+	return nWanted < nLeft ? nWanted : nLeft;
+}
+
 // Absolute cap for GGEP DEFLATE inflate output (#81 zip-bomb).
 // Aligns with Settings.Gnutella.MaximumPacket upper bound (256 KB).
 constexpr DWORD GGEP_INFLATE_MAX = 256u * 1024u;
@@ -420,6 +433,28 @@ inline DWORD QhtPatchExpectedBytes(DWORD nHash, BYTE nBits)
 	if ((nHash % nPerByte) != 0)
 		return 0; // Must pack evenly into whole bytes
 	return nHash / nPerByte;
+}
+
+// QRP RESET table size (G1 ROUTE_TABLE_UPDATE variant 0, G2 /QHT reset).
+// The size is an untrusted 32-bit wire value. QRP tables are a power of two,
+// and Envy's routing tables accept 2^6..2^24 slots (CheckHash shifts hashes by
+// 32 - bits). The bit count is derived without doubling a DWORD: doubling past
+// 2^31 wraps to zero and a "while (size < wire)" loop never terminates.
+constexpr DWORD QHT_RESET_MIN_BITS = 6u;  // 64 slots
+constexpr DWORD QHT_RESET_MAX_BITS = 24u; // 16 Mi slots, 2 MiB bitmap
+
+inline BOOL QhtResetTableSizeBits(DWORD nHashSize, DWORD& nBits)
+{
+	nBits = 0;
+	if (nHashSize == 0 || (nHashSize & (nHashSize - 1u)) != 0)
+		return FALSE; // Not a power of two
+	DWORD nShift = 0;
+	while ((nHashSize >> nShift) != 1u) // At most 31 iterations for a power of two
+		++nShift;
+	if (nShift < QHT_RESET_MIN_BITS || nShift > QHT_RESET_MAX_BITS)
+		return FALSE;
+	nBits = nShift;
+	return TRUE;
 }
 
 // Compressed fragment accumulation budget before Inflate. Allow 2x expected

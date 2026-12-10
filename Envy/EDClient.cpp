@@ -789,7 +789,15 @@ BOOL CEDClient::AttachDownload(CDownloadTransferED2K* pDownload)
 		return m_pDownloadTransfer->OnConnected();
 
 	if ( ! IsValid() )
-		Connect();
+	{
+		// Honor Connect() failure (LowID→LowID / missing server push). Leaving
+		// m_pDownloadTransfer set with dtsConnecting produced fake-IP timeouts.
+		if (!Connect())
+		{
+			m_pDownloadTransfer = NULL;
+			return FALSE;
+		}
+	}
 
 	return TRUE;
 }
