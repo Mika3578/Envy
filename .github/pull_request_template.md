@@ -10,13 +10,16 @@
 - [ ] Dependencies
 
 ## Risk level
-Author declaration. Must **not** be lower than `.github/scripts/classify-changes.sh`
-(`low` / `normal` / `high`). Map: LOW↔`low`, MEDIUM↔`normal`, HIGH↔`high`.
-Do not self-downgrade when paths are mixed or uncertain — raise one level.
+Path-derived calculated risk comes from `.github/scripts/classify-changes.sh`
+(`risk_level=low|normal|high`). Map: LOW↔`low`, MEDIUM↔`normal`, HIGH↔`high`.
+Author declaration may **raise** the tier (including under uncertainty) but
+**must not reduce** the calculated tier. Title, body, and labels cannot lower
+it. Until classifier enforcement lands, treat mismatch as a review defect.
 
 - [ ] LOW
 - [ ] MEDIUM
 - [ ] HIGH
+- Calculated `risk_level` (from classify job / local script): `low` / `normal` / `high` / unknown
 
 ## Risk details
 - Wire-format impact: none / see validation
@@ -24,18 +27,25 @@ Do not self-downgrade when paths are mixed or uncertain — raise one level.
 - Security impact:
 
 ## Behavioural evidence
-Required for MEDIUM/HIGH **code** changes (protocol, ownership, state, memory,
-networking). Mark N/A with a one-line reason for docs-only / pure CI-config /
-mechanical PRs. Helper-only unit tests are **not** enough when a production
-type owns mutable state.
+Bind every row to the **candidate HEAD SHA** under review (not a prior tip,
+test-merge SHA, or squash preview). States: **PASS** | **FAIL** | **NOT_RUN** |
+**N/A** (reason required for NOT_RUN/N/A). Never infer PASS from a green
+required check, skip, neutral conclusion, helper-only unit test, or review
+summary. Required for MEDIUM/HIGH **code** changes; docs-only / pure
+CI-config / mechanical PRs use N/A with a one-line reason.
 
-- [ ] Production-object test (exercises the real type/state, not only a helper) — or N/A:
-- [ ] Failure-path / state-sequence test (reject / early-return / teardown order) — or N/A:
-- [ ] Callers / ownership reviewed (who frees, who closes, group membership) — notes:
-- [ ] Security fix: how CI or review could have caught this earlier (missing test class, classifier gap, helper-only coverage, no contradictory HIGH pass) — or N/A:
+Candidate HEAD SHA:
+
+| Control | State | Evidence (command, log, artifact) or reason |
+| --- | --- | --- |
+| Production-object test (real type/state, not helper-only) | PASS / FAIL / NOT_RUN / N/A | |
+| Failure-path / state-sequence (reject, early-return, teardown) | PASS / FAIL / NOT_RUN / N/A | |
+| Callers / ownership reviewed (free/close/group membership) | PASS / FAIL / NOT_RUN / N/A | |
+| Security fix: how CI/review could have caught this earlier | PASS / FAIL / NOT_RUN / N/A | |
 
 ## Validation
-List exact commands/checks run and outcomes.
+List exact commands/checks run and outcomes. Prefer the same PASS / FAIL /
+NOT_RUN / N/A vocabulary for Windows builds, EnvyTests, and manual runtime.
 
 ### Runtime / interoperability (when needed)
 Use `stage:live-test` only when manual Envy runtime, installer, UI, or interop

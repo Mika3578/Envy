@@ -466,12 +466,14 @@ review product while the PR is Draft and must not approve or merge.
 Privileged governance paths need an independent human `APPROVED` (`AGENTS.md`
 rule 12; skill Risk class).
 
-Authors declare **Risk level** (LOW/MEDIUM/HIGH) and **Behavioural
-evidence** in `.github/pull_request_template.md` (aligned with
-`classify-changes.sh`). Contextual review, HIGH-only adversarial
-validation, finding taxonomy, and “AI review ≠ human approval” live only
-in `.github/skills/code-review/SKILL.md` — do not duplicate them here.
-Cursor/Claude/Codex adapters stay thin pointers to that skill.
+Authors declare **Risk level** (LOW/MEDIUM/HIGH) and SHA-bound
+**Behavioural evidence** (PASS/FAIL/NOT_RUN/N/A) in
+`.github/pull_request_template.md`. Declared risk may raise, but must not
+reduce, path-derived `classify-changes.sh` `risk_level`. The single review
+procedure (contextual review, HIGH-only adversarial validation, finding
+taxonomy, AI ≠ human approval) lives only in
+`.github/skills/code-review/SKILL.md` — do not duplicate it here or in
+adapters.
 
 ### Mandatory preflight before editing
 

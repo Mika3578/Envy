@@ -8,6 +8,12 @@ description: Review Envy pull requests against AGENTS.md. Use when reviewing a P
 Read root `AGENTS.md` before commenting or submitting a review. Do not
 duplicate those global rules here.
 
+**Single procedure:** this skill is the only review procedure on `develop`.
+Do not maintain a parallel checklist in adapters or a second skill copy.
+If a later PR relocates skills under `.agents/skills/`, **port these sections
+once** into that home and delete the duplicate — do not land two competing
+rewrites of the same procedure.
+
 An **approval assessment** ("ready to approve") is not an `APPROVED` review
 and does not satisfy Protect develop. Submit `APPROVED` only when the
 gates below hold and repository Copilot approval settings allow it.
@@ -52,11 +58,14 @@ pre-request checklist is satisfied.
 
 ## Risk class
 
-Align author **Risk level** (LOW / MEDIUM / HIGH) with
-`classify-changes.sh` (`low` / `normal` / `high`). MEDIUM ↔ `normal`.
-Uncertainty or mixed paths ⇒ raise. Author self-downgrade below the
-classifier is a blocking process defect once classifier enforcement lands;
-until then, flag mismatch in review comments.
+Align author **Risk level** (LOW / MEDIUM / HIGH) with the path-derived
+calculated `risk_level` from `classify-changes.sh` (`low` / `normal` /
+`high`). MEDIUM ↔ `normal`. Calculated risk is path-only; title, body, and
+labels cannot lower it. The author may **raise** the declared tier;
+**declared risk must not reduce calculated risk**. Uncertainty or mixed
+paths ⇒ raise. Flag a lower declaration as a process defect (blocking once
+classifier enforcement lands; review comment until then). `risk_level`
+remains advisory until a separate reviewed policy enforces it.
 
 **Low-risk (docs/i18n/adapters):** `docs/**`, `*.mdc`,
 `.github/ISSUE_TEMPLATE/**`, `.github/CONTRIBUTING.md`,
@@ -101,6 +110,14 @@ Before judging the hunk alone, inspect enough surrounding context:
    vs free-before-validate).
 5. **Tests vs production types** — helper-only coverage does not prove
    object invariants (see PR template *Behavioural evidence*).
+
+## Behavioural evidence states
+
+Require the PR body's behavioural table (or equivalent) to name the
+**candidate HEAD SHA** and mark each control **PASS** / **FAIL** /
+**NOT_RUN** / **N/A** with a reason for NOT_RUN/N/A. Do not accept PASS
+inferred from a green required context, Draft deferral, skip, neutral
+bot result, or helper-only smoke when a production object owns state.
 
 ## Independent reviewer vs AI advisory
 
@@ -167,7 +184,9 @@ Label each finding in comments:
 - High-risk PRs: the matching evidence class above is present, no
   blocking defect exists, and the HIGH adversarial checklist was considered
   (or an explicit maintainer note records the contradictory pass).
-- Behavioural evidence in the PR body is filled or honestly marked N/A.
+- Behavioural evidence names the reviewed HEAD SHA and uses PASS / FAIL /
+  NOT_RUN / N/A honestly (no PASS inferred from green-but-deferred checks).
+- Declared risk is not lower than calculated `risk_level` when known.
 - Do not treat CodeRabbit, Amazon Q, Sourcery, Cubic, or an approval
   *assessment* as an approval. AI review is **never** a human approval.
   A Copilot `APPROVED` review is not proof of correctness; required CI and
@@ -180,8 +199,10 @@ Label each finding in comments:
 - Protocol high-risk change lacks protocol evidence or a justified
   `Wire-format impact: none`.
 - Crypto/auth/threading/locking/memory change lacks targeted validation.
-- MEDIUM/HIGH code change claims helper-only tests as behavioural proof
-  for production-object state, with no N/A justification.
+- MEDIUM/HIGH code change claims helper-only tests as behavioural PASS for
+  production-object state, or omits SHA-bound PASS/FAIL/NOT_RUN/N/A rows
+  without justification.
+- Declared risk is lower than the calculated path-derived `risk_level`.
 - Workflow/infra/settings.yml or other unclassified code/infra change
   lacks targeted CI/security validation.
 - Privileged governance change weakens merge gates or self-approval bans.

@@ -92,12 +92,12 @@ maintainer environment has been verified and a human has reviewed its activation
 
 ## Risk level and behavioural evidence
 
-Fill **Risk level** (LOW / MEDIUM / HIGH) and **Behavioural evidence** in
-`.github/pull_request_template.md`. Do not self-downgrade below
-`classify-changes.sh`. Helper-only tests are insufficient when production
-objects own mutable state. Review procedure (contextual review, HIGH-only
-adversarial validator, finding taxonomy, AI ≠ human approval):
-`.github/skills/code-review/SKILL.md`.
+Fill **Risk level** (LOW / MEDIUM / HIGH) and SHA-bound **Behavioural
+evidence** (PASS / FAIL / NOT_RUN / N/A) in
+`.github/pull_request_template.md`. Declared risk must not reduce
+path-derived `risk_level` from `classify-changes.sh`. Helper-only tests are
+insufficient when production objects own mutable state. Single review
+procedure: `.github/skills/code-review/SKILL.md`.
 
 ## Squash finalization
 
