@@ -282,15 +282,16 @@ CGGEPItem::~CGGEPItem()
 
 void CGGEPItem::Read(LPVOID pData, int nLength)
 {
-	if ( m_nPosition + (DWORD)nLength > m_nLength )
-		nLength = m_nLength;
-	CopyMemory( pData, m_pBuffer + m_nPosition, nLength );
-	m_nPosition += nLength;
+	// A short read copies only the bytes left after m_nPosition.
+	const DWORD nRead = GgepItemReadableBytes(m_nLength, m_nPosition, nLength);
+	if (nRead)
+		CopyMemory(pData, m_pBuffer + m_nPosition, nRead);
+	m_nPosition += nRead;
 }
 
 BYTE CGGEPItem::ReadByte()
 {
-	BYTE nByte;
+	BYTE nByte = 0;
 	Read( &nByte, 1 );
 	return nByte;
 }

@@ -40,6 +40,7 @@
 #include "BTClient.h"
 #include "BTClients.h"
 #include "BTTrackerRequest.h"
+#include "BTTrackerLogRedaction.h"
 #include "Library.h"
 #include "LibraryMaps.h"
 #include "LibraryFolders.h"
@@ -99,6 +100,12 @@ bool CDownloadWithTorrent::IsSeeding() const
 bool CDownloadWithTorrent::IsTorrent() const
 {
 	return m_pTorrent.IsAvailable();
+}
+
+// BEP 27: the torrent's info-dict private flag governs peer discovery.
+BOOL CDownloadWithTorrent::IsPrivateTorrent() const
+{
+	return m_pTorrent.m_bPrivate != FALSE;
 }
 
 bool CDownloadWithTorrent::IsSingleFileTorrent() const
@@ -190,6 +197,11 @@ void CDownloadWithTorrent::Serialize(CArchive& ar, int nVersion)
 		}
 
 		ar >> m_bSeeding;
+
+		// Older profiles may contain peers without proven tracker provenance.
+		// Re-announce to obtain peers for the current private tracker.
+		if (IsPrivateTorrent() && GetCount())
+			ClearSources();
 
 		//if ( nVersion < 41 )
 		//{
@@ -331,6 +343,15 @@ BOOL CDownloadWithTorrent::SetTorrent(const CBTInfo* pTorrent /*NULL*/)
 {
 	ASSUME_LOCK( Transfers.m_pSection );
 
+	// Captured before the new torrent is applied (BEP 27 private transition)
+	BOOL bWasPrivate = FALSE;
+
+	// The candidate is validated before m_pTorrent changes, so a rejected
+	// torrent (size or trusted-hash conflict) leaves the previous torrent,
+	// its private flag and its sources in force.
+	CBTInfo oCandidate;
+	const CBTInfo* pCandidate = &m_pTorrent;
+
 	if ( IsMoving() || IsCompleted() )
 		return FALSE;
 
@@ -339,31 +360,58 @@ BOOL CDownloadWithTorrent::SetTorrent(const CBTInfo* pTorrent /*NULL*/)
 		if ( ! pTorrent->IsAvailable() )
 			return FALSE;
 
-		m_pTorrent = *pTorrent;
+		bWasPrivate = m_pTorrent.m_bPrivate;
+		oCandidate = *pTorrent;
+		pCandidate = &oCandidate;
 	}
 
 	// Check conflicts first
 
-	if ( m_nSize != SIZE_UNKNOWN &&			// Single file download
-		 m_pTorrent.IsAvailableInfo() &&
-		 m_pTorrent.m_nSize != m_nSize ||
-		 m_pTorrent.m_nSize == SIZE_UNKNOWN )
+	if (m_nSize != SIZE_UNKNOWN && // Single file download
+	        pCandidate->IsAvailableInfo() &&
+	        pCandidate->m_nSize != m_nSize ||
+	    pCandidate->m_nSize == SIZE_UNKNOWN)
 		return FALSE;
 
-	if ( m_bBTHTrusted && validAndUnequal( m_oBTH, m_pTorrent.m_oBTH ) )
+	if (m_bBTHTrusted && validAndUnequal(m_oBTH, pCandidate->m_oBTH))
 		return FALSE;
 
-	if ( m_bTigerTrusted && validAndUnequal( m_oTiger, m_pTorrent.m_oTiger ) )
+	if (m_bTigerTrusted && validAndUnequal(m_oTiger, pCandidate->m_oTiger))
 		return FALSE;
 
-	if ( m_bSHA1Trusted && validAndUnequal( m_oSHA1, m_pTorrent.m_oSHA1 ) )
+	if (m_bSHA1Trusted && validAndUnequal(m_oSHA1, pCandidate->m_oSHA1))
 		return FALSE;
 
-	if ( m_bED2KTrusted && validAndUnequal( m_oED2K, m_pTorrent.m_oED2K ) )
+	if (m_bED2KTrusted && validAndUnequal(m_oED2K, pCandidate->m_oED2K))
 		return FALSE;
 
-	if ( m_bMD5Trusted && validAndUnequal( m_oMD5, m_pTorrent.m_oMD5 ) )
+	if (m_bMD5Trusted && validAndUnequal(m_oMD5, pCandidate->m_oMD5))
 		return FALSE;
+
+	if (pTorrent)
+		m_pTorrent = oCandidate;
+
+	// BEP 27: when metadata reveals a private flag on an existing download
+	// (e.g. a completed magnet), every peer found before the flag was known
+	// must not carry into the private swarm - tracker results, discovery
+	// sources and cross-network hits alike. Torrent-file URL sources are
+	// added again below from the applied torrent.
+	if (bWasPrivate == FALSE && m_pTorrent.m_bPrivate != FALSE)
+	{
+		theApp.Message(MSG_DEBUG, L"[BT] Dropping pre-discovery peers for private torrent");
+
+		// A tracker request already in flight predates the flag; dropping
+		// the pending state stops OnTrackerEvent from re-adding its reply
+		// sources, and RunTorrent announces fresh to the private tracker.
+		m_bTorrentRequested = m_bTorrentStarted = FALSE;
+
+		for (POSITION posSource = GetIterator(); posSource;)
+		{
+			CDownloadSource* pSource = GetNext(posSource);
+
+			pSource->Remove();
+		}
+	}
 
 	// Update
 
@@ -429,10 +477,14 @@ BOOL CDownloadWithTorrent::SetTorrent(const CBTInfo* pTorrent /*NULL*/)
 		AddSourceURLs( m_pTorrent.m_sURLs.GetNext( pos ) );
 	}
 
-	// Add DHT nodes to host cache
-	for ( POSITION pos = m_pTorrent.m_oNodes.GetHeadPosition(); pos; )
+	// Add DHT nodes to host cache. BEP 27: skip for private torrents -
+	// their node list must not drive DHT activity.
+	if (BtAllowsPublicDiscovery(m_pTorrent.m_bPrivate != FALSE))
 	{
-		HostCache.BitTorrent.Add( m_pTorrent.m_oNodes.GetNext( pos ) );
+		for (POSITION pos = m_pTorrent.m_oNodes.GetHeadPosition(); pos;)
+		{
+			HostCache.BitTorrent.Add(m_pTorrent.m_oNodes.GetNext(pos));
+		}
 	}
 
 	SetModified();
@@ -660,6 +712,12 @@ void CDownloadWithTorrent::OnTrackerEvent(bool bSuccess, LPCTSTR pszReason, LPCT
 {
 	ASSUME_LOCK( Transfers.m_pSection );
 
+	// A reply from the previous private tracker must neither add peers
+	// nor change the announce state of the tracker now in use.
+	if (!BtAllowsTrackerSourceIngest(m_pTorrent.m_bPrivate != FALSE,
+	                                 pEvent->GetAddress() == m_pTorrent.GetTrackerAddress()))
+		return;
+
 	const DWORD tNow = GetTickCount();
 
 	if ( bSuccess )
@@ -676,6 +734,7 @@ void CDownloadWithTorrent::OnTrackerEvent(bool bSuccess, LPCTSTR pszReason, LPCT
 			m_bTorrentStarted = TRUE;
 			m_tTorrentTracker = tNow + pEvent->GetInterval() * 1000;
 		}
+
 		m_bTorrentTrackerError = FALSE;
 		m_sTorrentTrackerError.Empty();
 		m_pTorrent.SetTrackerSucceeded( tNow );
@@ -694,7 +753,10 @@ void CDownloadWithTorrent::OnTrackerEvent(bool bSuccess, LPCTSTR pszReason, LPCT
 		// Lock on this tracker if we were searching for one
 		if ( m_pTorrent.GetTrackerMode() == CBTInfo::tMultiFinding )
 		{
-			theApp.Message( MSG_DEBUG, L"[BT] Locked onto tracker %s", m_pTorrent.GetTrackerAddress() );
+			// Log without the announce query string (private tracker passkeys)
+			const CString strTracker = m_pTorrent.GetTrackerAddress();
+			theApp.Message(MSG_DEBUG, L"[BT] Locked onto tracker %s",
+			               (LPCTSTR)strTracker.Left((int)BtTrackerLogLength(strTracker)));
 			m_pTorrent.SetTrackerMode( CBTInfo::tMultiFound );
 		}
 	}
@@ -713,7 +775,28 @@ void CDownloadWithTorrent::OnTrackerEvent(bool bSuccess, LPCTSTR pszReason, LPCT
 		if ( m_pTorrent.IsMultiTracker() )
 		{
 			// Try the next one
+			const CString strFailedTracker = m_pTorrent.GetTrackerAddress();
 			m_pTorrent.SetTrackerNext( tNow );
+
+			// BEP 27: when a private torrent moves to its next tracker, the
+			// old tracker's peer set must not bridge into the new one.
+			if (!BtAllowsPublicDiscovery(m_pTorrent.m_bPrivate != FALSE) &&
+			    m_pTorrent.GetTrackerAddress() != strFailedTracker)
+			{
+				theApp.Message(MSG_DEBUG, L"[BT] Dropping peers from switched private tracker");
+
+				for (POSITION posSource = GetIterator(); posSource;)
+				{
+					CDownloadSource* pSource = GetNext(posSource);
+
+					if (pSource->m_nProtocol == PROTOCOL_BT)
+						pSource->Remove();
+				}
+
+				// Closing a download transfer can leave a live peer socket
+				// attached to the torrent for uploads.
+				BTClients.CloseForDownload(static_cast<CDownload*>(this));
+			}
 
 			// Set retry time
 			m_tTorrentTracker = m_pTorrent.GetTrackerNextTry();
