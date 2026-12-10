@@ -481,7 +481,7 @@ BOOL CDownloadTransferED2K::OnQueueRank(CEDPacket* pPacket)
 	if ( m_nState <= dtsConnecting )
 		return TRUE;
 
-	if ( !Ed2kOpQueueRankPayloadOk( static_cast<size_t>( pPacket->GetRemaining() ) ) )
+	if (!Ed2kOpQueueRankPayloadOk(static_cast<size_t>(pPacket->GetRemaining())))
 	{
 		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
 		Close( TRI_FALSE );
