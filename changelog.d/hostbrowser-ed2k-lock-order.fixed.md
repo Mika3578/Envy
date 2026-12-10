@@ -1,0 +1,1 @@
+**ED2K host browse lock order** — Restore Transfers-before-EDClients blocking acquisition in `CHostBrowser::Browse`. Since #154 the browse path took EDClients then Transfers with blocking locks, which could deadlock the UI against the transfers thread (that thread already holds Transfers and then takes EDClients from nested `Connect` / `IsFull` / `Add` / `Remove` calls).
