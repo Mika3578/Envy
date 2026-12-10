@@ -43,8 +43,8 @@ inline BYTE* QhtDefaultAlloc(size_t nBytes)
 // Group leave/enter callbacks run only after acceptance, around the resize,
 // matching QueryHashMaster.Remove/Add ordering in CQueryHashTable::OnReset.
 inline bool QhtApplyReset(QhtMutableTable& table, DWORD nHashSize, BYTE nInfinity,
-	QhtAllocFn pfnAlloc = nullptr, QhtGroupFn pfnLeaveGroup = nullptr,
-	QhtGroupFn pfnEnterGroup = nullptr, void* pGroupCtx = nullptr)
+                          QhtAllocFn pfnAlloc = nullptr, QhtGroupFn pfnLeaveGroup = nullptr,
+                          QhtGroupFn pfnEnterGroup = nullptr, void* pGroupCtx = nullptr)
 {
 	DWORD nBits = 0;
 	if (!QhtResetTableSizeBits(nHashSize, nBits))
@@ -96,7 +96,7 @@ inline bool QhtApplyReset(QhtMutableTable& table, DWORD nHashSize, BYTE nInfinit
 // CQueryHashTable::OnPatch null-hash gate and 1-bit apply loop when there is
 // no QHT group (bGroup == false).
 inline bool QhtApplyUncompressedPatch1Bit(QhtMutableTable& table, const BYTE* pPatch,
-	DWORD nPatchLength)
+                                          DWORD nPatchLength)
 {
 	if (!table.pHash)
 		return false;
@@ -110,7 +110,7 @@ inline bool QhtApplyUncompressedPatch1Bit(QhtMutableTable& table, const BYTE* pP
 
 	for (DWORD nPosition = (table.nHash >> 3); nPosition; --nPosition, ++pHash, ++pData)
 	{
-		for (BYTE nMask = 1; ; nMask <<= 1)
+		for (BYTE nMask = 1;; nMask <<= 1)
 		{
 			if (*pData & nMask)
 			{

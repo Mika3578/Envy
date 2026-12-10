@@ -658,13 +658,15 @@ bool CQueryHashTable::ApplyReset(DWORD nHashSize, BYTE nInfinity)
 	};
 
 	const bool ok = QhtApplyReset(
-		table,
-		nHashSize,
-		nInfinity,
-		nullptr,
-		[](void* pCtx) { QueryHashMaster.Remove(static_cast<CQueryHashTable*>(pCtx)); },
-		[](void* pCtx) { QueryHashMaster.Add(static_cast<CQueryHashTable*>(pCtx)); },
-		this);
+	    table,
+	    nHashSize,
+	    nInfinity,
+	    nullptr,
+	    [](void* pCtx)
+	    { QueryHashMaster.Remove(static_cast<CQueryHashTable*>(pCtx)); },
+	    [](void* pCtx)
+	    { QueryHashMaster.Add(static_cast<CQueryHashTable*>(pCtx)); },
+	    this);
 
 	if (!ok)
 		return false;

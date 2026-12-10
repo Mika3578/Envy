@@ -61,7 +61,7 @@ public:
 	bool	PatchTo(const CQueryHashTable* pTarget, CNeighbour* pNeighbour);
 	bool	OnPacket(CPacket* pPacket);
 	// Shared with EnvyTests via QueryHashTableMutate.h (validate, then mutate).
-	bool	ApplyReset(DWORD nHashSize, BYTE nInfinity);
+	bool ApplyReset(DWORD nHashSize, BYTE nInfinity);
 	void	AddFile(const CEnvyFile& oFile);		// Add filename and hashes split on keywords
 	void	AddHashes(const CEnvyFile& oFile);	// Add file hashes
 	void	AddExactString(const CString& strString);	// Add string exactly
