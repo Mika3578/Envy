@@ -127,7 +127,7 @@ if exist "$(IntDir)iscc.stamp" del /f /q "$(IntDir)iscc.stamp"
 if errorlevel 1 exit /b 1
 echo. &gt; "$(IntDir)iscc.stamp"
 </Command>
-      <AdditionalInputs>..\Envy\$(Configuration) $(Platform)\Envy.exe;..\HashLib\$(Configuration) $(Platform)\HashLib.dll;..\TorrentEnvy\$(Configuration) $(Platform)\TorrentEnvy.exe;..\Unpacker\$(Configuration) $(Platform)\Unpacker.exe;..\Services\GeoIP\$(Configuration) $(Platform)\GeoIP.dll;..\Plugins\7ZipBuilder\$(Configuration) $(Platform)\7ZipBuilder.dll;..\Plugins\DocumentReader\$(Configuration) $(Platform)\DocumentReader.dll;..\Plugins\GFLImageServices\$(Configuration) $(Platform)\GFLImageServices.dll;..\Plugins\GFLLibraryBuilder\$(Configuration) $(Platform)\GFLLibraryBuilder.dll;..\Plugins\ImageViewer\$(Configuration) $(Platform)\ImageViewer.dll;..\Plugins\MediaImageServices\$(Configuration) $(Platform)\MediaImageServices.dll;..\Plugins\MediaLibraryBuilder\$(Configuration) $(Platform)\MediaLibraryBuilder.dll;..\Plugins\MediaPlayer\$(Configuration) $(Platform)\MediaPlayer.dll;..\Plugins\RARBuilder\$(Configuration) $(Platform)\RARBuilder.dll;..\Plugins\SearchExport\$(Configuration) $(Platform)\SearchExport.dll;..\Plugins\SkinScan\$(Configuration) $(Platform)\SkinScan.dll;..\Plugins\SWFPlugin\$(Configuration) $(Platform)\SWFPlugin.dll;..\Plugins\VirusTotal\$(Configuration) $(Platform)\VirusTotal.dll;..\Plugins\WindowsThumbnail\$(Configuration) $(Platform)\WindowsThumbnail.exe;..\Plugins\ZIPBuilder\$(Configuration) $(Platform)\ZIPBuilder.dll;%(AdditionalInputs)</AdditionalInputs>
+      <AdditionalInputs>..\Envy\$(Configuration) $(Platform)\Envy.exe;..\HashLib\$(Configuration) $(Platform)\HashLib.dll;..\TorrentEnvy\$(Configuration) $(Platform)\TorrentEnvy.exe;..\Unpacker\$(Configuration) $(Platform)\Unpacker.exe;..\Services\GeoIP\$(Configuration) $(Platform)\GeoIP.dll;..\Plugins\7ZipBuilder\$(Configuration) $(Platform)\7ZipBuilder.dll;..\Plugins\DocumentReader\$(Configuration) $(Platform)\DocumentReader.dll;..\Plugins\ImageViewer\$(Configuration) $(Platform)\ImageViewer.dll;..\Plugins\MediaImageServices\$(Configuration) $(Platform)\MediaImageServices.dll;..\Plugins\MediaLibraryBuilder\$(Configuration) $(Platform)\MediaLibraryBuilder.dll;..\Plugins\MediaPlayer\$(Configuration) $(Platform)\MediaPlayer.dll;..\Plugins\RARBuilder\$(Configuration) $(Platform)\RARBuilder.dll;..\Plugins\SearchExport\$(Configuration) $(Platform)\SearchExport.dll;..\Plugins\SkinScan\$(Configuration) $(Platform)\SkinScan.dll;..\Plugins\SWFPlugin\$(Configuration) $(Platform)\SWFPlugin.dll;..\Plugins\VirusTotal\$(Configuration) $(Platform)\VirusTotal.dll;..\Plugins\WindowsThumbnail\$(Configuration) $(Platform)\WindowsThumbnail.exe;..\Plugins\ZIPBuilder\$(Configuration) $(Platform)\ZIPBuilder.dll;%(AdditionalInputs)</AdditionalInputs>
       <Outputs>$(IntDir)iscc.stamp;%(Outputs)</Outputs>
     </CustomBuild>
     <None Include="Scripts\Languages.iss" />
@@ -149,14 +149,6 @@ echo. &gt; "$(IntDir)iscc.stamp"
     </ProjectReference>
     <ProjectReference Include="..\Plugins\DocumentReader\DocumentReader.vcxproj">
       <Project>{0b9c08b4-0c49-4473-b46a-a0291fa844e8}</Project>
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-    </ProjectReference>
-    <ProjectReference Include="..\Plugins\GFLImageServices\GFLImageServices.vcxproj">
-      <Project>{4b685eda-c0d9-43e9-8822-9ca35947c11b}</Project>
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-    </ProjectReference>
-    <ProjectReference Include="..\Plugins\GFLLibraryBuilder\GFLLibraryBuilder.vcxproj">
-      <Project>{76cc356f-effd-4926-8db3-d54af496d431}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\ImageViewer\ImageViewer.vcxproj">
