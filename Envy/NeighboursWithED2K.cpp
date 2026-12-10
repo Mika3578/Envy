@@ -27,6 +27,7 @@
 #include "NeighboursWithED2K.h"
 #include "EDNeighbour.h"
 #include "EDPacket.h"
+#include "Ed2kLowIdCallback.h"
 #include "Datagrams.h"
 #include "HostCache.h"
 #include "Network.h"
@@ -177,10 +178,7 @@ void CNeighboursWithED2K::SendDonkeyDownload(const CDownloadWithTiger* pDownload
 //////////////////////////////////////////////////////////////////////
 // CNeighboursWithED2K server push
 
-// Takes a client ID (do), the IP address of an eDonkey2000 computer we're connected to, nServerPort unused (do)
-// Finds the computer we're connected to with that IP address, and sends it a call back request with the client ID
-// Returns true if we sent the packet, false if we couldn't find the computer
-BOOL CNeighboursWithED2K::PushDonkey(DWORD nClientID, const IN_ADDR& pServerAddress, WORD)	// Was named nServerPort (do)
+BOOL CNeighboursWithED2K::PushDonkey(DWORD nClientID, const IN_ADDR& pServerAddress, WORD nServerPort)
 {
 	CSingleLock oNetworkLock( &Network.m_pSection );
 	if ( ! oNetworkLock.Lock( 300 ) )
@@ -193,25 +191,19 @@ BOOL CNeighboursWithED2K::PushDonkey(DWORD nClientID, const IN_ADDR& pServerAddr
 	// Get the neighbour with the given IP address, and look at it as an eDonkey2000 computer
 	CEDNeighbour* pNeighbour = (CEDNeighbour*)Get( pServerAddress );
 
-	// If we found it, and it really is running eDonkey2000
-	if ( pNeighbour != NULL && pNeighbour->m_nProtocol == PROTOCOL_ED2K && ! CEDPacket::IsLowID( pNeighbour->m_nClientID ) )
+	if (pNeighbour != NULL &&
+	    pNeighbour->m_nProtocol == PROTOCOL_ED2K &&
+	    Ed2kServerCallbackMayProceed(nClientID, pNeighbour->m_nClientID,
+	                                 pNeighbour->m_nState == nrsConnected, nServerPort, ntohs(pNeighbour->m_pHost.sin_port)))
 	{
-		// Make a new eDonkey2000 call back request packet, write in the client ID, and send it to the eDonkey2000 computer
-		CEDPacket* pPacket = CEDPacket::New( ED2K_C2S_CALLBACKREQUEST );
-		pPacket->WriteLongLE( nClientID );
-		pNeighbour->Send( pPacket );
-
-		// Report we found the computer and sent the packet
-		return TRUE;
+		CEDPacket* pPacket = CEDPacket::New(ED2K_C2S_CALLBACKREQUEST);
+		if (!pPacket)
+			return FALSE;
+		pPacket->WriteLongLE(nClientID);
+		if (pNeighbour->Send(pPacket))
+			return TRUE;
+		pPacket->Release();
 	}
-
-	// lugdunum (ed2k server) requests no more of this
-	//CEDPacket* pPacket = CEDPacket::New( ED2K_C2SG_CALLBACKREQUEST );
-	//pPacket->WriteLongLE( Network.m_pHost.sin_addr.S_un.S_addr );
-	//pPacket->WriteShortLE( htons( Network.m_pHost.sin_port ) );
-	//pPacket->WriteLongLE( nClientID );
-	//Datagrams.Send( pServerAddress, nServerPort + 4, pPacket );
-	//return TRUE;
 
 	return FALSE;
 }
