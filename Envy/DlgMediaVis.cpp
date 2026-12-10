@@ -106,9 +106,9 @@ void CMediaVisDlg::Enumerate()
 	CWaitCursor pCursor;
 	HKEY hKey;
 
-	if ( RegOpenKeyEx( HKEY_CURRENT_USER,
-		CRegistry::KeyPath( L"\\Plugins\\AudioVis" ),
-		NULL, KEY_READ, &hKey ) != ERROR_SUCCESS ) return;
+	if (RegOpenKeyEx(HKEY_CURRENT_USER,
+	                 CRegistry::KeyPath(L"\\Plugins\\AudioVis"),
+	                 NULL, KEY_READ, &hKey) != ERROR_SUCCESS) return;
 
 	for ( DWORD nKey = 0; ; nKey++ )
 	{
