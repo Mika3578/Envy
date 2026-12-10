@@ -1,0 +1,19 @@
+bzip2 / libbzip2 1.0.8	13 July 2019
+
+Official Sourceware release imported into Services/Bzlib for the
+shipped Bzlib.dll (Envy MSVC project BZlib.vcxproj).
+
+Archive:
+  https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz
+  SHA-256: ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269
+
+BZ_VERSION pin: "1.0.8, 13-Jul-2019"
+
+Source files kept byte-identical to the upstream tarball (renamed only
+for the historical Envy Capitalized filenames: Blocksort.c, Bzlib.c,
+…). First-party addition: bz_internal_error.c (BZ_NO_STDIO hook).
+
+bzip2recover is not built. Root vcpkg.json still lists bzip2 separately
+(#83) and does not replace this DLL.
+
+License: Services/Bzlib/License.txt (Julian Seward, 1996-2019).

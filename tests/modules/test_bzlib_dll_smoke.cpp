@@ -58,11 +58,19 @@ bool load_bzlib(BzlibExports& exports)
 	if (root.empty())
 		return false;
 
-#if defined(_WIN64)
-	const std::wstring dllPath = root + L"\\Services\\Bzlib\\Release x64\\BZlib.dll";
+#if defined(_DEBUG)
+	const wchar_t* configuration = L"Debug";
 #else
-	const std::wstring dllPath = root + L"\\Services\\Bzlib\\Release Win32\\BZlib.dll";
+	const wchar_t* configuration = L"Release";
 #endif
+#if defined(_WIN64)
+	const wchar_t* platform = L"x64";
+#else
+	const wchar_t* platform = L"Win32";
+#endif
+	// Match Services/Bzlib OutDir: "$(Configuration) $(Platform)\BZlib.dll".
+	const std::wstring dllPath =
+		root + L"\\Services\\Bzlib\\" + configuration + L" " + platform + L"\\BZlib.dll";
 	exports.dllHandle = LoadLibraryW(dllPath.c_str());
 	if (!exports.dllHandle)
 		return false;

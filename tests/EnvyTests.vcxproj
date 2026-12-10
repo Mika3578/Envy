@@ -288,6 +288,13 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
   </ItemGroup>
+  <!-- Bzlib.dll for tests/modules/test_bzlib_dll_smoke.cpp (#400). -->
+  <ItemGroup>
+    <ProjectReference Include="..\Services\Bzlib\Bzlib.vcxproj">
+      <Project>{A14F5E46-C04C-4F32-9985-2E15819A722A}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
