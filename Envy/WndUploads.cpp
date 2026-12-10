@@ -232,9 +232,9 @@ void CUploadsWnd::OnContextMenu(CWnd* /*pWnd*/, CPoint point)
 
 	CPoint ptLocal( point );
 	m_wndUploads.ScreenToClient( &ptLocal );
-	if ( m_wndUploads.IsHeaderPoint( ptLocal ) )
+	if (m_wndUploads.IsHeaderPoint(ptLocal))
 	{
-		m_wndUploads.ShowColumnMenu( point );
+		m_wndUploads.ShowColumnMenu(point);
 		return;
 	}
 	m_tSel = 0;
