@@ -1398,7 +1398,7 @@ CQuerySearchPtr CEnvyURL::ToQuery() const
 void CEnvyURL::Register(BOOL bRegister, BOOL bOnStartup)
 {
 	// `/profile` sessions must not touch Software\Classes or Magnet handlers.
-	if ( theApp.m_bIsolatedProfile )
+	if (theApp.m_bIsolatedProfile)
 		return;
 
 	if ( bRegister )

@@ -769,7 +769,7 @@ void CSettings::Load()
 	// `/profile` forces every user-data path under the throwaway directory so
 	// Incomplete/Downloads/Collections never land in the live AppData or
 	// Documents trees for that session.
-	if ( theApp.m_bIsolatedProfile )
+	if (theApp.m_bIsolatedProfile)
 	{
 		General.UserPath = theApp.m_sIsolatedProfilePath;
 		General.DataPath = General.UserPath + L"\\Data\\";
@@ -792,8 +792,8 @@ void CSettings::Load()
 	// ToDo: Detect Envy restarted after a crash ?
 
 	// Make sure some needed paths exist
-	if ( ! theApp.m_bIsolatedProfile )
-		CreateDirectory( General.Path + L"\\Data" );
+	if (!theApp.m_bIsolatedProfile)
+		CreateDirectory(General.Path + L"\\Data");
 	CreateDirectory( General.DataPath.Left( General.DataPath.GetLength() - 1 ) );		// General.UserPath + L"\\Data"
 	CreateDirectory( Downloads.IncompletePath );
 	CreateDirectory( Downloads.CompletePath );
@@ -1245,7 +1245,7 @@ void CSettings::SaveList(LPCTSTR pszName, CListCtrl* pCtrl)
 
 BOOL CSettings::CheckStartup()
 {
-	if ( theApp.m_bIsolatedProfile )
+	if (theApp.m_bIsolatedProfile)
 		return FALSE;
 
 	HKEY hKey;
@@ -1262,7 +1262,7 @@ BOOL CSettings::CheckStartup()
 
 void CSettings::SetStartup(BOOL bStartup)
 {
-	if ( theApp.m_bIsolatedProfile )
+	if (theApp.m_bIsolatedProfile)
 		return;
 
 	HKEY hKey;

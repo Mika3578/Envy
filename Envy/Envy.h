@@ -59,11 +59,11 @@ public:
 	BOOL			m_bNoLibrary;
 	BOOL			m_bNoDownloads;
 	BOOL			m_bNoLazyLibrary;
-	BOOL			m_bProfile;				// /profile was seen (path may still be pending)
-	BOOL			m_bExpectProfilePath;	// Next non-flag token is the profile directory
+	BOOL m_bProfile;           // /profile was seen (path may still be pending)
+	BOOL m_bExpectProfilePath; // Next non-flag token is the profile directory
 	INT				m_nGUIMode;
 	CString			m_sTask;
-	CString			m_sProfilePath;			// Absolute or relative path from /profile
+	CString m_sProfilePath; // Absolute or relative path from /profile
 
 	virtual void ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLast);
 
@@ -114,9 +114,9 @@ public:
 	HCRYPTPROV		m_hCryptProv;				// Cryptography Context handle
 
 	CAppCommandLineInfo m_cmdInfo;				// Command-line options
-	BOOL			m_bIsolatedProfile;			// `/profile` redirect is active
-	CString			m_sIsolatedProfilePath;		// Absolute throwaway profile directory
-	CString			m_sIsolatedMutexName;		// Per-profile single-instance mutex
+	BOOL m_bIsolatedProfile;                    // `/profile` redirect is active
+	CString m_sIsolatedProfilePath;             // Absolute throwaway profile directory
+	CString m_sIsolatedMutexName;               // Per-profile single-instance mutex
 
 	// Theme functions (Safe XP+)
 //	HINSTANCE		m_hTheme;

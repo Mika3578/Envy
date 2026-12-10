@@ -105,25 +105,25 @@ void AFXAPI AfxOleTermOrFreeLibSafe(BOOL bTerm, BOOL bJustRevoke)
 // CAppCommandLineInfo	(Was CEnvyCommandLineInfo)
 
 CAppCommandLineInfo::CAppCommandLineInfo()
-	: m_bTray		( FALSE )
-	, m_bHelp		( FALSE )
-	, m_bWait		( FALSE )
-	, m_bNoSplash	( FALSE )
-	, m_bNoAlphaWarning ( FALSE )
-	, m_bNoLibrary	( FALSE )
-	, m_bNoDownloads( FALSE )
-	, m_bNoLazyLibrary( FALSE )
-	, m_bProfile	( FALSE )
-	, m_bExpectProfilePath( FALSE )
-	, m_nGUIMode	( -1 )
+    : m_bTray(FALSE)
+    , m_bHelp(FALSE)
+    , m_bWait(FALSE)
+    , m_bNoSplash(FALSE)
+    , m_bNoAlphaWarning(FALSE)
+    , m_bNoLibrary(FALSE)
+    , m_bNoDownloads(FALSE)
+    , m_bNoLazyLibrary(FALSE)
+    , m_bProfile(FALSE)
+    , m_bExpectProfilePath(FALSE)
+    , m_nGUIMode(-1)
 {
 }
 
 void CAppCommandLineInfo::ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLast)
 {
-	UNUSED_ALWAYS( bLast );
+	UNUSED_ALWAYS(bLast);
 
-	if ( ! bFlag && m_bExpectProfilePath )
+	if (!bFlag && m_bExpectProfilePath)
 	{
 		m_sProfilePath = pszParam;
 		m_bExpectProfilePath = FALSE;
@@ -133,14 +133,14 @@ void CAppCommandLineInfo::ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLa
 	if ( bFlag )
 	{
 		wchar_t szEqualsPath[ISOLATED_PROFILE_PATH_MAX];
-		if ( IsolatedProfileParseEqualsArg( pszParam, szEqualsPath, ISOLATED_PROFILE_PATH_MAX ) )
+		if (IsolatedProfileParseEqualsArg(pszParam, szEqualsPath, ISOLATED_PROFILE_PATH_MAX))
 		{
 			m_bProfile = TRUE;
 			m_bExpectProfilePath = FALSE;
 			m_sProfilePath = szEqualsPath;
 			return;
 		}
-		if ( IsolatedProfileIsProfileFlag( pszParam ) )
+		if (IsolatedProfileIsProfileFlag(pszParam))
 		{
 			m_bProfile = TRUE;
 			m_bExpectProfilePath = TRUE;
@@ -241,60 +241,60 @@ SYSTEM_INFO		System = {};
 // CEnvyApp construction
 
 CEnvyApp::CEnvyApp()
-	: m_pMutex					( NULL )
-	, m_pSafeWnd				( NULL )
-	, m_bBusy					( 0 )
-	, m_bClosing				( false )
-	, m_bLive					( false )
-	, m_bInteractive			( false )
-	, m_bIsWinXP				( false )
-	, m_bLimitedConnections 	( false )
-	, m_bMenuWasVisible			( FALSE )
-	, m_bIsolatedProfile		( FALSE )
-	, m_nLastInput				( 0 )
-	, m_nWinVer					( 0 )
-	, m_nMouseWheel 			( 3 )
-	, m_hHookMouse				( NULL )
-	, m_hHookKbd				( NULL )
-	, m_pPacketWnd				( NULL )
-//	, m_nFontQuality			( DEFAULT_QUALITY )		// Obsolete, use Settings.Fonts.Quality
+    : m_pMutex(NULL)
+    , m_pSafeWnd(NULL)
+    , m_bBusy(0)
+    , m_bClosing(false)
+    , m_bLive(false)
+    , m_bInteractive(false)
+    , m_bIsWinXP(false)
+    , m_bLimitedConnections(false)
+    , m_bMenuWasVisible(FALSE)
+    , m_bIsolatedProfile(FALSE)
+    , m_nLastInput(0)
+    , m_nWinVer(0)
+    , m_nMouseWheel(3)
+    , m_hHookMouse(NULL)
+    , m_hHookKbd(NULL)
+    , m_pPacketWnd(NULL)
+    //	, m_nFontQuality			( DEFAULT_QUALITY )		// Obsolete, use Settings.Fonts.Quality
 
-	, m_hCryptProv				( NULL )
+    , m_hCryptProv(NULL)
 
-	, m_dlgSplash				( NULL )
+    , m_dlgSplash(NULL)
 
-//	, m_hTheme					( NULL )
-//	, m_pfnSetWindowTheme		( NULL )	// XP+
-//	, m_pfnIsThemeActive		( NULL )	// XP+
-//	, m_pfnOpenThemeData		( NULL )	// XP+
-//	, m_pfnCloseThemeData		( NULL )	// XP+
-//	, m_pfnDrawThemeBackground	( NULL )	// XP+
+    //	, m_hTheme					( NULL )
+    //	, m_pfnSetWindowTheme		( NULL )	// XP+
+    //	, m_pfnIsThemeActive		( NULL )	// XP+
+    //	, m_pfnOpenThemeData		( NULL )	// XP+
+    //	, m_pfnCloseThemeData		( NULL )	// XP+
+    //	, m_pfnDrawThemeBackground	( NULL )	// XP+
 
-	, m_hShlWapi				( NULL )
-	, m_pfnAssocIsDangerous 	( NULL )
+    , m_hShlWapi(NULL)
+    , m_pfnAssocIsDangerous(NULL)
 
-	, m_hShell32				( NULL )
-//	, m_pfnSHGetFolderPathW 	( NULL )	// 2K+ (XP Only)
-	, m_pfnSHGetKnownFolderPath	( NULL )
-	, m_pfnSHQueryUserNotificationState	( NULL )
-	, m_pfnSHCreateItemFromParsingName  ( NULL )
-	, m_pfnSHGetPropertyStoreFromParsingName ( NULL )
-	, m_pfnSetCurrentProcessExplicitAppUserModelID ( NULL )
-//	, m_pfnSHGetImageList		( NULL )	// XP+
+    , m_hShell32(NULL)
+    //	, m_pfnSHGetFolderPathW 	( NULL )	// 2K+ (XP Only)
+    , m_pfnSHGetKnownFolderPath(NULL)
+    , m_pfnSHQueryUserNotificationState(NULL)
+    , m_pfnSHCreateItemFromParsingName(NULL)
+    , m_pfnSHGetPropertyStoreFromParsingName(NULL)
+    , m_pfnSetCurrentProcessExplicitAppUserModelID(NULL)
+    //	, m_pfnSHGetImageList		( NULL )	// XP+
 
-	, m_hUser32					( NULL )
-	, m_pfnChangeWindowMessageFilter ( NULL )
-	, m_pfnShutdownBlockReasonCreate ( NULL )
-	, m_pfnShutdownBlockReasonDestroy ( NULL )
-	, m_pfnRegisterApplicationRestart ( NULL )
+    , m_hUser32(NULL)
+    , m_pfnChangeWindowMessageFilter(NULL)
+    , m_pfnShutdownBlockReasonCreate(NULL)
+    , m_pfnShutdownBlockReasonDestroy(NULL)
+    , m_pfnRegisterApplicationRestart(NULL)
 
-	, m_hLibGFL					( NULL )
-	, m_hGeoIP					( NULL )
-	, m_pGeoIP					( NULL )
-	, m_pfnGeoIP_delete			( NULL )
-	, m_pfnGeoIP_cleanup		( NULL )
-	, m_pfnGeoIP_country_code_by_ipnum ( NULL )
-	, m_pfnGeoIP_country_name_by_ipnum ( NULL )
+    , m_hLibGFL(NULL)
+    , m_hGeoIP(NULL)
+    , m_pGeoIP(NULL)
+    , m_pfnGeoIP_delete(NULL)
+    , m_pfnGeoIP_cleanup(NULL)
+    , m_pfnGeoIP_country_code_by_ipnum(NULL)
+    , m_pfnGeoIP_country_name_by_ipnum(NULL)
 {
 	// Determine the version of Windows
 	//GetVersionEx( (OSVERSIONINFO*)&Windows );		// Obsolete
@@ -320,7 +320,7 @@ BOOL CEnvyApp::InitInstance()
 
 	CWinApp::SetRegistryKey( CLIENT_NAME );
 
-	if ( ! ParseCommandLine() )	// Handle -flags, create mutex, optional /profile.
+	if (!ParseCommandLine()) // Handle -flags, create mutex, optional /profile.
 		return FALSE;
 
 	AfxOleInit();				// Initializes OLE support for the application.
@@ -343,11 +343,11 @@ BOOL CEnvyApp::InitInstance()
 
 	// Keep COM registration off the isolated-profile path so `/profile` does
 	// not rewrite the live type library / class entries used by the install.
-	if ( ! m_bIsolatedProfile )
+	if (!m_bIsolatedProfile)
 	{
-		AfxOleRegisterTypeLib( AfxGetInstanceHandle(), _tlid );
+		AfxOleRegisterTypeLib(AfxGetInstanceHandle(), _tlid);
 		COleTemplateServer::RegisterAll();
-		COleObjectFactory::UpdateRegistryAll( TRUE );
+		COleObjectFactory::UpdateRegistryAll(TRUE);
 	}
 
 // Obsolete single check, moved to ParseCommandLine()
@@ -959,51 +959,51 @@ BOOL CEnvyApp::ParseCommandLine()
 		DEFAULT_PITCH|FF_DONTCARE, bIsXP ? L"Tahoma" : L"Segoe UI" );
 
 		MsgBox( //IDS_COMMANDLINE,	// No translation available yet
-			L"\nEnvy command-line options:\n\n"
-			L" -help   -? \tDisplay this help screen\n"
-			L" -tray\t\tStart quietly in system tray\n"
-			L" -nosplash\tDisable startup splash screen\n"
-			L" -nowarn\t\tSkip debug version warning dialog\n"
-			L" -noskin\t\tDisable all skins and languages\n"
-			L" -wait\t\tWait for any prior instance to finish\n"
-			L" -basic\t\tStart application in Basic mode\n"
-			L" -tabbed\t\tStart application in Tabbed mode\n"
-			L" -windowed\tStart application in Windowed mode\n"
-			L" -profile <dir>\tThrowaway profile (files + settings hive)\n"
-			L" -regserver\tRegister application components\n"
-			L" -unregserver\tUn-register application components\n"
-			L" -testkad\t\tTest Kademlia node import ----------\n",	// Layout workaround
-			MB_ICONINFORMATION | MB_OK );
+		    L"\nEnvy command-line options:\n\n"
+		    L" -help   -? \tDisplay this help screen\n"
+		    L" -tray\t\tStart quietly in system tray\n"
+		    L" -nosplash\tDisable startup splash screen\n"
+		    L" -nowarn\t\tSkip debug version warning dialog\n"
+		    L" -noskin\t\tDisable all skins and languages\n"
+		    L" -wait\t\tWait for any prior instance to finish\n"
+		    L" -basic\t\tStart application in Basic mode\n"
+		    L" -tabbed\t\tStart application in Tabbed mode\n"
+		    L" -windowed\tStart application in Windowed mode\n"
+		    L" -profile <dir>\tThrowaway profile (files + settings hive)\n"
+		    L" -regserver\tRegister application components\n"
+		    L" -unregserver\tUn-register application components\n"
+		    L" -testkad\t\tTest Kademlia node import ----------\n", // Layout workaround
+		    MB_ICONINFORMATION | MB_OK);
 
 		return FALSE;
 	}
 
 	IsolatedProfileDecision oProfile;
-	if ( ! IsolatedProfileResolve( m_cmdInfo.m_bProfile != FALSE,
-			m_cmdInfo.m_sProfilePath, &oProfile ) )
+	if (!IsolatedProfileResolve(m_cmdInfo.m_bProfile != FALSE,
+	                            m_cmdInfo.m_sProfilePath, &oProfile))
 	{
-		Images.m_bmBanner.Attach( CImageFile::LoadBitmapFromResource( IDB_BANNER ) );
+		Images.m_bmBanner.Attach(CImageFile::LoadBitmapFromResource(IDB_BANNER));
 		Skin.m_nBanner = 50;
 		CString strError = oProfile.errorMessage[0]
-			? oProfile.errorMessage
-			: L"The /profile switch could not be applied.";
-		AfxMessageBox( strError, MB_ICONEXCLAMATION | MB_OK );
+		                       ? oProfile.errorMessage
+		                       : L"The /profile switch could not be applied.";
+		AfxMessageBox(strError, MB_ICONEXCLAMATION | MB_OK);
 		return FALSE;
 	}
 
-	if ( oProfile.status == IsolatedProfileStatus::Ready )
+	if (oProfile.status == IsolatedProfileStatus::Ready)
 	{
 		m_bIsolatedProfile = TRUE;
 		m_sIsolatedProfilePath = oProfile.absolutePath;
 		m_sIsolatedMutexName = oProfile.mutexName;
 		m_cmdInfo.m_sProfilePath = oProfile.absolutePath;
-		CRegistry::SetRoot( oProfile.registryRoot );
+		CRegistry::SetRoot(oProfile.registryRoot);
 
 		// Retarget MFC GetProfile*/WriteProfile* under Software\Envy\Isolated\<id>.
 		CString strMfcProfile;
-		strMfcProfile.Format( L"Isolated\\%s", oProfile.profileId );
-		free( (void*)m_pszProfileName );
-		m_pszProfileName = _tcsdup( strMfcProfile );
+		strMfcProfile.Format(L"Isolated\\%s", oProfile.profileId);
+		free((void*)m_pszProfileName);
+		m_pszProfileName = _tcsdup(strMfcProfile);
 	}
 
 	AfxSetPerUserRegistration( m_cmdInfo.m_bRegisterPerUser || ! IsRunAsAdmin() );
@@ -1019,13 +1019,13 @@ BOOL CEnvyApp::ParseCommandLine()
 	}
 
 	const CString strMutexName = m_bIsolatedProfile
-		? m_sIsolatedMutexName
-		: CString( L"Global\\Envy" );	// CLIENT_NAME
+	                                 ? m_sIsolatedMutexName
+	                                 : CString(L"Global\\Envy"); // CLIENT_NAME
 
 	HWND hWndPrior = NULL;
 	for ( ;; )	// Loop if "wait"
 	{
-		m_pMutex = CreateMutex( NULL, FALSE, strMutexName );
+		m_pMutex = CreateMutex(NULL, FALSE, strMutexName);
 
 		if ( m_pMutex == NULL )
 		{
@@ -1045,24 +1045,24 @@ BOOL CEnvyApp::ParseCommandLine()
 			m_pMutex = NULL;
 			// Isolated profiles use a private mutex; do not activate the live
 			// EnvyMainWnd belonging to the real Software\Envy\Envy profile.
-			if ( ! m_bIsolatedProfile )
-				hWndPrior = FindWindow( CLIENT_HWND, NULL );	// "EnvyMainWnd"
-			else if ( ! m_cmdInfo.m_bWait )
+			if (!m_bIsolatedProfile)
+				hWndPrior = FindWindow(CLIENT_HWND, NULL); // "EnvyMainWnd"
+			else if (!m_cmdInfo.m_bWait)
 			{
-				Images.m_bmBanner.Attach( CImageFile::LoadBitmapFromResource( IDB_BANNER ) );
+				Images.m_bmBanner.Attach(CImageFile::LoadBitmapFromResource(IDB_BANNER));
 				Skin.m_nBanner = 50;
 				AfxMessageBox(
-					L"An Envy instance is already using this /profile directory."
-					L"\n\nClose it before starting another isolated session.",
-					MB_ICONEXCLAMATION | MB_OK );
+				    L"An Envy instance is already using this /profile directory."
+				    L"\n\nClose it before starting another isolated session.",
+				    MB_ICONEXCLAMATION | MB_OK);
 				return FALSE;
 			}
 		}
 		// else we are first instance
 
-		if ( ! m_cmdInfo.m_bWait || ( ! hWndPrior && ! m_bIsolatedProfile ) )
+		if (!m_cmdInfo.m_bWait || (!hWndPrior && !m_bIsolatedProfile))
 			break;
-		if ( m_bIsolatedProfile && m_pMutex != NULL )
+		if (m_bIsolatedProfile && m_pMutex != NULL)
 			break;
 
 		Sleep( 500 );	// Wait for first instance exit, and try again
@@ -1111,7 +1111,7 @@ BOOL CEnvyApp::ParseCommandLine()
 
 BOOL CEnvyApp::Register()
 {
-	if ( m_bIsolatedProfile )
+	if (m_bIsolatedProfile)
 		return TRUE;
 
 	COleObjectFactory::UpdateRegistryAll();
@@ -1167,8 +1167,8 @@ BOOL CEnvyApp::Register()
 
 BOOL CEnvyApp::Unregister()
 {
-	if ( ! m_bIsolatedProfile )
-		CEnvyURL::Register( FALSE, TRUE );
+	if (!m_bIsolatedProfile)
+		CEnvyURL::Register(FALSE, TRUE);
 
 	AfxOleUnregisterTypeLib( LIBID_Envy );
 	AfxOleUnregisterTypeLib( LIBID_Envy );
@@ -3447,8 +3447,8 @@ BOOL DeleteFileEx(LPCTSTR szFileName, BOOL bShared, BOOL bToRecycleBin, BOOL bEn
 void PurgeDeletes()
 {
 	HKEY hKey = NULL;
-	LSTATUS nResult = RegOpenKeyEx( HKEY_CURRENT_USER,
-		CRegistry::KeyPath( L"\\Delete" ), 0, KEY_ALL_ACCESS, &hKey );
+	LSTATUS nResult = RegOpenKeyEx(HKEY_CURRENT_USER,
+	                               CRegistry::KeyPath(L"\\Delete"), 0, KEY_ALL_ACCESS, &hKey);
 	if ( ERROR_SUCCESS == nResult )
 	{
 		CList< CString > pRemove;
@@ -4160,11 +4160,11 @@ IShellLink* CreateShellLink(LPCWSTR szTargetExecutablePath, LPCWSTR szCommandLin
 void ClearSkins()
 {
 	// Commandline "-noskin" registry reset
-	CRegistry::DeleteKey( HKEY_CURRENT_USER, CRegistry::KeyPath( L"\\Skins" ) );
-	CRegistry::DeleteKey( HKEY_CURRENT_USER, CRegistry::KeyPath( L"\\Settings" ) );
-	CRegistry::DeleteKey( HKEY_CURRENT_USER, CRegistry::KeyPath( L"\\Toolbars" ) );
-	CRegistry::DeleteKey( HKEY_CURRENT_USER, CRegistry::KeyPath( L"\\Windows" ) );
-	CRegistry::DeleteKey( HKEY_CURRENT_USER, CRegistry::KeyPath( L"\\ListStates" ) );
+	CRegistry::DeleteKey(HKEY_CURRENT_USER, CRegistry::KeyPath(L"\\Skins"));
+	CRegistry::DeleteKey(HKEY_CURRENT_USER, CRegistry::KeyPath(L"\\Settings"));
+	CRegistry::DeleteKey(HKEY_CURRENT_USER, CRegistry::KeyPath(L"\\Toolbars"));
+	CRegistry::DeleteKey(HKEY_CURRENT_USER, CRegistry::KeyPath(L"\\Windows"));
+	CRegistry::DeleteKey(HKEY_CURRENT_USER, CRegistry::KeyPath(L"\\ListStates"));
 
 	// Reskin if not startup
 	//PostMainWndMessage( WM_SKINCHANGED );
