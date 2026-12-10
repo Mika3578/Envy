@@ -72,6 +72,7 @@
 - **Changelog Entry:** 2026-09-25 — #298: rebase BitTorrent keep-alive framing onto current `develop`; resolve CHANGELOG/DEVELOPMENT_PLAN with library (#301) and UI (#297) entries.
 - **Changelog Entry:** 2026-09-20 — #88/#91 BitTorrent keep-alive framing: `CBTPacket::ReadBuffer` now leaves the following frame prefix intact when returning a keep-alive; EnvyTests cover keep-alive marker removal and keep-alive+choke sequencing.
 - **Changelog Entry:** 2026-09-21 — UI Phase 1 (#297): merge `develop` after #301; keep both the adaptive-list changelog and the library MountCollection null-guard entry.
+- **Changelog Entry:** 2026-12-10 — UI Phase 1 Uploads slice (#333, #295): optional verified Uploads columns, nine-column layout migration, and the independent lot roadmap in `docs/20_arch/UI_MODERNIZATION.md`. Other windows are not modernized in this slice. Windows runtime validation remains outstanding.
 - **Changelog Entry:** 2026-09-21 — #300: `CAlbumFolder::MountCollection` guards null `GetNextFolder` results; `m_pFolders` rejects null inserts; album-root mount is skipped when `m_pAlbumRoot` is null. EnvyTests cannot construct `CAlbumFolder` (MFC/`Library.m_pSection`); policy smoke `test_albumfolder_mountcollection_smoke.cpp`.
 - **Changelog Entry:** 2026-09-20 — UI Phase 1 (#297) Copilot: load ListStates/sticky only once; later OnSkinChange keeps in-session sticky.
 - **Changelog Entry:** 2026-09-20 — UI Phase 1 (#297) Copilot: suppress sticky during SizeLists sizer resize; document sticky clamp to [min,max].

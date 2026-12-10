@@ -1367,6 +1367,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="FirewallWfasPolicy.h" />
     <ClInclude Include="TextCtrlViewport.h" />
     <ClInclude Include="AdaptiveListColumns.h" />
+    <ClInclude Include="UploadColumnModel.h" />
     <ClInclude Include="AdaptiveListLayout.h" />
     <ClInclude Include="BootstrapCatalog.h" />
     <ClInclude Include="KadNodesDat.h" />

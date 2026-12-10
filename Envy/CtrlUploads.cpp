@@ -33,6 +33,11 @@
 #include "Colors.h"
 #include "Images.h"
 #include "Flags.h"
+#include "UploadColumnModel.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -43,18 +48,33 @@ static char THIS_FILE[] = __FILE__;
 #define HEADER_HEIGHT			20
 //#define ITEM_HEIGHT			17	// Settings.Skin.RowSize
 
-// Set Column Order
+// Set Column Order. Values match UploadColumnId so persistence and paint agree.
 enum {
-	COL_TITLE,
-	COL_SIZE,
-	COL_TRANSFER,
-	COL_SPEED,
-	COL_PROGRESS,
-	COL_RATING,
-	COL_USER,
-	COL_CLIENT,
-	COL_COUNTRY,
-	COL_LAST	// Count
+	COL_TITLE = UploadColTitle,
+	COL_SIZE = UploadColSize,
+	COL_TRANSFER = UploadColTransfer,
+	COL_SPEED = UploadColSpeed,
+	COL_PROGRESS = UploadColProgress,
+	COL_RATING = UploadColRating,
+	COL_USER = UploadColUser,
+	COL_CLIENT = UploadColClient,
+	COL_COUNTRY = UploadColCountry,
+	COL_PROTOCOL = UploadColProtocol,
+	COL_STATE = UploadColState,
+	COL_ADDRESS = UploadColAddress,
+	COL_PORT = UploadColPort,
+	COL_POSITION = UploadColPosition,
+	COL_AVERAGE = UploadColAverageSpeed,
+	COL_MAXSPEED = UploadColMaxSpeed,
+	COL_REQUESTS = UploadColRequests,
+	COL_PRIORITY = UploadColPriority,
+	COL_CONNECTED = UploadColConnected,
+	COL_DURATION = UploadColDuration,
+	COL_CLIENTID = UploadColClientId,
+	COL_CRYPT = UploadColCrypt,
+	COL_SECUREIDENT = UploadColSecureIdent,
+	COL_ACTIVITY = UploadColLastActivity,
+	COL_LAST = UploadColCount
 };
 
 
@@ -81,6 +101,8 @@ BEGIN_MESSAGE_MAP(CUploadsCtrl, CWnd)
 	ON_NOTIFY(HDN_ITEMCHANGEDW, AFX_IDW_PANE_FIRST, OnChangeHeader)
 	ON_NOTIFY(HDN_ITEMCHANGEDA, AFX_IDW_PANE_FIRST, OnChangeHeader)
 	ON_NOTIFY(HDN_ENDDRAG, AFX_IDW_PANE_FIRST, OnChangeHeader)
+	ON_NOTIFY(HDN_ITEMCLICKW, AFX_IDW_PANE_FIRST, OnClickHeader)
+	ON_NOTIFY(HDN_ITEMCLICKA, AFX_IDW_PANE_FIRST, OnClickHeader)
 END_MESSAGE_MAP()
 
 
@@ -91,6 +113,8 @@ CUploadsCtrl::CUploadsCtrl()
 	: m_nFocus		( 0 )
 	, m_nHover		( -1 )
 	, m_pDeselect	( NULL )
+	, m_nSortColumn	( -1 )
+	, m_bSortAscending ( TRUE )
 {
 }
 
@@ -134,8 +158,28 @@ int CUploadsCtrl::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	InsertColumn( COL_USER, L"Remote User", LVCFMT_CENTER, 134 );
 	InsertColumn( COL_CLIENT, L"Client", LVCFMT_CENTER, 108 );
 	InsertColumn( COL_COUNTRY, L"Country", LVCFMT_LEFT, 54 );
+	InsertColumn( COL_PROTOCOL, L"Protocol", LVCFMT_LEFT, 0 );
+	InsertColumn( COL_STATE, L"State", LVCFMT_LEFT, 0 );
+	InsertColumn( COL_ADDRESS, L"Address", LVCFMT_LEFT, 0 );
+	InsertColumn( COL_PORT, L"Port", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_POSITION, L"Position", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_AVERAGE, L"Average Speed", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_MAXSPEED, L"Max Speed", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_REQUESTS, L"Requests", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_PRIORITY, L"Priority", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_CONNECTED, L"Connected", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_DURATION, L"Duration", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_CLIENTID, L"Client ID", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_CRYPT, L"Obfuscation", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_SECUREIDENT, L"SecureIdent", LVCFMT_CENTER, 0 );
+	InsertColumn( COL_ACTIVITY, L"Last Activity", LVCFMT_CENTER, 0 );
 
 	LoadColumnState();
+
+	m_nSortColumn = theApp.GetProfileInt( L"ListStates", L"CUploadCtrl.SortColumn", -1 );
+	m_bSortAscending = theApp.GetProfileInt( L"ListStates", L"CUploadCtrl.SortAscending", 1 ) != 0;
+	if ( m_nSortColumn < -1 || m_nSortColumn >= COL_LAST )
+		m_nSortColumn = -1;
 
 //	CoolInterface.LoadIconsTo( m_gdiProtocols, protocolIDs );
 
@@ -187,38 +231,246 @@ void CUploadsCtrl::SaveColumnState()
 
 	theApp.WriteProfileString( L"ListStates", L"CUploadCtrl.Ordering", strOrdering );
 	theApp.WriteProfileString( L"ListStates", L"CUploadCtrl.Widths", strWidths );
+	theApp.WriteProfileInt( L"ListStates", L"CUploadCtrl.SortColumn", m_nSortColumn );
+	theApp.WriteProfileInt( L"ListStates", L"CUploadCtrl.SortAscending", m_bSortAscending ? 1 : 0 );
 }
 
 BOOL CUploadsCtrl::LoadColumnState()
 {
 	CString strOrdering	= theApp.GetProfileString( L"ListStates", L"CUploadCtrl.Ordering", L"" );
 	CString strWidths	= theApp.GetProfileString( L"ListStates", L"CUploadCtrl.Widths", L"" );
+	if ( strOrdering.IsEmpty() || strWidths.IsEmpty() )
+		return FALSE;
 
-	HDITEM pItem = { HDI_WIDTH|HDI_ORDER };
+	CStringA sOrdering( strOrdering );
+	CStringA sWidths( strWidths );
+	int defaults[ COL_LAST ] = {};
+	HDITEM pItem = { HDI_WIDTH };
+	for ( int nColumns = 0; nColumns < COL_LAST && m_wndHeader.GetItem( nColumns, &pItem ); nColumns++ )
+		defaults[ nColumns ] = pItem.cxy;
 
-	if ( _tcsncmp( strWidths, L"0000", 4 ) == 0 &&
-		 _tcsncmp( strOrdering, L"00", 2 ) == 0 )
+	UploadColumnLayout layout;
+	if ( ! UploadDecodeColumnState( sOrdering.GetString(), sWidths.GetString(), COL_LAST, defaults, layout ) )
+		return FALSE;
+
+	for ( int nColumns = 0; nColumns < COL_LAST; nColumns++ )
 	{
-		strWidths = strWidths.Mid( 4 );
-		strOrdering = strOrdering.Mid( 2 );
-	}
-
-	for ( int nColumns = 0; m_wndHeader.GetItem( nColumns, &pItem ); nColumns++ )
-	{
-		if ( strWidths.GetLength() < 4 || strOrdering.GetLength() < 2 )
-			return FALSE;
-
-		if ( _stscanf( strWidths.Left( 4 ), L"%x", &pItem.cxy ) != 1 ||
-			 _stscanf( strOrdering.Left( 2 ), L"%x", &pItem.iOrder ) != 1 )
-			return FALSE;
-
-		strWidths = strWidths.Mid( 4 );
-		strOrdering = strOrdering.Mid( 2 );
-
+		pItem.mask = HDI_WIDTH | HDI_ORDER;
+		pItem.cxy = layout.width[ static_cast<size_t>( nColumns ) ];
+		pItem.iOrder = layout.order[ static_cast<size_t>( nColumns ) ];
 		m_wndHeader.SetItem( nColumns, &pItem );
 	}
 
 	return TRUE;
+}
+
+BOOL CUploadsCtrl::IsHeaderPoint(CPoint ptClient) const
+{
+	return ptClient.y >= 0 && ptClient.y < HEADER_HEIGHT;
+}
+
+void CUploadsCtrl::SetColumnVisible(int nColumn, BOOL bVisible)
+{
+	if ( nColumn <= COL_TITLE || nColumn >= COL_LAST )
+		return;
+
+	HDITEM pItem = { HDI_WIDTH };
+	if ( ! m_wndHeader.GetItem( nColumn, &pItem ) )
+		return;
+
+	if ( bVisible )
+	{
+		if ( pItem.cxy < 6 )
+			pItem.cxy = SCALE( UploadPreferredWidth( nColumn ) );
+	}
+	else
+		pItem.cxy = 0;
+
+	m_wndHeader.SetItem( nColumn, &pItem );
+}
+
+void CUploadsCtrl::RestoreCompactColumns()
+{
+	CRect rect( 0, 0, 0, 0 );
+	GetDesktopWindow()->GetWindowRect( &rect );
+	const bool bWide = rect.Width() > 1600;
+	for ( int nColumn = 0; nColumn < COL_LAST; nColumn++ )
+	{
+		HDITEM pItem = { HDI_WIDTH | HDI_ORDER };
+		pItem.cxy = SCALE( UploadDefaultWidth( nColumn, bWide ) );
+		pItem.iOrder = nColumn;
+		m_wndHeader.SetItem( nColumn, &pItem );
+	}
+	m_nSortColumn = -1;
+	SaveColumnState();
+	Invalidate();
+}
+
+void CUploadsCtrl::ShowAdvancedColumns()
+{
+	for ( int nColumn = COL_PROTOCOL; nColumn < COL_LAST; nColumn++ )
+		SetColumnVisible( nColumn, TRUE );
+	SaveColumnState();
+	Invalidate();
+}
+
+void CUploadsCtrl::ShowColumnMenu(CPoint ptScreen)
+{
+	CMenu menu;
+	if ( ! menu.CreatePopupMenu() )
+		return;
+
+	for ( int nColumn = 0; nColumn < COL_LAST; nColumn++ )
+	{
+		HDITEM pItem = {};
+		pItem.mask = HDI_WIDTH | HDI_TEXT;
+		TCHAR szText[ 64 ] = {};
+		pItem.pszText = szText;
+		pItem.cchTextMax = 63;
+		if ( ! m_wndHeader.GetItem( nColumn, &pItem ) )
+			continue;
+		UINT nFlags = MF_STRING;
+		if ( pItem.cxy >= 6 )
+			nFlags |= MF_CHECKED;
+		if ( nColumn == COL_TITLE )
+			nFlags |= MF_GRAYED;
+		menu.AppendMenu( nFlags, static_cast<UINT_PTR>( nColumn + 1 ), szText[ 0 ] ? szText : CString( UploadColumnCaption( nColumn ) ) );
+	}
+
+	menu.AppendMenu( MF_SEPARATOR );
+	menu.AppendMenu( MF_STRING, 100, L"Compact columns" );
+	menu.AppendMenu( MF_STRING, 101, L"Show advanced columns" );
+	menu.AppendMenu( MF_STRING, 102, L"Clear sort" );
+
+	const UINT nCmd = menu.TrackPopupMenu( TPM_RETURNCMD | TPM_LEFTALIGN | TPM_RIGHTBUTTON, ptScreen.x, ptScreen.y, this );
+	if ( nCmd >= 1 && nCmd <= static_cast<UINT>( COL_LAST ) )
+	{
+		const int nColumn = static_cast<int>( nCmd - 1 );
+		HDITEM pItem = { HDI_WIDTH };
+		m_wndHeader.GetItem( nColumn, &pItem );
+		SetColumnVisible( nColumn, pItem.cxy < 6 );
+		SaveColumnState();
+		Invalidate();
+	}
+	else if ( nCmd == 100 )
+		RestoreCompactColumns();
+	else if ( nCmd == 101 )
+		ShowAdvancedColumns();
+	else if ( nCmd == 102 )
+	{
+		m_nSortColumn = -1;
+		SaveColumnState();
+		Invalidate();
+	}
+}
+
+void CUploadsCtrl::OnClickHeader(NMHDR* pNotifyStruct, LRESULT* pResult)
+{
+	NMHEADER* pHeader = reinterpret_cast<NMHEADER*>( pNotifyStruct );
+	if ( pResult )
+		*pResult = 0;
+	if ( pHeader == NULL || pHeader->iItem < 0 )
+		return;
+
+	HDITEM pItem = { HDI_LPARAM };
+	if ( ! m_wndHeader.GetItem( pHeader->iItem, &pItem ) )
+		return;
+
+	const int nColumn = static_cast<int>( pItem.lParam );
+	if ( m_nSortColumn == nColumn )
+		m_bSortAscending = ! m_bSortAscending;
+	else
+	{
+		m_nSortColumn = nColumn;
+		m_bSortAscending = TRUE;
+	}
+	SaveColumnState();
+	Invalidate();
+}
+
+void CUploadsCtrl::CollectQueueFiles(CUploadQueue* pQueue, CArray< CUploadFile* >& pFiles)
+{
+	pFiles.RemoveAll();
+	for ( POSITION posFile = GetFileIterator( pQueue ); posFile; )
+	{
+		CUploadFile* pFile = GetNextFile( pQueue, posFile );
+		if ( pFile != NULL )
+			pFiles.Add( pFile );
+	}
+	if ( m_nSortColumn >= 0 )
+		SortQueueFiles( pFiles );
+}
+
+int CUploadsCtrl::CompareUploadFiles(CUploadFile* pLeft, CUploadFile* pRight) const
+{
+	CUploadTransfer* pA = pLeft ? pLeft->GetActive() : NULL;
+	CUploadTransfer* pB = pRight ? pRight->GetActive() : NULL;
+	if ( pA == NULL && pB == NULL ) return 0;
+	if ( pA == NULL ) return 1;
+	if ( pB == NULL ) return -1;
+
+	CUploadDisplayData a( pLeft, pA );
+	CUploadDisplayData b( pRight, pB );
+	const bool bAsc = m_bSortAscending != FALSE;
+
+	auto cmpNum = [ bAsc ]( unsigned long long nLeft, unsigned long long nRight, bool bLeftUnknown, bool bRightUnknown ) -> int
+	{
+		return UploadCompareNumber( nLeft, nRight, bLeftUnknown, bRightUnknown, bAsc );
+	};
+	auto cmpText = [ bAsc ]( const CString& sLeft, const CString& sRight ) -> int
+	{
+		return UploadCompareText( CStringA( sLeft ).GetString(), CStringA( sRight ).GetString(), bAsc );
+	};
+
+	switch ( m_nSortColumn )
+	{
+	case COL_TITLE: return cmpText( a.m_sName, b.m_sName );
+	case COL_SIZE: return cmpNum( a.m_nSize, b.m_nSize, false, false );
+	case COL_TRANSFER: return cmpNum( a.m_nUploaded, b.m_nUploaded, false, false );
+	case COL_SPEED: return cmpNum( a.m_nSpeed, b.m_nSpeed, false, false );
+	case COL_PROGRESS:
+		return cmpNum( a.m_nLength ? a.m_nPosition : 0, b.m_nLength ? b.m_nPosition : 0, a.m_nLength == 0, b.m_nLength == 0 );
+	case COL_RATING: return cmpNum( a.m_nUserRating, b.m_nUserRating, false, false );
+	case COL_USER: return cmpText( a.m_sRemoteNick.IsEmpty() ? a.m_sAddress : a.m_sRemoteNick, b.m_sRemoteNick.IsEmpty() ? b.m_sAddress : b.m_sRemoteNick );
+	case COL_CLIENT: return cmpText( a.m_sUserAgent, b.m_sUserAgent );
+	case COL_COUNTRY: return cmpText( a.m_sCountry, b.m_sCountry );
+	case COL_PROTOCOL: return cmpText( CString( UploadProtocolName( static_cast<int>( a.m_nProtocol ) ) ), CString( UploadProtocolName( static_cast<int>( b.m_nProtocol ) ) ) );
+	case COL_STATE: return cmpNum( a.m_nState, b.m_nState, false, false );
+	case COL_ADDRESS: return cmpText( a.m_sAddress, b.m_sAddress );
+	case COL_PORT: return cmpNum( a.m_nPort, b.m_nPort, a.m_nPort == 0, b.m_nPort == 0 );
+	case COL_POSITION: return cmpNum( a.m_nQueuePosition > 0 ? a.m_nQueuePosition : 0, b.m_nQueuePosition > 0 ? b.m_nQueuePosition : 0, a.m_nQueuePosition <= 0, b.m_nQueuePosition <= 0 );
+	case COL_AVERAGE: return cmpNum( a.m_nAverageSpeed, b.m_nAverageSpeed, false, false );
+	case COL_MAXSPEED: return cmpNum( a.m_nMaxSpeed, b.m_nMaxSpeed, false, false );
+	case COL_REQUESTS: return cmpNum( a.m_nRequests, b.m_nRequests, false, false );
+	case COL_PRIORITY: return cmpNum( a.m_bPriority ? 1 : 0, b.m_bPriority ? 1 : 0, false, false );
+	case COL_CONNECTED: return cmpNum( a.m_nConnectedSeconds, b.m_nConnectedSeconds, ! a.m_bConnectedKnown, ! b.m_bConnectedKnown );
+	case COL_DURATION: return cmpNum( a.m_nUploadSeconds, b.m_nUploadSeconds, ! a.m_bUploadKnown, ! b.m_bUploadKnown );
+	case COL_CLIENTID: return cmpNum( a.m_nClientID, b.m_nClientID, a.m_nClientIdKind != 2 && a.m_nClientIdKind != 3, b.m_nClientIdKind != 2 && b.m_nClientIdKind != 3 );
+	case COL_CRYPT: return cmpNum( a.m_nCrypt, b.m_nCrypt, a.m_nCrypt < 2, b.m_nCrypt < 2 );
+	case COL_SECUREIDENT: return cmpNum( a.m_nSecureIdent, b.m_nSecureIdent, false, false );
+	case COL_ACTIVITY: return cmpNum( a.m_nActivitySeconds, b.m_nActivitySeconds, ! a.m_bActivityKnown, ! b.m_bActivityKnown );
+	default: return 0;
+	}
+}
+
+void CUploadsCtrl::SortQueueFiles(CArray< CUploadFile* >& pFiles)
+{
+	const INT_PTR nCount = pFiles.GetCount();
+	if ( nCount < 2 )
+		return;
+
+	std::vector< CUploadFile* > items;
+	items.reserve( static_cast<size_t>( nCount ) );
+	for ( INT_PTR i = 0; i < nCount; ++i )
+		items.push_back( pFiles.GetAt( i ) );
+
+	std::stable_sort( items.begin(), items.end(), [ this ]( CUploadFile* pLeft, CUploadFile* pRight )
+	{
+		return CompareUploadFiles( pLeft, pRight ) < 0;
+	} );
+
+	for ( INT_PTR i = 0; i < nCount; ++i )
+		pFiles.SetAt( i, items[ static_cast<size_t>( i ) ] );
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -388,6 +640,31 @@ BOOL CUploadsCtrl::HitTest(const CPoint& point, CUploadQueue** ppQueue, CUploadF
 		nIndex ++;
 		if ( ! pQueue->m_bExpanded ) continue;
 
+		if ( m_nSortColumn >= 0 )
+		{
+			CArray< CUploadFile* > pFiles;
+			CollectQueueFiles( pQueue, pFiles );
+			for ( INT_PTR nFile = 0; nFile < pFiles.GetCount() && rcItem.top < rcClient.bottom; nFile++ )
+			{
+				CUploadFile* pFile = pFiles.GetAt( nFile );
+				if ( nScroll > 0 )
+					nScroll--;
+				else
+				{
+					if ( rcItem.PtInRect( point ) )
+					{
+						if ( ppFile != NULL ) *ppFile = pFile;
+						if ( pnIndex != NULL ) *pnIndex = nIndex;
+						if ( prcItem != NULL ) *prcItem = rcItem;
+						return TRUE;
+					}
+					rcItem.OffsetRect( 0, Settings.Skin.RowSize );
+				}
+				nIndex++;
+			}
+			continue;
+		}
+
 		while ( posFile && rcItem.top < rcClient.bottom )
 		{
 			CUploadFile* pFile = GetNextFile( pQueue, posFile );
@@ -453,6 +730,28 @@ BOOL CUploadsCtrl::HitTest(int nIndex, CUploadQueue** ppQueue, CUploadFile** ppF
 
 		if ( ! pQueue->m_bExpanded ) continue;
 
+		if ( m_nSortColumn >= 0 )
+		{
+			CArray< CUploadFile* > pFiles;
+			CollectQueueFiles( pQueue, pFiles );
+			for ( INT_PTR nFile = 0; nFile < pFiles.GetCount() && nCount; nFile++ )
+			{
+				CUploadFile* pFile = pFiles.GetAt( nFile );
+				if ( nScroll > 0 )
+					nScroll--;
+				else
+				{
+					if ( ! nCount )
+					{
+						if ( ppFile != NULL ) *ppFile = pFile;
+						return TRUE;
+					}
+					nCount--;
+				}
+			}
+			continue;
+		}
+
 		while ( posFile && nCount )
 		{
 			CUploadFile* pFile = GetNextFile( pQueue, posFile );
@@ -505,6 +804,22 @@ BOOL CUploadsCtrl::GetAt(int nSelect, CUploadQueue** ppQueue, CUploadFile** ppFi
 		}
 
 		if ( ! pQueue->m_bExpanded ) continue;
+
+		if ( m_nSortColumn >= 0 )
+		{
+			CArray< CUploadFile* > pFiles;
+			CollectQueueFiles( pQueue, pFiles );
+			for ( INT_PTR nFile = 0; nFile < pFiles.GetCount(); nFile++ )
+			{
+				if ( nIndex++ == nSelect )
+				{
+					if ( ppFile != NULL )
+						*ppFile = pFiles.GetAt( nFile );
+					return TRUE;
+				}
+			}
+			continue;
+		}
 
 		while ( posFile )
 		{
@@ -945,6 +1260,28 @@ void CUploadsCtrl::OnPaint()
 					continue;
 
 				UINT nFile = 0;
+				if ( m_nSortColumn >= 0 )
+				{
+					CArray< CUploadFile* > pFiles;
+					CollectQueueFiles( pQueue, pFiles );
+					for ( INT_PTR nSorted = 0; nSorted < pFiles.GetCount() && rcItem.top < rcClient.bottom; nSorted++ )
+					{
+						CUploadFile* pFile = pFiles.GetAt( nSorted );
+						if ( nScroll > 0 )
+							--nScroll;
+						else
+						{
+							if ( pUploadsData.IsEmpty() )
+								pUploadsData.AddTail( CQueueDisplayData( pQueue ) );
+							pUploadsData.GetTail().m_pUploadsData.SetAtGrow( nFile, CUploadDisplayData( pFile, pFile->GetActive() ) );
+							rcItem.OffsetRect( 0, Settings.Skin.RowSize );
+						}
+						++nFile;
+					}
+					++nIndex;
+					continue;
+				}
+
 				while ( posFile && rcItem.top < rcClient.bottom )
 				{
 					int nPosition;
@@ -1309,10 +1646,6 @@ void CUploadsCtrl::PaintFile(CDC& dc, const CRect& rcRow, const CUploadDisplayDa
 				else if ( pUploadData->m_nSpeed )
 					strText = Settings.SmartSpeed( pUploadData->m_nSpeed );
 			}
-			else if ( pUploadData->m_nPosition > 0 )
-			{
-				strText.Format( L"%s %i", (LPCTSTR)LoadString( IDS_STATUS_Q ), pUploadData->m_nPosition );
-			}
 			else if ( pUploadData->m_nSpeed )
 			{
 				strText = Settings.SmartSpeed( pUploadData->m_nSpeed );
@@ -1339,6 +1672,112 @@ void CUploadsCtrl::PaintFile(CDC& dc, const CRect& rcRow, const CUploadDisplayDa
 		case COL_CLIENT:
 		//	if ( ! pUploadData->m_bTransferNull )
 				strText = pUploadData->m_sUserAgent;
+			break;
+
+		case COL_PROTOCOL:
+			strText = UploadProtocolName( static_cast<int>( pUploadData->m_nProtocol ) );
+			if ( pUploadData->m_nProtocol == 0 )
+				strText = L"Unknown";
+			break;
+
+		case COL_STATE:
+			switch ( pUploadData->m_nState )
+			{
+			case upsNull: strText = L"Completed"; break;
+			case upsReady: strText = L"Ready"; break;
+			case upsConnecting: strText = L"Connecting"; break;
+			case upsRequest: strText = L"Request"; break;
+			case upsHeaders: strText = L"Headers"; break;
+			case upsQueued: strText = L"Queued"; break;
+			case upsUploading: strText = L"Uploading"; break;
+			case upsResponse: strText = L"Response"; break;
+			case upsBrowse: strText = L"Browse"; break;
+			case upsTigerTree: strText = L"TigerTree"; break;
+			case upsMetadata: strText = L"Metadata"; break;
+			case upsPreview: strText = L"Preview"; break;
+			case upsPreQueue: strText = L"PreQueue"; break;
+			default: strText = L"Unknown"; break;
+			}
+			break;
+
+		case COL_ADDRESS:
+			strText = pUploadData->m_sAddress.IsEmpty() ? L"Unknown" : pUploadData->m_sAddress;
+			break;
+
+		case COL_PORT:
+			if ( pUploadData->m_nPort == 0 )
+				strText = L"Unknown";
+			else
+				strText.Format( L"%u", pUploadData->m_nPort );
+			break;
+
+		case COL_POSITION:
+			if ( pUploadData->m_nQueuePosition > 0 )
+				strText.Format( L"%i", pUploadData->m_nQueuePosition );
+			else if ( pUploadData->m_nQueuePosition < 0 )
+				strText = L"Unknown";
+			else
+				strText = L"n/a";
+			break;
+
+		case COL_AVERAGE:
+			strText = Settings.SmartSpeed( pUploadData->m_nAverageSpeed );
+			break;
+
+		case COL_MAXSPEED:
+			strText = Settings.SmartSpeed( pUploadData->m_nMaxSpeed );
+			break;
+
+		case COL_REQUESTS:
+			strText.Format( L"%u", pUploadData->m_nRequests );
+			break;
+
+		case COL_PRIORITY:
+			strText = pUploadData->m_bPriority ? L"Yes" : L"No";
+			break;
+
+		case COL_CONNECTED:
+		case COL_DURATION:
+		case COL_ACTIVITY:
+			{
+				char szDuration[ 32 ] = {};
+				if ( pColumn.lParam == COL_CONNECTED )
+					UploadFormatDuration( pUploadData->m_nConnectedSeconds, pUploadData->m_bConnectedKnown != FALSE, pUploadData->m_bConnectedApplicable != FALSE, szDuration, sizeof( szDuration ) );
+				else if ( pColumn.lParam == COL_DURATION )
+					UploadFormatDuration( pUploadData->m_nUploadSeconds, pUploadData->m_bUploadKnown != FALSE, true, szDuration, sizeof( szDuration ) );
+				else
+					UploadFormatDuration( pUploadData->m_nActivitySeconds, pUploadData->m_bActivityKnown != FALSE, true, szDuration, sizeof( szDuration ) );
+				strText = szDuration;
+			}
+			break;
+
+		case COL_CLIENTID:
+			if ( ! UploadColumnAppliesToProtocol( UploadColClientId, static_cast<int>( pUploadData->m_nProtocol ) ) )
+				strText = L"n/a";
+			else if ( pUploadData->m_nClientIdKind == 3 )
+				strText.Format( L"LowID %u", pUploadData->m_nClientID );
+			else if ( pUploadData->m_nClientIdKind == 2 )
+				strText.Format( L"HighID %u", pUploadData->m_nClientID );
+			else
+				strText = L"Unknown";
+			break;
+
+		case COL_CRYPT:
+			if ( ! UploadColumnAppliesToProtocol( UploadColCrypt, static_cast<int>( pUploadData->m_nProtocol ) ) )
+				strText = L"n/a";
+			else if ( pUploadData->m_nCrypt == 3 )
+				strText = L"On";
+			else if ( pUploadData->m_nCrypt == 2 )
+				strText = L"Off";
+			else
+				strText = L"Unknown";
+			break;
+
+		case COL_SECUREIDENT:
+			if ( ! UploadColumnAppliesToProtocol( UploadColSecureIdent, static_cast<int>( pUploadData->m_nProtocol ) ) )
+				strText = L"n/a";
+			else
+				strText = L"Not available";
 			break;
 
 		case COL_COUNTRY:
