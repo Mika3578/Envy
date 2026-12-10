@@ -1,7 +1,7 @@
 # Envy Development Agents & Automation
 
 Status: current
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 Scope: CI lanes, AI agents and review bots, authorship hygiene
 Source of truth: `AGENTS.md` (agent rules), the live Protect develop ruleset
 (`gh api repos/Mika3578/Envy/rules/branches/develop`), `.github/workflows/`
@@ -18,10 +18,13 @@ Source of truth: `AGENTS.md` (agent rules), the live Protect develop ruleset
 
 ## Agent configuration
 
-`AGENTS.md` is the only hand-written rule set. Every other agent file either
-points to it or is generated from a canonical source by
-`python3 .github/scripts/check-agent-config.py --write`; CI runs the same
-script without `--write` and fails on drift.
+`AGENTS.md` is the repository-wide rule set. The other hand-written agent
+files are `CLAUDE.md`, `.github/copilot-instructions.md`, the path-scoped
+rules in `.cursor/rules/*.mdc` and the skills in `.agents/skills/`.
+`python3 .github/scripts/check-agent-config.py --write` generates their
+copies (`.claude/rules/`, `.github/instructions/` and the `.claude/skills/`
+stubs); CI runs the same script without `--write` and fails on drift. Edit
+the hand-written source, never a generated copy.
 
 | Tool | Reads | Envy-specific files |
 | --- | --- | --- |
@@ -69,14 +72,16 @@ subscription configuration below is a rollout specification, not evidence that
 Cursor has been configured or that runtime validation has occurred.
 
 ```
-Draft -> cheap CI + reviews on request -> one subscribed fixer
+Draft -> cheap CI -> one subscribed fixer
   -> non-governance PR: agent Ready (+ stage:live-test when product code
-     needs a runtime test) -> Windows + EnvyTests + artifacts
-     -> maintainer: runtime test, approval, squash merge
-  -> governance PR: maintainer Ready -> full CI -> maintainer approval and squash
+     needs a runtime test) -> reviews on request -> Windows + EnvyTests
+     + artifacts -> maintainer: runtime test, approval, squash merge
+  -> governance PR: maintainer Ready -> reviews on request -> full CI
+     -> maintainer approval and squash
 ```
 
-Agents never merge; the hand-off is defined in `AGENTS.md` (*Pull requests*)
+Agents merge only when the maintainer explicitly asks in the session (*Ask
+first* in `AGENTS.md`); the hand-off is defined in `AGENTS.md` (*Pull requests*)
 and `.agents/skills/envy-pr-workflow/SKILL.md`.
 
 After merge to `develop` (and weekly/nightly schedules):
@@ -294,8 +299,9 @@ needed. Escalate per AGENTS.md (Pull requests) when progress stops; do not
 write after escalating.
 
 When the PR is Draft and the head is clean, comment once: "Draft
-stabilization complete - technically ready for human validation." While stage:live-test is present, do not push. After a Ready fix,
-flag that runtime evidence must be reassessed. Unsubscribe when the PR is
+stabilization complete - technically ready for human validation." While stage:live-test is present, push only corrections, and say in
+the PR that the runtime test must be redone on the new head. After any fix on
+a Ready PR, flag that runtime evidence must be reassessed. Unsubscribe when the PR is
 merged or closed, after escalation, or when asked to stop.
 ```
 

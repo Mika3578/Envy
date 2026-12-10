@@ -1,5 +1,11 @@
 # Merge train for develop
 
+Status: current
+Last updated: 2026-12-10
+Scope: merging Ready PRs into `develop` one at a time with `merge-train.py`
+Source of truth: `.github/scripts/merge-train.py`, `AGENTS.md` (*Ask first*,
+*Pull requests*) and the live Protect develop ruleset
+
 `.github/scripts/merge-train.py` merges Ready pull requests into `develop` one
 at a time. It checks every gate on the PR head before each squash merge. It
 supports the maintainer's merge decision and does not replace it: the
@@ -152,7 +158,8 @@ refuse the merge. It then waits for `develop` CI on the merge commit
 
 When the train stops, fix the cause on the PR branch through the normal
 workflow, or escalate. Never work around a gate. Run the train again
-afterwards: it starts from the same order and re-checks everything.
+afterwards with only the PRs that have not merged yet: a merged PR left in
+`--order` is closed, so the train stops on it. Every run re-checks every gate.
 
 ## Asking Cursor to run it
 

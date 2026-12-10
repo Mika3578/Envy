@@ -1,6 +1,6 @@
 # Envy DevSecOps map (cost-minimal, Windows-first)
 
-**Last Updated:** 2026-12-09
+**Last Updated:** 2026-12-10
 **Repo:** [Mika3578/Envy](https://github.com/Mika3578/Envy) (not upstream GetEnvy/Envy)
 **Full measured CI audit:** [CI_AUDIT_2026-09.md](CI_AUDIT_2026-09.md)
 
@@ -38,8 +38,8 @@ secret scanning.
 
 Target required status checks: Build x64 Release, Build Win32 Release,
 Lint build files, Vcpkg manifest sanity, Format Check, secret-scan,
-Analyze (c-cpp), and SonarCloud Code Analysis. Dependency review,
-Documentation Check, and the
+Analyze (c-cpp), Dependency review and SonarCloud Code Analysis
+(`.github/rulesets/protect-develop.desired.json`). Documentation Check and the
 duplicate gitleaks status remain visible as advisory checks; Protect develop
 does not require them as status contexts.
 

@@ -34,5 +34,6 @@ Do not file public issues for security problems.
 - Development docs: [`docs/`](../docs/) (start with
   [`docs/10_dev/`](../docs/10_dev/) for build, CI, and environment notes)
 
-Pull requests target `develop`. Follow the Draft → maintainer live-test →
-Ready staged gate described in `AGENTS.md`.
+Pull requests target `develop` and start as Draft. The hand-off to Ready,
+the `stage:live-test` runtime test and the merge follow the *Agent hand-off*
+rule in `AGENTS.md`.

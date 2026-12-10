@@ -12,7 +12,7 @@ Cloud sessions often block GraphQL, so `gh pr view`, `gh pr checks` and
 | Commit statuses (Sonar) | `commits/<sha>/status` |
 | Review threads | `pulls/<N>/ccr/review_threads` (page with `per_page=100&page=N`, keep `resolved==false`) |
 | One review comment | `pulls/comments/<id>` |
-| Reply in a thread | `POST pulls/comments/<id>/replies -f body=...` |
+| Reply in a thread | `POST pulls/<N>/comments/<id>/replies -f body=...` |
 | Resolve a thread | `POST pulls/<N>/ccr/comments/<id>/resolve` |
 | Mark Ready / back to Draft | `POST pulls/<N>/ccr/ready_for_review`, `POST pulls/<N>/ccr/convert_to_draft` |
 | Add a label | `POST issues/<N>/labels -f "labels[]=stage:live-test"` |
