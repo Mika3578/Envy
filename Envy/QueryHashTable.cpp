@@ -634,7 +634,7 @@ bool CQueryHashTable::OnPacket(CPacket* pPacket)
 
 bool CQueryHashTable::OnReset(CPacket* pPacket)
 {
-	if ( pPacket->m_nLength != 6 )
+	if (pPacket->m_nLength != 6)
 		return false;
 
 	// Parse into locals first. Do not mutate m_pHash / m_nHash / m_nBits /
@@ -644,7 +644,7 @@ bool CQueryHashTable::OnReset(CPacket* pPacket)
 	DWORD nHashSize = 0;
 	BYTE nInfinity = 0;
 
-	if ( pPacket->m_nProtocol == PROTOCOL_G1 )
+	if (pPacket->m_nProtocol == PROTOCOL_G1)
 	{
 		nHashSize = pPacket->ReadLongLE();
 		nInfinity = pPacket->ReadByte();
@@ -657,39 +657,39 @@ bool CQueryHashTable::OnReset(CPacket* pPacket)
 
 	// Power of two in [2^6, 2^24]; never derived by an open-ended loop.
 	DWORD nBits = 0;
-	if ( ! QhtResetTableSizeBits( nHashSize, nBits ) )
+	if (!QhtResetTableSizeBits(nHashSize, nBits))
 		return false;
 
 	BYTE* pNewHash = NULL;
-	const bool bResize = ( ! m_pHash || nHashSize != m_nHash );
-	if ( bResize )
+	const bool bResize = (!m_pHash || nHashSize != m_nHash);
+	if (bResize)
 	{
-		pNewHash = new BYTE[ ( nHashSize + 31 ) / 8 ];
-		if ( ! pNewHash )
+		pNewHash = new BYTE[(nHashSize + 31) / 8];
+		if (!pNewHash)
 			return false;
 	}
 
-	const bool bGrouped = ( m_pGroup != NULL );
-	if ( bGrouped )
-		QueryHashMaster.Remove( this );
+	const bool bGrouped = (m_pGroup != NULL);
+	if (bGrouped)
+		QueryHashMaster.Remove(this);
 
-	if ( bResize )
+	if (bResize)
 	{
-		delete [] m_pHash;
+		delete[] m_pHash;
 		m_pHash = pNewHash;
 		m_nHash = nHashSize;
 		m_nBits = nBits;
 	}
 
 	m_nInfinity = nInfinity;
-	FillMemory( m_pHash, ( m_nHash + 31 ) / 8, 0xFF );
+	FillMemory(m_pHash, (m_nHash + 31) / 8, 0xFF);
 
-	if ( bGrouped )
-		QueryHashMaster.Add( this );
+	if (bGrouped)
+		QueryHashMaster.Add(this);
 
-	m_bLive		= false;
-	m_nCookie	= GetTickCount();
-	m_nCount	= 0;
+	m_bLive = false;
+	m_nCookie = GetTickCount();
+	m_nCount = 0;
 
 	m_pBuffer->Clear();
 
