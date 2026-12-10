@@ -24,6 +24,7 @@
 #include "Downloads.h"
 #include "DownloadSource.h"
 #include "DownloadTransfer.h"
+#include "DownloadQueueLogPolicy.h"
 #include "DownloadTransferED2K.h"
 #include "FragmentedFile.h"
 #include "Datagrams.h"
@@ -480,7 +481,7 @@ BOOL CDownloadTransferED2K::OnQueueRank(CEDPacket* pPacket)
 	if ( m_nState <= dtsConnecting )
 		return TRUE;
 
-	if ( pPacket->GetRemaining() < 4 )
+	if ( !Ed2kOpQueueRankPayloadOk( static_cast<size_t>( pPacket->GetRemaining() ) ) )
 	{
 		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
 		Close( TRI_FALSE );
@@ -488,7 +489,7 @@ BOOL CDownloadTransferED2K::OnQueueRank(CEDPacket* pPacket)
 	}
 
 	m_nQueuePos = pPacket->ReadLongLE();
-	m_nQueueLen = 0; // OP_QUEUERANK carries no queue length; do not keep a stale one
+	m_nQueueLen = Ed2kOpQueueRankClearsQueueTotal();
 
 	if ( m_nQueuePos > 0 )
 	{
@@ -1148,8 +1149,7 @@ void CDownloadTransferED2K::SetQueueRank(int nRank)
 	SetState( dtsQueued );
 	ClearRequests();
 
-	// A zero length means the host did not send one (e.g. ED2K OP_QUEUERANK), not an empty queue.
-	if (m_nQueueLen > 0)
+	if (DownloadQueueTotalIsKnown(m_nQueueLen))
 		theApp.Message(MSG_INFO, IDS_DOWNLOAD_QUEUED, (LPCTSTR)m_sAddress, m_nQueuePos, m_nQueueLen, (LPCTSTR)m_sQueueName);
 	else
 		theApp.Message(MSG_INFO, IDS_DOWNLOAD_QUEUED_RANK, (LPCTSTR)m_sAddress, m_nQueuePos, (LPCTSTR)m_sQueueName);
