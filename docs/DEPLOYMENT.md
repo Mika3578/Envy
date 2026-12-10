@@ -31,6 +31,7 @@ Notes:
 - Inno writes each platform setup to repo-root `Builds/` (e.g. `Envy.4.2.0.2.64.Preview.exe` / `Envy.4.2.0.2.32.Preview.exe`); `release.yml` stages exactly one `.exe` from that directory per matrix job, then renames for GitHub Release assets.
 - Inno channel is driven by MSBuild `/p:InstallerAlpha=…` (from the tag: `Preview` / `True` / `False`).
 - Authenticode signing is **not** configured for Preview 2; SmartScreen may warn.
+- The in-app `VersionChecker` automatic update channel is **disabled** for Preview 2 (#535): legacy HTTP/SHA-1 manifests are not polled, and stored `UpdateCheck=true` profiles are forced off at `SmartUpgrade`. Download releases from GitHub; a secure updater is a later PR.
 - Releases are created as **draft** so assets can be verified before publish.
 - The automatic pipeline **never** publishes (`draft` stays `true`); a human publishes after smoke tests.
 - `workflow_dispatch` dry-runs packaging into an Actions artifact; only a real `v*` tag push creates/updates the GitHub draft Release (unless `repair_release_id` is set — see below).
