@@ -50,32 +50,28 @@ CModule::~CModule()
 bool CModule::LoadUnrar()
 {
 #ifdef _WIN64
-	LPCTSTR szUnRAR = L"Unrar64.dll";
+	constexpr wchar_t szUnRAR[] = L"Unrar64.dll";
 #else
-	LPCTSTR szUnRAR = L"Unrar.dll";
+	constexpr wchar_t szUnRAR[] = L"Unrar.dll";
 #endif
-	m_hUnrar = LoadLibrary( szUnRAR );
-	if ( ! m_hUnrar )
-	{
-		TCHAR szPath[ MAX_PATH ] = {};
-		GetModuleFileName( _AtlBaseModule.GetModuleInstance(), szPath, MAX_PATH );
-		LPTSTR c = _tcsrchr( szPath, L'\\' );
-		if ( ! c )
-			return false;
-		lstrcpy( c + 1, szUnRAR );
-		m_hUnrar = LoadLibrary( szPath );
-		if ( ! m_hUnrar )
-		{
-			*c = L'\0';
-			c = _tcsrchr( szPath, L'\\' );
-			if ( ! c )
-				return false;
-			lstrcpy( c + 1, szUnRAR );
-			m_hUnrar = LoadLibrary( szPath );
-			if ( ! m_hUnrar )
-				return false;
-		}
-	}
+	// Both the installer and the portable package put UnRAR beside this plugin.
+	// A basename search can select a different parser outside that directory.
+	wchar_t szPath[MAX_PATH] = {};
+	const DWORD nLength = GetModuleFileNameW(_AtlBaseModule.GetModuleInstance(), szPath, _countof(szPath));
+	if (nLength == 0 || nLength >= _countof(szPath))
+		return false;
+	wchar_t* pSeparator = wcsrchr(szPath, L'\\');
+	if (pSeparator == nullptr)
+		return false;
+	wchar_t* pFileName = pSeparator + 1;
+	const size_t nRemaining = _countof(szPath) - static_cast<size_t>(pFileName - szPath);
+	if (_countof(szUnRAR) > nRemaining)
+		return false;
+	memcpy(pFileName, szUnRAR, sizeof(szUnRAR));
+	m_hUnrar = LoadLibraryExW(szPath, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+	if (m_hUnrar == NULL)
+		return false;
+
 	fnRAROpenArchiveEx = (tRAROpenArchiveEx)GetProcAddress( m_hUnrar, "RAROpenArchiveEx");
 	fnRARCloseArchive = (tRARCloseArchive)GetProcAddress( m_hUnrar, "RARCloseArchive");
 	fnRARReadHeaderEx = (tRARReadHeaderEx)GetProcAddress( m_hUnrar, "RARReadHeaderEx");

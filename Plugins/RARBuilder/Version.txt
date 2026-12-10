@@ -1,6 +1,12 @@
-5.70
+7.3.2
 
-4.2.2019
+2026-12-05
 
 DLL Source:
-www.rarlab.com/rar/UnRARDLL.exe
+https://www.rarlab.com/rar/unrarsrc-7.3.2.tar.gz
+(internal banner: UNRAR 7.30 beta 2, 2026-10-27)
+
+Built from Services/UnRAR via UnRARDLL.vcxproj
+(RARDLL;UNRAR;SILENT;RAR_NOCRYPT) and shipped as:
+  Unrar.dll   (Win32)
+  Unrar64.dll (x64)
