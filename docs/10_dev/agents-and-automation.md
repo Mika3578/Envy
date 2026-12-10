@@ -78,6 +78,11 @@ private and a public test torrent, sends BEP 14 announces for both from the
 loopback and fails if the private torrent connects to an announced peer; the
 public torrent must connect and the private one must announce to its
 loopback tracker, or the result is NOT_RUN (`startup-smoke-private-lsd.json`).
+
+Use the small `startup-smoke-evidence-<platform>-Release` artifact to inspect
+the provenance manifest and scenario JSON reports. The release artifact also
+contains the reports and the runtime and setup binaries used to verify their
+SHA-256 digests.
 It refuses to run where a real Envy profile exists. A PASS proves startup and
 shutdown, and for the third run that one discovery source stays closed to a
 private torrent; it covers no other network or protocol behavior and never

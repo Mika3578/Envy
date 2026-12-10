@@ -430,6 +430,18 @@ runs:
           runtime_test = $runtimeTest
         } | ConvertTo-Json | Set-Content -LiteralPath artifacts/artifact-provenance.json -Encoding utf8
 
+    - name: Upload startup smoke evidence
+      if: ${{ success() && inputs.upload-binaries == 'true' && inputs.run-tests == 'true' && inputs.configuration == 'Release' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: startup-smoke-evidence-${{ inputs.platform }}-${{ inputs.configuration }}
+        path: |
+          artifacts/artifact-provenance.json
+          artifacts/startup-smoke*.json
+        if-no-files-found: warn
+        retention-days: ${{ github.event_name == 'pull_request' && 7 || 14 }}
+
     # Artifact layout matches the release workflow's packaging contract
     # (portable/, setup/, artifact-provenance.json at the artifact root), so a
     # downloaded envy-<platform>-Release artifact is the directly runnable
