@@ -575,6 +575,57 @@ static bool test_qht_patch_compressed_budget()
 		&& QhtPatchCompressedBudgetOk(0, MAXDWORD, MAXDWORD) == TRUE; // MAXDWORD budget branch
 }
 
+// QRP RESET table size gate used by CQueryHashTable::OnReset. Sizes above
+// 2^31 once wrapped the doubling loop to zero and spun the network thread.
+static bool test_qht_reset_table_size_bits()
+{
+	DWORD nBits = 99;
+	if ( ! QhtResetTableSizeBits( 64, nBits ) || nBits != 6 )
+		return false;
+	if ( ! QhtResetTableSizeBits( 65536, nBits ) || nBits != 16 )
+		return false;
+	if ( ! QhtResetTableSizeBits( 1u << 24, nBits ) || nBits != 24 )
+		return false;
+
+	const DWORD aReject[] =
+	{
+		0u, 1u, 2u, 32u, 63u, 96u, 65535u, 65537u, ( 1u << 24 ) + 1u, 1u << 25,
+		0x80000000u, 0x80000001u, 0xC0000000u, 0xFFFFFFFEu, 0xFFFFFFFFu
+	};
+	for ( const DWORD nSize : aReject )
+	{
+		nBits = 99;
+		if ( QhtResetTableSizeBits( nSize, nBits ) || nBits != 0 )
+			return false;
+	}
+
+	// Every power of two is accepted exactly when 2^6 <= size <= 2^24.
+	for ( DWORD k = 0; k < 32; ++k )
+	{
+		const bool bExpect = k >= QHT_RESET_MIN_BITS && k <= QHT_RESET_MAX_BITS;
+		nBits = 99;
+		const bool bGot = QhtResetTableSizeBits( 1u << k, nBits ) == TRUE;
+		if ( bGot != bExpect || nBits != ( bGot ? k : 0u ) )
+			return false;
+	}
+	return true;
+}
+
+// CGGEPItem::Read clamps a short read to the bytes left after the position.
+static bool test_ggep_item_readable_bytes()
+{
+	return GgepItemReadableBytes( 6, 0, 4 ) == 4
+		&& GgepItemReadableBytes( 6, 4, 2 ) == 2
+		&& GgepItemReadableBytes( 6, 4, 4 ) == 2	// Tail, not the whole item length
+		&& GgepItemReadableBytes( 7, 6, 6 ) == 1
+		&& GgepItemReadableBytes( 6, 6, 1 ) == 0	// Exhausted item
+		&& GgepItemReadableBytes( 6, 9, 1 ) == 0	// Position past the end
+		&& GgepItemReadableBytes( 0, 0, 4 ) == 0	// Zero-length item has no buffer
+		&& GgepItemReadableBytes( 6, 0, 0 ) == 0
+		&& GgepItemReadableBytes( 6, 0, -1 ) == 0
+		&& GgepItemReadableBytes( 0xFFFFFFFFu, 0xFFFFFFF0u, 0x7FFFFFFF ) == 15;
+}
+
 static bool test_ed2k_packed_inflate_ok()
 {
 	return Ed2kPackedInflateOk( 1 ) == TRUE
@@ -921,6 +972,8 @@ void register_protocol_parser_smoke_tests(TestSuite& suite)
 
 	suite.add_test( "qht_patch_expected_bytes", test_qht_patch_expected_bytes );
 	suite.add_test( "qht_patch_compressed_budget", test_qht_patch_compressed_budget );
+	suite.add_test( "qht_reset_table_size_bits", test_qht_reset_table_size_bits );
+	suite.add_test( "ggep_item_readable_bytes", test_ggep_item_readable_bytes );
 	suite.add_test( "ed2k_packed_inflate_ok", test_ed2k_packed_inflate_ok );
 	suite.add_test( "bt_tracker_http_response_bounds", test_bt_tracker_http_response_bounds );
 	suite.add_test( "discovery_http_response_bounds", test_discovery_http_response_bounds );
