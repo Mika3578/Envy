@@ -98,6 +98,9 @@ STDMETHODIMP CRARBuilder::Process(
 	oad.CmtBuf = szCmtBuf;
 	oad.CmtBufSize = sizeof( szCmtBuf );
 	oad.OpenMode = RAR_OM_LIST;
+	// UnRAR 7.3.2 opens shared only when ROADOF_SHARED is set; the previous
+	// in-tree 5.x DLL always opened shared. Keep library scans non-exclusive.
+	oad.OpFlags = ROADOF_SHARED;
 
 	CRarHandler oArchive( &oad );
 	CAtlMap< CString, CString > oFolderList;

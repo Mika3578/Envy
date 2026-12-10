@@ -136,7 +136,7 @@
     </PostBuildEvent>
     <PreBuildEvent>
       <Message>Pre-Build Dependencies</Message>
-      <Command>copy "unrar.dll" "$(TargetDir)" /b /y</Command>
+      <Command>copy "Unrar.dll" "$(TargetDir)" /b /y</Command>
     </PreBuildEvent>
     <BuildLog>
       <Path>$(ProjectDir)$(IntDir)$(ProjectName).log</Path>
@@ -191,7 +191,7 @@
     </PostBuildEvent>
     <PreBuildEvent>
       <Message>Pre-Build Dependencies</Message>
-      <Command>copy "unrar.dll" "$(TargetDir)" /b /y</Command>
+      <Command>copy "Unrar64.dll" "$(TargetDir)" /b /y</Command>
     </PreBuildEvent>
     <BuildLog>
       <Path>$(ProjectDir)$(IntDir)$(ProjectName).log</Path>
