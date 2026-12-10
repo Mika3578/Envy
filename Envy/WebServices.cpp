@@ -23,6 +23,7 @@
 
 #include "StdAfx.h"
 #include "Settings.h"
+#include "BitprintsUrlPolicy.h"
 #include "Envy.h"
 #include "WebServices.h"
 #include "FileExecutor.h"
@@ -1064,6 +1065,8 @@ BOOL CWebServices::ShowBitprintsTicket(DWORD nIndex)
 
 	strURL.Replace( L"&(INFO)", strINFO );
 
+	if (!BitprintsUrlPolicy::Allows({ strURL.GetString(), static_cast<size_t>(strURL.GetLength()) }))
+		return FALSE;
 	ShellExecute( AfxGetMainWnd()->GetSafeHwnd(), L"open", strURL, NULL, NULL, SW_SHOWNORMAL );
 
 	return TRUE;

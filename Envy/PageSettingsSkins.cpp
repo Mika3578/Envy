@@ -290,7 +290,8 @@ BOOL CSkinsSettingsPage::AddSkin(LPCTSTR pszPath, LPCTSTR pszName)
 		strIcon = strIcon.Left( strIcon.GetLength() - 3 ) + L"ico";
 	}
 
-	if ( StartsWith( strURL, _P( L"http://" ) ) )
+	if (StartsWith(strURL, _P(L"http://")) ||
+	    StartsWith(strURL, _P(L"https://")))
 		; // Do nothing
 	else if ( StartsWith( strURL, _P( L"www." ) ) )
 		strURL = L"http://" + strURL;
@@ -544,9 +545,8 @@ void CSkinsSettingsPage::OnSkinsBrowse()
 
 void CSkinsSettingsPage::OnSkinsWeb()
 {
-	ShellExecute( GetSafeHwnd(), L"open",
-		CString( WEB_SITE ) + L"Skins?Version=" + theApp.m_sVersion,
-		NULL, NULL, SW_SHOWNORMAL );
+	ShellExecute(GetSafeHwnd(), L"open", WEB_SITE,
+	             NULL, NULL, SW_SHOWNORMAL);
 }
 
 void CSkinsSettingsPage::OnOK()

@@ -18,6 +18,7 @@
 
 #include "StdAfx.h"
 #include "Settings.h"
+#include "BitprintsUrlPolicy.h"
 #include "Envy.h"
 #include "QuerySearch.h"
 #include "QueryHit.h"
@@ -583,6 +584,8 @@ void CBaseMatchWnd::OnLibraryBitprintsWeb()
 	if ( strURN.IsEmpty() ) return;
 
 	CString strURL = Settings.WebServices.BitprintsWebView;
+	if (!BitprintsUrlPolicy::Allows({ strURL.GetString(), static_cast<size_t>(strURL.GetLength()) }))
+		return;
 	strURL.Replace( L"(URN)", strURN );
 	ShellExecute( GetSafeHwnd(), L"open", strURL, NULL, NULL, SW_SHOWNORMAL );
 }
