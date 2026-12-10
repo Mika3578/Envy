@@ -38,18 +38,18 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 | Ping / Pong | — | yes | yes | yes | yes | TTL/hops | code path | Implemented but unverified |
 | Query / QueryHit | — | yes | yes | yes | yes | malformed reject | live keyword hits 2026-10-11 | Implemented but unverified |
 | GGEP | handshake | yes | yes | yes | partial | bounds (#639) | EnvyTests / CodeQL area | Partially implemented |
-| QRP | `X-Ultrapeer-Query-Routing` | yes | yes | yes | yes | RESET bound (#639) | unit + smoke | Implemented and verified (bounds); routing quality unverified |
+| QRP | `X-Ultrapeer-Query-Routing` | yes | yes | yes | yes | RESET bound (#639) | unit + smoke | Implemented but unverified (RESET size > 2^24 still wraps before reject); routing quality unverified |
 | Vendor Messages | handshake | yes | yes | yes | partial | length checks | code path | Partially implemented |
 | Push | — | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | Push Proxy | headers / GGEP area | partial | partial | partial | partial | — | code path | Partially implemented |
 | OOB | — | partial | partial | partial | partial | — | code / GUESS TODO markers | Partially implemented |
-| Query Keys | G2-primary; G1 limited | — | — | — | — | — | — | Partially implemented / G2-focused |
+| Query Keys | G2 only (G1 TODO) | — | — | — | — | — | — | Partially implemented / G2 only; G1 not implemented |
 | Compression | handshake | yes | yes | yes | yes | inflate caps (#81) | inflate smoke | Implemented but unverified |
 | Alternative Locations | HTTP / Gnutella headers | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | Partial File Sharing | upload queues | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | PARQ | — | partial | partial | partial | partial | — | code path | Partially implemented |
-| HTTP Range | transfers | yes | yes | yes | yes | — | transfer stack | Implemented but unverified |
-| THEX | `X-Thex-URI` / `X-TigerTree-Path` only | yes | yes | yes | yes | optional refusal (#581) | PeerXmlTests + smoke; gtk download NOT_RUN | Implemented and verified (policy/unit); live gtk THEX unverified |
+| HTTP Range | transfers | yes | yes | yes | partial | suffix `bytes=-N` rejected | transfer stack | Partially implemented (no suffix ranges) |
+| THEX | `X-Thex-URI` / `X-TigerTree-Path` only | yes | yes | yes | yes | THEX HTTP 400/404 removes source on this head; keep-source policy is unmerged #581 | smoke; gtk download NOT_RUN | Partially implemented (current drop-source on THEX 400/404); #581 keep-source unverified here |
 | Hash search | — | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | Keyword search | — | yes | yes | yes | yes | — | live hits 2026-10-11 | Implemented but unverified |
 | Upload / download | HTTP | yes | yes | yes | yes | source accounting (#581) | smoke; full hash verify NOT_RUN both ways | Implemented but unverified |
@@ -71,7 +71,7 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 | QA | — | yes | yes | yes | yes | — | live QACK | Implemented but unverified |
 | QH2 | — | yes | yes | yes | yes | XML budgets (#393) | parser tests | Implemented but unverified |
 | QKR / QKA | — | yes | yes | yes | yes | — | `OnQueryKeyReq/Ans` | Implemented but unverified |
-| QHT | — | yes | yes | yes | yes | RESET bound (#639) | unit + smoke | Implemented and verified (bounds) |
+| QHT | — | yes | yes | yes | yes | RESET bound (#639) | unit + smoke | Implemented but unverified (RESET size > 2^24 still wraps before reject) |
 | PUSH | — | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | TCP / UDP routing | — | yes | yes | yes | yes | datagram path | code path | Implemented but unverified |
 | SGP | — | partial | partial | partial | partial | — | code path | Partially implemented |
