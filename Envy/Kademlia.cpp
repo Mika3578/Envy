@@ -1530,7 +1530,7 @@ void CKademlia::DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCan
 }
 
 void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket,
-	std::vector<KadPendingSourceDelivery>& pending)
+                                              std::vector<KadPendingSourceDelivery>& pending)
 {
 	// KADEMLIA2_SEARCH_RES (eMule/aMule):
 	//   <SenderID 16><TargetID 16><Count 2>

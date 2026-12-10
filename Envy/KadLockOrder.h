@@ -82,7 +82,7 @@ struct KadSectionHoldScope
 	bool m_held;
 
 	KadSectionHoldScope() noexcept
-		: m_held(false)
+	    : m_held(false)
 	{
 		Acquire();
 	}

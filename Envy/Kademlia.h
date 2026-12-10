@@ -289,7 +289,7 @@ private:
 	// SEARCH_RES → ED2K source delivery (impl at EOF of Kademlia.cpp).
 	void DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCandidate& cand);
 	void ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket,
-		std::vector<KadPendingSourceDelivery>& pending);
+	                                   std::vector<KadPendingSourceDelivery>& pending);
 	// Outstanding searches: target hash + kind + expiry; no CDownload*.
 	KadOutstandingSearchMap m_outstandingSearches;
 
