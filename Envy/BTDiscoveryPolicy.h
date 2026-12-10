@@ -12,8 +12,8 @@ enum class BtSingleTracker
 // Values match CBTInfo::tNull / CBTInfo::tSingle without pulling MFC headers.
 enum class BtTrackerModeIntent
 {
-	Inactive = 0, // CBTInfo::tNull — retain announce URL, do not contact
-	Single = 1    // CBTInfo::tSingle — active single tracker
+	Inactive = 0, // CBTInfo::tNull - retain announce URL, do not contact
+	Single = 1    // CBTInfo::tSingle - active single tracker
 };
 
 struct BtSingleAnnouncePlan
@@ -27,6 +27,27 @@ struct BtSingleAnnouncePlan
 constexpr bool BtAllowsPublicDiscovery(bool privateTorrent) noexcept
 {
 	return !privateTorrent;
+}
+
+// BEP 9 metadata exchange is not peer discovery; private torrents may still
+// advertise and serve ut_metadata to peers that already reached them.
+constexpr bool BtAllowsUtMetadata(bool /*privateTorrent*/) noexcept
+{
+	return true;
+}
+
+// Magnet/link source hints (xs=/as=) are out-of-band peers, not tracker results.
+constexpr bool BtAllowsMagnetSourceHints(bool privateTorrent) noexcept
+{
+	return BtAllowsPublicDiscovery(privateTorrent);
+}
+
+// Late announce replies must not bridge an old private tracker into the new
+// one after multi-tracker failover or a magnet-to-private transition.
+constexpr bool BtAllowsTrackerSourceIngest(bool privateTorrent,
+                                           bool announceMatchesCurrent) noexcept
+{
+	return BtAllowsPublicDiscovery(privateTorrent) || announceMatchesCurrent;
 }
 
 // Length/scheme gate used by CBTInfo::LoadTorrentTree before IsDeadTracker.
