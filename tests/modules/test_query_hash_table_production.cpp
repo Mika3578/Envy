@@ -151,6 +151,13 @@ static bool test_production_applyreset_rejects_without_mutation()
 	if (!BitmapAllOnes(table))
 		return false;
 
+	// Model an active leaf with a populated bitmap and a partial patch.
+	table.m_pHash[0] = 0xFE;
+	table.m_nCount = 1;
+	table.m_bLive = true;
+	table.m_nCookie = 42;
+	table.m_pBuffer->m_nLength = 7;
+
 	// Attach as a grouped leaf (simulates QueryHashMaster.Add membership).
 	QueryHashMaster.Add(&table);
 	if (table.m_pGroup == nullptr || QueryHashMaster.nAddCalls != 1)
@@ -162,12 +169,12 @@ static bool test_production_applyreset_rejects_without_mutation()
 	const DWORD nInfinity = table.m_nInfinity;
 	const DWORD nCount = table.m_nCount;
 	const bool bLive = table.m_bLive;
+	const DWORD nCookie = table.m_nCookie;
 	CQueryHashGroup* const pGroup = table.m_pGroup;
 	const int nRemoveBefore = QueryHashMaster.nRemoveCalls;
 	const int nAddBefore = QueryHashMaster.nAddCalls;
 	std::vector<BYTE> snap((nHash + 31u) / 8u);
 	std::memcpy(snap.data(), pHash, snap.size());
-	table.m_pBuffer->m_nLength = 7;
 
 	if (table.ApplyReset(65, 9)) // not a power of two
 		return false;
@@ -176,6 +183,7 @@ static bool test_production_applyreset_rejects_without_mutation()
 
 	return table.m_pHash == pHash && table.m_nHash == nHash && table.m_nBits == nBits
 		&& table.m_nInfinity == nInfinity && table.m_nCount == nCount && table.m_bLive == bLive
+		&& table.m_nCookie == nCookie
 		&& table.m_pGroup == pGroup && table.m_pBuffer->m_nLength == 7
 		&& QueryHashMaster.nRemoveCalls == nRemoveBefore
 		&& QueryHashMaster.nAddCalls == nAddBefore
