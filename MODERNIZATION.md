@@ -122,7 +122,8 @@ For AI assistant rules and conventions, see [`AGENTS.md`](./AGENTS.md).
       - `Services/GeoIP` -> `vcpkg install libmaxminddb` (modern replacement)
 - [ ] Delete the corresponding `Services/<lib>/` subtrees
 - [x] Evaluate `BugTrap` -> Windows Error Reporting (WER) migration
-- [ ] Evaluate removing `LibGFL` (non-free binary, AGPL conflict)
+- [x] Drop `LibGFL` and its plugins from the default Release build, installer and portable packages (#404)
+- [ ] Resolve redistribution of the retained `LibGFL` sources and binaries in repository snapshots
 
 ### Phase 4 - Runtime robustness
 
