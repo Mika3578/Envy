@@ -1,0 +1,56 @@
+---
+name: envy-code-review
+description: Reviews an Envy pull request as a reviewer and chooses the GitHub review state (APPROVED, COMMENTED or CHANGES_REQUESTED). Use when asked to review a PR, audit a diff, or judge merge readiness for develop. Not for answering reviews on your own PR (use envy-review-requests).
+---
+
+# Envy pull-request review
+
+Judge the diff against root `AGENTS.md`, especially *Review guidelines*.
+
+## Procedure
+
+1. Read the PR body, the diff and the changed files around each hunk; read a
+   caller or a test before claiming a defect.
+2. Classify the risk (below) and check the evidence the risk requires.
+3. Report each finding with file:line, severity (P0 breaks build, data or
+   security; P1 likely bug or missing required evidence; P2 optional) and a
+   concrete failure scenario. Drop findings you cannot tie to a scenario.
+4. Do not repeat findings already answered on the PR; do not demand style
+   changes that Format Check or `.clang-format` cover.
+5. Choose the review state.
+
+## Risk class
+
+- **Governance**: the paths listed in `AGENTS.md` *Governance paths*.
+  Reviewers load instructions and this skill from the PR head, so a bot
+  approving them would authorize its own rules: never `APPROVED`.
+- **High** (default): `Envy/**`, `HashLib/**`, `Plugins/**`, `Services/**`,
+  `Remote/**`, `Installer/**`, build files, protocol, packet parsing, crypto,
+  auth, threading, locking, memory lifetime. One such file makes the PR high
+  risk; comment-only code diffs do not.
+- **Low**: other `docs/**`, `Languages/**`, `changelog.d/**`,
+  `.github/ISSUE_TEMPLATE/**`.
+
+## Evidence required
+
+- Packet parsing and input validation: a regression test with boundary and
+  malformed cases.
+- Protocol or networking behaviour: a regression test or a reference
+  comparison, or `Wire-format impact: none` with the reason.
+- Crypto, auth, threading, locking, lifetime: targeted tests or an explicit
+  validation of that risk; `Wire-format impact: none` does not cover them.
+- Workflows, settings, installer: no permission growth, secret exposure or
+  weakened protection; pinned actions.
+
+## Review state
+
+- `CHANGES_REQUESTED`: a P0/P1 finding; required evidence missing; a gate
+  skipped or weakened; a governance change that weakens a rule.
+- `APPROVED` only when all hold: not a Draft; not authored by a Copilot cloud
+  agent; no governance path in the diff; required checks green on the head;
+  branch up to date; no unresolved thread or outstanding
+  `CHANGES_REQUESTED`; evidence present; Squash Commit Summary matches the
+  final diff.
+- Otherwise `COMMENTED`.
+
+An approval is not proof of correctness; required checks stay independent.

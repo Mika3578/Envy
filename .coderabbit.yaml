@@ -1,20 +1,22 @@
 # CodeRabbit configuration for Mika3578/Envy
 # Install the CodeRabbit GitHub App on this public repo for free OSS reviews.
 # Reviews are ADVISORY only — they must never be the sole merge blocker.
+# Automatic reviews are off: agents and the maintainer request one review per
+# HEAD with `@coderabbitai review` (.agents/skills/envy-review-requests).
 # Merge authority remains: MSVC builds, EnvyTests, Format, CodeQL, secret
 # scanning, and Sonar (per the develop ruleset).
 
 language: en-US
 
 reviews:
-  profile: assertive
+  profile: chill
   request_changes_workflow: false
   high_level_summary: true
   poem: false
   review_status: true
   collapse_walkthrough: true
   auto_review:
-    enabled: true
+    enabled: false
     drafts: false
     base_branches:
       - develop
@@ -30,6 +32,41 @@ reviews:
     - "!**/*.ico"
     - "!**/*.gz"
     - "!Languages/**/*.xml"
+    # CodeRabbit skips a PR above its file limit, counted after these filters.
+    # Generated copies of .agents/ sources; CI fails on drift
+    # (.github/scripts/check-agent-config.py), so review the sources instead.
+    - "!.claude/rules/**"
+    - "!.claude/skills/**"
+    - "!.github/instructions/**"
+    # Retired agent adapters; check-agent-config.py refuses them.
+    - "!.cursorrules"
+    - "!.clinerules"
+    - "!.windsurfrules"
+    - "!.aider.conf.yml"
+    - "!.continue/**"
+    - "!.github/skills/**"
+    - "!.cursor/skills/**"
+    - "!.codex/skills/**"
+    # Hash-locked tool pins, compiled changelog, provenance archives.
+    - "!.github/*.requirements.txt"
+    - "!CHANGELOG.md"
+    - "!docs/10_dev/archive/**"
+    # Files deleted by the agent-rules consolidation (PR 488): nothing left to
+    # review. Remove this block once that PR has merged.
+    - "!.cursor/rules/01-cpp-standards.mdc"
+    - "!.cursor/rules/02-mfc-patterns.mdc"
+    - "!.cursor/rules/03-naming-conventions.mdc"
+    - "!.cursor/rules/04-error-handling.mdc"
+    - "!.cursor/rules/05-performance.mdc"
+    - "!.github/MODERN_CPP_GUIDE.md"
+    - "!.github/ROADMAP.md"
+    - "!.github/UPGRADE_SUMMARY.md"
+    - "!docs/00_index/CURSOR_INDEX.md"
+    - "!docs/00_index/MIGRATION_MAP.md"
+    - "!docs/00_index/README_old.md"
+    - "!docs/00_index/STYLE_GUIDE.md"
+    - "!docs/10_dev/ai-coding-guide.md"
+    - "!docs/PR_PLAYBOOK.md"
 
   path_instructions:
     - path: "Envy/**"

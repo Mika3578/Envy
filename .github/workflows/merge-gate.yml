@@ -1,0 +1,39 @@
+# Job name `Merge gate` is meant to become a required context of Protect
+# develop once the maintainer adds it (docs/10_dev/merge-train.md). It reads
+# pull request metadata and comments with a read-only token; it never runs PR
+# code with privileges.
+name: Merge gate
+
+on:
+  pull_request:
+    branches: [develop]
+    # 'edited' also fires on base retarget; 'ready_for_review' re-evaluates a
+    # PR that passed as Draft.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: merge-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  gate:
+    name: Merge gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Require a runtime attestation for tier M/H changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/merge-train.py gate

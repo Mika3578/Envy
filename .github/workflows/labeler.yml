@@ -1,12 +1,16 @@
 name: Pull request labeler
 
+# pull_request, not pull_request_target: GitHub blocks the latter by default
+# on public repositories since 2026-12-02. Only same-repository PRs get a token
+# that can write labels, so fork and Dependabot runs are skipped. The label
+# rules are loaded from the base commit, so a PR cannot change which labels
+# it gets.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
-  pull-requests: write
 
 # actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13  # v7 has no Node 24 release yet; opt in until upstream ships one.
 env:
@@ -14,7 +18,11 @@ env:
 
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # add and remove labels
     timeout-minutes: 5
     steps:
       - name: Detect changed files
@@ -27,6 +35,21 @@ jobs:
           if [ "$COUNT" = "0" ]; then
             echo "No files changed in this pull request; labeler will be skipped."
           fi
+
+      # No checkout: the action reads this runner-local file before it would
+      # fetch the PR's own copy through the API.
+      - name: Load label rules from the base commit
+        if: steps.changes.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p .github
+          gh api "repos/${REPO}/contents/.github/labeler.yml?ref=${BASE_SHA}" --jq .content \
+            | tr -d '\n' | base64 --decode >.github/labeler.yml
+          test -s .github/labeler.yml
 
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13  # v7
         if: steps.changes.outputs.count != '0'

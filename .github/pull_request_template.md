@@ -1,6 +1,17 @@
+<!-- One concern per PR. Title: `type(scope): imperative summary`.
+Delete lines that do not apply; keep this body true after every push.
+Guide: .agents/skills/envy-pr-workflow/SKILL.md (Size and splitting,
+Writing the description). -->
+
 ## Summary
-- What changed?
-- Why now?
+- Why now? (the problem, with `Fixes #n` when there is an issue)
+- What changed? (the approach, and alternatives rejected)
+
+## Reviewer guide
+- Start with:
+- Skim (generated, moved or mechanical files):
+- Feedback wanted:
+- Size: one concern; if above 400 changed lines or 25 files, why it cannot be split:
 
 ## Scope
 - [ ] Code
@@ -15,7 +26,8 @@
 - Security impact:
 
 ## Validation
-List exact commands/checks run and outcomes.
+List each command or check run and its outcome, then what was not run and
+why (Windows builds and EnvyTests are CI-only).
 
 ### Runtime / interoperability (when needed)
 Use `stage:live-test` only when manual Envy runtime, installer, UI, or interop
@@ -25,6 +37,15 @@ PRs do not need a live ENVY run.
 - Tested HEAD / artifact (if applicable):
 - [ ] Manual runtime validation performed (only when this PR needs it)
 
+## Docs and changelog
+Update the docs that describe what changed, and add a `changelog.d/` fragment
+for a user-visible change (`changelog.d/README.md`). The **PR policy** check
+enforces both. When nothing needs to change, keep the line and give the reason;
+otherwise delete it:
+
+Docs: none - <reason>
+Changelog: none - <reason>
+
 ## Merge notes
 - [ ] Required deterministic CI green for applicable paths
 - [ ] Review threads resolved
@@ -32,7 +53,7 @@ PRs do not need a live ENVY run.
 
 ## Squash Commit Summary
 Paste this into the GitHub squash **Extended description** at merge
-(`AGENTS.md` rule 16). Keep it short; do not copy the full PR body.
+(`.agents/skills/envy-pr-workflow/SKILL.md`, *Squash Commit Summary*). Keep it short; do not copy the full PR body.
 
 Issue reference: `Fixes #...` / `Closes #...` / `Related to #...` / `None`
 
@@ -42,8 +63,7 @@ Issue reference: `Fixes #...` / `Closes #...` / `Related to #...` / `None`
 - Regression coverage (if any):
 
 ## Checklist
-- [ ] Changes are scoped and reviewable
-- [ ] No personal emails; no forged bot identities; avoid AI promo signatures (`AGENTS.md` rule 16)
+- [ ] One concern; refactors, moves and formatting are in separate PRs
+- [ ] I read the whole diff myself: no accidental, debug or drive-by changes
+- [ ] No personal emails; no forged bot identities; avoid AI promo signatures (`AGENTS.md` *Never*)
 - [ ] Tests added/updated where practical
-- [ ] Documentation updated when behavior or policy changed
-- [ ] Changelog updated for user-visible changes

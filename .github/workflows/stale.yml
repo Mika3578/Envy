@@ -6,9 +6,7 @@ on:
     - cron: "0 6 * * *"
   workflow_dispatch:
 
-permissions:
-  issues: write
-  pull-requests: write
+permissions: {}
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -16,6 +14,9 @@ env:
 jobs:
   stale:
     runs-on: ubuntu-latest
+    permissions:
+      issues: write # mark and close stale issues
+      pull-requests: write # mark and close stale pull requests
     timeout-minutes: 10
     steps:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93  # v11

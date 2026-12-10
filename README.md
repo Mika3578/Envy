@@ -78,7 +78,7 @@ Contributions of code, translations, skins, and docs are welcome. Start here:
 
 ### Contributor and governance docs
 - Contribution guide: `.github/CONTRIBUTING.md` (compat pointer: `docs/CONTRIBUTING.md`)
-- PR workflow checklist: `docs/PR_PLAYBOOK.md`
+- PR workflow and merge gate: `docs/10_dev/pr-workflow.md`; agent rules: `AGENTS.md`
 - Decision log (ADR-lite): `docs/DECISIONS.md`
 - Known limitations: `docs/KNOWN_LIMITATIONS.md`
 - Recommended issue/PR labels: `docs/LABELS.md`

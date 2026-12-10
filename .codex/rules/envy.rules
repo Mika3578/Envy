@@ -1,0 +1,73 @@
+# Mirrors the Never list in AGENTS.md. Keep in sync with .claude/settings.json
+# and .cursor/cli.json. Codex loads project rules only for trusted projects,
+# and prefix rules cannot match a flag placed after the remote: best-effort.
+prefix_rule(
+    pattern = ["gh", "pr", "merge"],
+    decision = "prompt",
+    justification = "Only the maintainer merges; the operator confirms each merge.",
+    match = ["gh pr merge 1 --squash"],
+    not_match = ["gh pr ready 1", "gh pr view 1"],
+)
+prefix_rule(
+    pattern = [["python3", "python"], ".github/scripts/merge-train.py", ["run", "attest"]],
+    decision = "prompt",
+    justification = "The merge train merges and attests runtime tests for the maintainer; the operator confirms.",
+    match = ["python3 .github/scripts/merge-train.py run --order 1 --execute", "python .github/scripts/merge-train.py attest --pr 1"],
+    not_match = ["python3 .github/scripts/merge-train.py plan --order 1"],
+)
+prefix_rule(
+    pattern = ["gh", "pr", "review", ["--approve", "-a"]],
+    decision = "forbidden",
+    justification = "Agents never approve pull requests.",
+    match = ["gh pr review --approve 1"],
+    not_match = ["gh pr review --comment 1"],
+)
+prefix_rule(
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease", "--mirror"]],
+    decision = "forbidden",
+    justification = "No force-push; push fast-forward only.",
+    match = ["git push --force origin main"],
+    not_match = ["git push origin feature"],
+)
+prefix_rule(
+    pattern = ["git", "push", "--no-verify"],
+    decision = "forbidden",
+    justification = "Never bypass hooks (git push -n is a dry run and stays allowed).",
+    match = ["git push --no-verify origin feature"],
+    not_match = ["git push -n origin feature"],
+)
+prefix_rule(
+    pattern = ["git", "commit", ["--no-verify", "-n", "--no-gpg-sign"]],
+    decision = "forbidden",
+    justification = "Never bypass hooks or signing.",
+    match = ["git commit --no-verify -m x"],
+    not_match = ["git commit -m x"],
+)
+prefix_rule(
+    pattern = ["git", "push", ["-u", "--set-upstream"], "upstream"],
+    decision = "forbidden",
+    justification = "Never write to the upstream repository.",
+    match = ["git push -u upstream develop"],
+    not_match = ["git push -u origin feature"],
+)
+prefix_rule(
+    pattern = ["git", "push", "upstream"],
+    decision = "forbidden",
+    justification = "Never write to the upstream repository.",
+    match = ["git push upstream develop"],
+    not_match = ["git push origin develop"],
+)
+prefix_rule(
+    pattern = ["git", "push", "origin", ["develop", "main", "legacy", "HEAD:develop", "HEAD:main", "HEAD:legacy"]],
+    decision = "forbidden",
+    justification = "Land changes through a pull request; never push a protected branch.",
+    match = ["git push origin develop"],
+    not_match = ["git push origin fix/foo"],
+)
+prefix_rule(
+    pattern = ["git", "push", ["-u", "--set-upstream"], "origin", ["develop", "main", "legacy", "HEAD:develop", "HEAD:main", "HEAD:legacy"]],
+    decision = "forbidden",
+    justification = "Land changes through a pull request; never push a protected branch.",
+    match = ["git push -u origin develop"],
+    not_match = ["git push -u origin fix/foo"],
+)

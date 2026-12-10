@@ -14,7 +14,7 @@ if str(_INTEROP_ROOT) not in sys.path:
     sys.path.insert(0, str(_INTEROP_ROOT))
 
 
-from envy_interop.config import ConfigError, HarnessConfig
+from envy_interop.config import HarnessConfig
 from envy_interop.constants import (
     ENVY_CAPABILITY_MATRIX,
     ENVY_IMPLEMENTED,
@@ -25,7 +25,6 @@ from envy_interop.constants import (
     Result,
 )
 from envy_interop.evidence import (
-    EvidenceError,
     collect_hits_from_paths,
     extract_ed2k_frames,
     extract_frames,
@@ -34,7 +33,7 @@ from envy_interop.evidence import (
     require_labels,
 )
 from envy_interop.fixtures import build_payload, spec_for
-from envy_interop.golden import GoldenError, ingest_hello, load_golden_json, parse_hex_dump
+from envy_interop.golden import ingest_hello, load_golden_json, parse_hex_dump
 from envy_interop.hello import HelloParseError, hello_evidence, parse_emule_info_tcp, parse_hello_tcp
 from envy_interop.md4 import md4_hex
 from envy_interop.pass_criteria import criteria_for

@@ -1,0 +1,5 @@
+# Locked install for .github/scripts/install-lint-tools.sh (ubuntu-latest x64),
+# used by the "Script lint" job of .github/workflows/repo-policy.yml.
+# Binary wheel only: ruff-0.17.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+ruff==0.17.6 \
+    --hash=sha256:aa3b08254a732acba246891089a152c47c5733dc36b8ecb76ce8602f8326e5e4

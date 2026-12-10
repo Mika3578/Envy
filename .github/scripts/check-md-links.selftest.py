@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Regression tests for check-md-links.py (offline; throw-away git repo)."""
+
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("check_md_links", HERE / "check-md-links.py")
+links = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(links)
+
+TARGET = """# Title
+
+## 🎯 Language Standards
+
+## GitHub `pull_request_target` policy
+
+## Notes
+
+## Notes
+
+<a id="custom-anchor"></a>
+
+Setext heading
+--------------
+"""
+
+
+class MarkdownLinkTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write("docs/target.md", TARGET)
+        self.write("docs/sub/file.txt", "x\n")
+        self.write("Services/zlib/README.md", "[gone](missing.md)\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, rel, text):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.root), "add", rel], check=True)
+
+    def check(self, text):
+        self.write("docs/page.md", text)
+        return links.run(self.root, ["docs/page.md"])
+
+    def test_existing_paths_and_directories_pass(self):
+        self.assertEqual(self.check("[a](target.md) [b](sub/) [c](sub/file.txt) [d](/docs/target.md)\n"), [])
+
+    def test_missing_path_fails(self):
+        errors = self.check("see [a](nothere.md)\n")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("docs/page.md:1", errors[0])
+
+    def test_link_leaving_the_repository_fails(self):
+        self.assertIn("leaves the repository", self.check("[a](../../issues)\n")[0])
+
+    def test_heading_slugs_follow_github(self):
+        ok = ("[a](target.md#-language-standards) [b](target.md#github-pull_request_target-policy) "
+              "[c](target.md#notes) [d](target.md#notes-1) [e](target.md#custom-anchor) "
+              "[f](target.md#setext-heading) [g](target.md#title)\n")
+        self.assertEqual(self.check(ok), [])
+        self.assertEqual(len(self.check("[a](target.md#language-standards)\n")), 1)
+        self.assertEqual(len(self.check("[a](target.md#notes-2)\n")), 1)
+
+    def test_same_file_anchor(self):
+        self.assertEqual(self.check("# Top\n\n[a](#top)\n"), [])
+        self.assertEqual(len(self.check("# Top\n\n[a](#bottom)\n")), 1)
+
+    def test_code_and_external_links_are_ignored(self):
+        text = ("```md\n[a](missing.md)\n```\n"
+                "`[b](missing.md)` [c](https://example.com/x.md) [d](mailto:a@b.c)\n"
+                "[e](file.cpp#L10)\n")
+        self.write("docs/file.cpp", "int x;\n")
+        self.assertEqual(self.check(text), [])
+
+    def test_reference_definitions_and_html_are_checked(self):
+        self.assertEqual(len(self.check("[x][1]\n\n[1]: missing.md\n")), 1)
+        self.assertEqual(len(self.check('<a href="missing.md">x</a>\n')), 1)
+        self.assertEqual(self.check('[x][1]\n\n[1]: <target.md>\n<img src="sub/file.txt">\n'), [])
+
+    def test_vendored_trees_are_skipped(self):
+        self.write("docs/page.md", "ok\n")
+        self.assertEqual(links.run(self.root), [])
+
+    def test_code_spans_and_closing_hashes(self):
+        self.assertEqual(links.strip_code_spans("a `x` b ``y ` z`` c"), "a  b  c")
+        self.assertEqual(links.strip_code_spans("lone ` tick [a](b)"), "lone ` tick [a](b)")
+        self.assertEqual(links.heading_text("## Title ##"), "Title")
+        self.assertEqual(links.heading_text("## C# notes"), "C# notes")
+        self.assertEqual(links.heading_text("#"), "")
+        self.assertIsNone(links.heading_text("#hashtag"))
+        self.assertIsNone(links.heading_text("    # indented code"))
+
+    def test_hostile_lines_stay_linear(self):
+        started = time.monotonic()
+        hostile = ["`" * 5000 + "x", "# " + " " * 20000 + "#" * 20000 + "x",
+                   "[" * 5000 + "](", "<a " + "x" * 20000, "`a``" * 10000]
+        for line in hostile:
+            links.anchors(line)
+            list(links.link_targets(line))
+        self.assertLess(time.monotonic() - started, 2.0)
+
+    def test_untracked_target_fails(self):
+        (self.root / "docs/untracked.md").write_text("x\n", encoding="utf-8")
+        self.assertEqual(len(self.check("[a](untracked.md)\n")), 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

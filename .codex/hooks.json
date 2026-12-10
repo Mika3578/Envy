@@ -1,0 +1,31 @@
+{
+  "description": "Envy guard rails (AGENTS.md): block forbidden git/gh commands and check edited files. Same scripts as .claude/settings.json; review and trust them with /hooks.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/.github/scripts/agent-hook.sh\" agent-guard.py",
+            "timeout": 15,
+            "statusMessage": "Envy guard: checking the command"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/.github/scripts/agent-hook.sh\" agent-edit-check.py",
+            "timeout": 30,
+            "statusMessage": "Envy guard: checking edited files"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -7,10 +7,15 @@ on:
     branches: [main, master, develop]
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   schedule:
-    # Nightly run (default branch only) so the expensive MSVC code-analysis
-    # build stays off the PR critical path while still being exercised daily.
-    - cron: "0 3 * * *"
+    # Weekly run (default branch only) so the expensive MSVC code-analysis
+    # build stays off the PR critical path. Every develop push already runs
+    # it; a daily cron re-analysed the same commit (23 of 30 runs in
+    # Nov-Dec 2026), so weekly only catches runner toolchain updates.
+    - cron: "0 3 * * 0"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: code-quality-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
@@ -109,7 +114,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y "clang-format-${CLANG_FORMAT_MAJOR}"
-          clang-format-${CLANG_FORMAT_MAJOR} --version
+          "clang-format-${CLANG_FORMAT_MAJOR}" --version
           command -v "clang-format-diff-${CLANG_FORMAT_MAJOR}"
           command -v "clang-format-${CLANG_FORMAT_MAJOR}"
 
@@ -225,30 +230,10 @@ jobs:
         run: |
           echo "::notice::Documentation Check no-op (classify run_docs_check=false)."
 
-      - name: Check for README updates
-        if: needs.changes.result == 'success' && needs.changes.outputs.run_docs_check == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          changed=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename' || true)
-          if [ -z "$changed" ]; then
-            echo "No files changed in this pull request; skipping README advisory."
-            exit 0
-          fi
-          if echo "$changed" | grep -qE '^(Envy|Services|Plugins|HashLib|TorrentEnvy|Remote)/'; then
-            if ! echo "$changed" | grep -Fxq 'README.md'; then
-              echo "::notice::No README updates in this PR"
-            fi
-          fi
-
-      - name: Check for broken links in markdown
-        if: needs.changes.result == 'success' && needs.changes.outputs.run_docs_check == 'true'
-        uses: gaurav-nelson/github-action-markdown-link-check@5c5dfc0ac2e225883c0e5f03a85311ec2830d368  # v1
-        with:
-          use-quiet-mode: "yes"
-          use-verbose-mode: "no"
-        continue-on-error: true
-
+      # Docs-in-step and Markdown links are enforced by Repo policy
+      # (repo-policy.yml: PR policy, Markdown links). The former README
+      # notice and the network link checker (deprecated action, never
+      # failing) duplicated them and are gone.
       - name: Interop harness self-test and dry-run
         if: needs.changes.result == 'success' && needs.changes.outputs.run_docs_check == 'true'
         run: |

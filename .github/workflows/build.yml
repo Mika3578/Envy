@@ -60,7 +60,7 @@ jobs:
       - name: Verify all vcxproj use v145
         shell: bash
         run: |
-          bad=$(grep -l "v141_xp\|<PlatformToolset>v14[01234]<" $(find . -name "*.vcxproj" -not -path "./.git/*" -not -path "./Plugins/PluginWizard/*") || true)
+          bad=$(find . -name "*.vcxproj" -not -path "./.git/*" -not -path "./Plugins/PluginWizard/*" -exec grep -l "v141_xp\|<PlatformToolset>v14[01234]<" {} + || true)
           if [ -n "$bad" ]; then
             echo "::error::Projects still using legacy toolset:"
             echo "$bad"
@@ -99,8 +99,30 @@ jobs:
       - name: PR lifecycle regression tests
         run: python3 .github/scripts/pr-phase.selftest.py
 
+      - name: Merge train self-test
+        run: python3 .github/scripts/merge-train.selftest.py
+
       - name: Ruleset audit self-test
         run: python3 .github/scripts/audit-ruleset.selftest.py
+
+      - name: Agent instruction consistency
+        run: |
+          python3 .github/scripts/check-agent-config.selftest.py
+          python3 .github/scripts/check-agent-config.py
+
+      - name: Agent hook self-tests
+        run: |
+          python3 .github/scripts/agent-guard.selftest.py
+          python3 .github/scripts/agent-edit-check.selftest.py
+
+      - name: Repo policy self-tests
+        run: |
+          python3 .github/scripts/check-pr-policy.selftest.py
+          python3 .github/scripts/check-md-links.selftest.py
+          bash .github/scripts/governance-drift.selftest.sh
+          bash .github/scripts/run-local-checks.selftest.sh
+          bash .github/scripts/agent-hook.selftest.sh
+          python3 .github/scripts/check-workflow-permissions.selftest.py
 
       - name: Review digest self-test
         run: python3 .github/scripts/review-digest.selftest.py
