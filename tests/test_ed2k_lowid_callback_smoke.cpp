@@ -211,6 +211,21 @@ static bool test_lowid_connect_uses_server_push()
 	return Ed2kLowIdConnectUsesServerPush(12345u) == TRUE && Ed2kLowIdConnectUsesServerPush(0x04030201u) == FALSE;
 }
 
+static bool test_server_callback_eligibility()
+{
+	constexpr DWORD nLowId = 12345u;
+	constexpr DWORD nHighId = 0x04030201u;
+	constexpr WORD nPort = 4661;
+	return Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, nPort, nPort) &&
+	       !Ed2kServerCallbackMayProceed(nLowId, nLowId, TRUE, nPort, nPort) &&
+	       !Ed2kServerCallbackMayProceed(nLowId, 0, TRUE, nPort, nPort) &&
+	       !Ed2kServerCallbackMayProceed(nLowId, nHighId, FALSE, nPort, nPort) &&
+	       !Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, nPort, nPort + 1) &&
+	       !Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, 0, 0) &&
+	       !Ed2kServerCallbackMayProceed(0, nHighId, TRUE, nPort, nPort) &&
+	       !Ed2kServerCallbackMayProceed(nHighId, nHighId, TRUE, nPort, nPort);
+}
+
 static bool test_lowid_same_id_different_server_no_collide()
 {
 	const DWORD nId = 100u;
@@ -248,6 +263,7 @@ void register_ed2k_lowid_callback_smoke_tests(TestSuite& suite)
 	suite.add_test("ed2k_callback_clear_retry", test_callback_clear_allows_retry_after_failed_push);
 	suite.add_test("ed2k_server_callback_parse", test_server_callback_requested_parse);
 	suite.add_test("ed2k_lowid_uses_server_push", test_lowid_connect_uses_server_push);
+	suite.add_test("ed2k_server_callback_eligibility", test_server_callback_eligibility);
 	suite.add_test("ed2k_lowid_identity_no_collide", test_lowid_same_id_different_server_no_collide);
 	suite.add_test("ed2k_reask_min_bytes", test_reask_min_bytes_documented);
 }
