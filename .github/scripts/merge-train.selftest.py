@@ -294,25 +294,32 @@ class PatchIdTests(unittest.TestCase):
     def test_patch_id_ignores_local_diff_settings(self):
         # An operator's Git configuration must not change the ID that CI computes.
         with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
+            repo = Path(tmp) / "repo"
+            empty = Path(tmp) / "empty.gitconfig"
+            empty.write_text("")
+            # The fixture and the baseline ignore the developer's own global and system settings.
+            isolated = dict(os.environ, GIT_CONFIG_GLOBAL=str(empty), GIT_CONFIG_NOSYSTEM="1")
 
             def run(*args):
                 return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
                                        "-c", "commit.gpgsign=false", *args], cwd=repo, check=True,
-                                      capture_output=True).stdout
+                                      capture_output=True, env=isolated).stdout
 
+            repo.mkdir()
             run("init", "-q", "-b", "develop")
             body = "".join(f"line {i}\n" for i in range(40))
             (repo / "src").mkdir()
             (repo / "src" / "a.c").write_text("int f() {\n  return 1;\n}\n\n" + body)
             (repo / "old name.txt").write_text(body)
             (repo / "é.txt").write_text(body)
+            (repo / "s.txt").write_text("c\nb\nx\na\na\na\nc\na\n")  # myers and histogram differ here
             run("add", "."), run("commit", "-q", "-m", "base")
             run("checkout", "-q", "-b", "feature")
             (repo / "src" / "a.c").write_text("int f() {\n  return 1;\n}\n\nint h() {\n\n  return 3;\n}\n\n"
                                               + body.replace("line 20", "line twenty"))
             run("mv", "old name.txt", "new name.txt")
             (repo / "é.txt").write_text(body + "more\n")
+            (repo / "s.txt").write_text("b\na\na\nx\nx\na\nb\na\n")
             run("add", "-A"), run("commit", "-q", "-m", "feature")
             expected = MT.diff_patch_id("develop", "feature", cwd=repo)
             default = subprocess.run(["git", "patch-id", "--verbatim"], capture_output=True, check=True,
@@ -327,8 +334,46 @@ class PatchIdTests(unittest.TestCase):
                     self.assertEqual(MT.diff_patch_id("develop", "feature", cwd=repo), expected, key)
                 finally:
                     run("config", "--unset", key)
+            # Local attributes: a binary file or a diff driver must not change the ID either.
+            info = repo / ".git" / "info" / "attributes"
+            info.parent.mkdir(exist_ok=True)
+            user_attributes = Path(tmp) / "attributes"
+            user_attributes.write_text("*.c binary\n")
+            for name, attributes, config in (
+                    ("core.attributesFile binary", "", ("core.attributesFile", str(user_attributes))),
+                    ("info/attributes -diff", "*.txt -diff\n", None),
+                    ("driver binary", "*.c diff=drv\n", ("diff.drv.binary", "true")),
+                    ("driver algorithm", "s.txt diff=drv\n", ("diff.drv.algorithm", "histogram"))):
+                info.write_text(attributes)
+                if config:
+                    run("config", *config)
+                try:
+                    self.assertEqual(MT.diff_patch_id("develop", "feature", cwd=repo), expected, name)
+                finally:
+                    info.write_text("")
+                    if config:
+                        run("config", "--unset", config[0])
 
 
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_the_command_comes_first(self):
+        # The agents' permission rules match "merge-train.py run" and "merge-train.py attest".
+        for argv in (["--trusted", "x", "run", "--order", "1", "--execute"],
+                     ["--trusted=x", "attest", "--pr", "1", "--result", "validated", "--evidence", "e", "--execute"],
+                     ["--", "run", "--order", "1", "--execute"]):
+            with self.subTest(argv=argv), patch.object(MT, "cmd_train", side_effect=AssertionError("ran")), \
+                    patch.object(MT, "cmd_attest", side_effect=AssertionError("ran")), \
+                    contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                MT.main(argv)
+            self.assertEqual(stop.exception.code, 2)
+            self.assertIn("the command comes first", err.getvalue())
+
+    def test_trusted_goes_after_the_command(self):
+        with patch.object(MT, "cmd_train", return_value=0) as train:
+            self.assertEqual(MT.main(["plan", "--order", "1", "--trusted", "a,b"]), 0)
+        self.assertEqual(train.call_args.args[0].trusted, "a,b")
 
 
 class LegacyLocaleTests(unittest.TestCase):

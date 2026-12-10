@@ -83,8 +83,9 @@ reviewer can trace it; any change to the PR's own diff voids it (patch-id).
 The comment carries a hidden marker and a line `Runtime-validated: <patch-id>`.
 The patch-id is `git patch-id --verbatim` (Git 2.40+) of the PR's own diff
 (merge-base to head); `--verbatim` keeps whitespace, so a change inside a string
-literal voids it. The script reads the diff with `git diff-tree`, so the ID does
-not depend on local diff settings and equals that of a default `git diff`. Get it
+literal voids it. The script reads the diff with `git diff-tree --text`, so the
+ID depends neither on local diff settings nor on local Git attributes (`binary`,
+`-diff`, a diff driver), and equals that of a default `git diff --text`. Get it
 with `python3 .github/scripts/merge-train.py patch-id --pr <N>` rather than by hand:
 - merging `develop` into the branch keeps it, unless `develop` changed lines
   next to the PR's hunks. This lets the train update a branch without a new
@@ -148,6 +149,10 @@ Prerequisites:
 ```bash
 python3 .github/scripts/merge-train.py plan --order 639,564,548,569,510
 ```
+
+The command comes first, before any option (`--trusted` goes after it): the
+agents' permission rules match `merge-train.py run` and `merge-train.py attest`,
+so the script refuses an option or `--` placed before the command.
 
 `plan` is read-only: one line per PR with `MERGE`, `UPDATE`, `WAIT`, `SKIP` or
 `BLOCK` and the reasons.

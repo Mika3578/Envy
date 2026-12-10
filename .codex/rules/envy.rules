@@ -9,6 +9,8 @@ prefix_rule(
     not_match = ["gh pr ready 1", "gh pr view 1"],
 )
 # Codex compares argv tokens literally: list each spelling of the script path.
+# merge-train.py refuses any option or "--" before the command, so run and
+# attest always come right after the script path.
 prefix_rule(
     pattern = [["python3", "python"], [".github/scripts/merge-train.py", "./.github/scripts/merge-train.py"], ["run", "attest"]],
     decision = "prompt",

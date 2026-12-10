@@ -327,12 +327,16 @@ def diff_patch_id(base_ref: str, head_ref: str, cwd: Path = ROOT) -> str:
 
     `diff-tree` is plumbing, so local diff settings (prefixes, context, rename
     detection, algorithm, external tools) do not change the bytes; the settings
-    it still reads are pinned to Git's defaults. The ID equals that of a default
-    `git diff`, whatever the operator's configuration.
+    it still reads are pinned to Git's defaults. `--text`, `--no-textconv`,
+    `--no-ext-diff` and an explicit algorithm make local Git attributes inert:
+    `binary` or `-diff` in `core.attributesFile` or `.git/info/attributes`, or a
+    diff driver's `binary` or `algorithm`. The ID equals that of a default
+    `git diff --text`, whatever the operator's configuration.
     """
     merge_base = git("merge-base", base_ref, head_ref, cwd=cwd).strip()
     pinned = ("-c", "core.quotePath=true", "-c", "diff.suppressBlankEmpty=false", "-c", "diff.renameLimit=1000")
-    diff = subprocess.run(["git", "-C", str(cwd), *pinned, "diff-tree", "-r", "-p", "-M", "--binary",
+    inert = ("--text", "--no-textconv", "--no-ext-diff", "--diff-algorithm=myers")
+    diff = subprocess.run(["git", "-C", str(cwd), *pinned, "diff-tree", "-r", "-p", "-M", *inert,
                            "--full-index", merge_base, head_ref], capture_output=True, check=True).stdout
     if not diff:
         raise TrainError("the PR has an empty diff against its base")
@@ -598,10 +602,11 @@ def cmd_patch_id(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--trusted", help="comma-separated logins allowed to attest (default: repo owner)")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--trusted", help="comma-separated logins allowed to attest (default: repo owner)")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("plan", "run"):
-        p = sub.add_parser(name)
+        p = sub.add_parser(name, parents=[common])
         p.add_argument("--order", required=True, type=lambda s: [int(x.strip().lstrip("#")) for x in s.split(",") if x.strip()],
                        help="PR numbers in merge order, e.g. 639,564,548")
         p.add_argument("--max", type=int, default=1, help="maximum merges in this run (default 1)")
@@ -610,16 +615,21 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--develop-timeout", type=int, default=120, help="minutes to wait for develop CI")
         p.add_argument("--no-wait-develop", action="store_true")
         p.add_argument("--interval", type=int, default=60, help="seconds between polls")
-    sub.add_parser("gate")
-    p = sub.add_parser("attest")
+    sub.add_parser("gate", parents=[common])
+    p = sub.add_parser("attest", parents=[common])
     p.add_argument("--pr", type=int, required=True)
     p.add_argument("--result", choices=("validated", "not-needed", "failed"), required=True)
     p.add_argument("--evidence", required=True, help="what was run, on which build, and the outcome")
     p.add_argument("--execute", action="store_true", help="post the attestation")
-    p = sub.add_parser("patch-id")
+    p = sub.add_parser("patch-id", parents=[common])
     p.add_argument("--pr", type=int, required=True)
-    args = parser.parse_args(argv)
     commands = {"plan": cmd_train, "run": cmd_train, "gate": cmd_gate, "attest": cmd_attest, "patch-id": cmd_patch_id}
+    argv = sys.argv[1:] if argv is None else list(argv)
+    # The agents' permission rules match "merge-train.py run" and "merge-train.py
+    # attest": an option or "--" before the command would hide it from them.
+    if argv and argv[0] not in commands and argv[0] not in ("-h", "--help"):
+        parser.error(f"the command comes first: merge-train.py {{{','.join(commands)}}} [options]")
+    args = parser.parse_args(argv)
     try:
         return commands[args.command](args)
     except (TrainError, subprocess.CalledProcessError) as exc:
