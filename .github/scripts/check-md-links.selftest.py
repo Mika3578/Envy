@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path, PureWindowsPath
-from unittest import mock
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("check_md_links", HERE / "check-md-links.py")
@@ -61,7 +61,7 @@ class MarkdownLinkTests(unittest.TestCase):
     def test_link_paths_do_not_depend_on_the_platform_separator(self):
         # On Windows str() of a nested Path uses "\\"; git and links use "/".
         self.write("docs/page.md", "[b](sub/) [c](sub/file.txt) [d](../docs/sub/)\n")
-        with mock.patch.object(links, "Path", PureWindowsPath):
+        with patch.object(links, "Path", PureWindowsPath):
             self.assertEqual(links.run(self.root, ["docs/page.md"]), [])
 
     def test_missing_path_fails(self):
