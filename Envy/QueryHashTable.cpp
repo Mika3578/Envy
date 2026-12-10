@@ -663,15 +663,14 @@ bool CQueryHashTable::OnReset(CPacket* pPacket)
 		delete [] m_pHash;
 		m_pHash = NULL;
 
-		for ( m_nHash = 1, m_nBits = 0; m_nHash < nHashSize; ++m_nBits )
-			m_nHash *= 2;
-
-		if ( m_nHash != nHashSize )
+		// The size is untrusted: validate it before it becomes m_nHash/m_nBits
+		// (power of two, 2^6..2^24 slots; never derived by an open-ended loop).
+		DWORD nBits = 0;
+		if (!QhtResetTableSizeBits(nHashSize, nBits))
 			return false;
 
-		if ( m_nBits > 24 )
-			return false;
-
+		m_nHash = nHashSize;
+		m_nBits = nBits;
 		m_pHash	= new BYTE[ ( m_nHash + 31 ) / 8 ];
 	}
 
