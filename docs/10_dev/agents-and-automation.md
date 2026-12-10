@@ -50,7 +50,11 @@ Canonical sources and generated copies:
   commands and `apply_patch` edits). The scripts answer in each tool's
   format. Hooks and permission lists are guard rails, not a security
   boundary: GitHub rulesets and CI enforce the rules. Their Windows behaviour
-  is not covered by CI. Without Python 3.9+ the wrapper skips the edit check
+  is not covered by CI. Measured on `windows-latest` (validation runs): run
+  through Git Bash, as Claude Code does on Windows, they block and allow as on
+  Linux; started from PowerShell or cmd, the configured command cannot expand
+  the project path, exits 1 or 127 (a non-blocking hook error) and the guard
+  does not run. Without Python 3.9+ the wrapper skips the edit check
   and lets ordinary commands pass, but refuses git push, commit, merge and
   rebase, every `gh` command and the merge train until Python is installed
   (`agent-hook.selftest.sh`). Merging and runtime attestation through
