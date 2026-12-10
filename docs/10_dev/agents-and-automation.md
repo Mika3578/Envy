@@ -1,6 +1,6 @@
 # Envy Development Agents & Automation
 
-**Last Updated:** 2026-10-03
+**Last Updated:** 2026-12-10
 
 ## What exists today
 
@@ -40,6 +40,23 @@ After merge to `develop` (and weekly/nightly schedules):
 `remote`, `csharp`, `dependencies`, `docs`, and/or `workflow`. Jobs use `if:`
 so required workflows always **start**. A skipped job is a successful required
 check; a workflow skipped with `paths-ignore` can stay **Pending**.
+
+The same script emits an advisory `risk_level` output (`low` / `normal` /
+`high`, corresponding to LOW / MEDIUM / HIGH). Classification is
+**file-path only**: PR title, body, and labels cannot lower the tier.
+Unclassified (unknown) paths count as uncertainty and raise one level
+(`low`→`normal`, `normal`→`high`). HIGH includes privileged governance /
+CI / rulesets / skills / Installer, network parsers and P2P protocol trees
+(ED/Kad/BT/DC/G1/G2/Datagram/Neighbour/QueryHash/GGEP), crypto/auth and
+HashLib, Buffer ownership helpers, VersionChecker / UrlPolicy / handshake
+and HTTP client surfaces, DownloadTransfer engines, Remote API, archive
+plugins, Unpacker, and vendored native deps under `Services/` plus
+`vcpkg.json`. Outputs are written with an allowlisted key/value set and
+delimiter-safe `$GITHUB_OUTPUT` form so path names and free-form PR text
+never enter the output file. `risk_level` is **not** a Protect develop
+required context and must not fail the classify job by itself; self-tests
+live in `.github/scripts/classify-changes.selftest.sh` and run from the
+cheap `Lint build files` job in `build.yml`.
 
 | PR phase | Windows runners | CodeQL C++/JS/Python/Actions/C# | Remote JS | Format Check |
 | --- | --- | --- | --- | --- |

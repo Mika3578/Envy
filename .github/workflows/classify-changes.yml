@@ -25,6 +25,9 @@ on:
         value: ${{ jobs.classify.outputs.run_dep_review }}
       run_docs_check:
         value: ${{ jobs.classify.outputs.run_docs_check }}
+      # Advisory only: never required by Protect develop; does not fail the job.
+      risk_level:
+        value: ${{ jobs.classify.outputs.risk_level }}
 
 permissions:
   contents: read
@@ -47,6 +50,7 @@ jobs:
       run_remote_js: ${{ steps.run.outputs.run_remote_js }}
       run_dep_review: ${{ steps.run.outputs.run_dep_review }}
       run_docs_check: ${{ steps.run.outputs.run_docs_check }}
+      risk_level: ${{ steps.run.outputs.risk_level }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -59,4 +63,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+        # Path-only classification; do not pass title/body/labels into the script.
         run: bash .github/scripts/classify-changes.sh

@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Classify pull-request paths into CI buckets and change risk.
 #
-# Exposes consumed GitHub Actions flags through $GITHUB_OUTPUT. Risk-level
-# stays stdout-only. Windows Release jobs are NOT gated by this script:
-# Draft without stage:live-test may defer; Ready and stage:live-test always
-# run real x64 + Win32 Release + EnvyTests (including docs-only).
+# Exposes consumed GitHub Actions flags through $GITHUB_OUTPUT, including
+# advisory risk_level=low|normal|high (LOW / MEDIUM / HIGH). Risk is derived
+# only from changed paths: PR title, body, and labels cannot lower it.
+# Uncertainty (unclassified paths) raises one level. risk_level is advisory
+# and does not gate Windows Release jobs or required merge contexts.
+#
+# Draft without stage:live-test may defer Windows builds; Ready and
+# stage:live-test always run real x64 + Win32 Release + EnvyTests
+# (including docs-only).
 #
 # Always-on on every PR (not gated here): CodeQL c-cpp / javascript-typescript /
 # python / actions, plus Format Check. C# CodeQL is deferred in cheap Draft and
@@ -17,21 +22,46 @@
 # Optional:
 #   CLASSIFY_FILES   newline-separated path list (skips GitHub API)
 #   CLASSIFY_EVENT   override github.event_name (default: $EVENT_NAME)
+#
+# Intentionally ignored for risk (evasion must not work):
+#   CLASSIFY_PR_TITLE, CLASSIFY_PR_BODY, CLASSIFY_PR_LABELS, and any
+#   title/body/label inputs — classification is file-path only.
 set -euo pipefail
 
 EVENT_NAME="${CLASSIFY_EVENT:-${EVENT_NAME:-${GITHUB_EVENT_NAME:-}}}"
 
+# Allowlisted keys/values only. Never write raw path names or free-form PR
+# text into $GITHUB_OUTPUT (injection / workflow-command risks).
 write_out() {
 	local key="$1"
 	local value="$2"
+	case "$key" in
+	cpp | build | remote | csharp | dependencies | docs | workflow | docs_only | \
+	run_remote_js | run_dep_review | run_docs_check | risk_level) ;;
+	*)
+		echo "::error::classify-changes: refusing unknown GITHUB_OUTPUT key"
+		exit 1
+		;;
+	esac
+	case "$value" in
+	true | false | low | normal | high) ;;
+	*)
+		echo "::error::classify-changes: refusing unsafe GITHUB_OUTPUT value"
+		exit 1
+		;;
+	esac
 	printf '%s=%s\n' "$key" "$value"
 	if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-		printf '%s=%s\n' "$key" "$value" >>"$GITHUB_OUTPUT"
+		# Delimiter form avoids newline / command-injection footguns if a
+		# future value ever expands beyond the allowlist above.
+		local delim
+		delim="CLASSIFY_${key}_EOF"
+		{
+			printf '%s<<%s\n' "$key" "$delim"
+			printf '%s\n' "$value"
+			printf '%s\n' "$delim"
+		} >>"$GITHUB_OUTPUT"
 	fi
-}
-
-write_diagnostic() {
-	printf '%s=%s\n' "$1" "$2"
 }
 
 emit_all() {
@@ -47,7 +77,7 @@ emit_all() {
 	write_out run_remote_js "$value"
 	write_out run_dep_review "$value"
 	write_out run_docs_check "$value"
-	write_diagnostic risk_level "high"
+	write_out risk_level "high"
 }
 
 if [[ "$EVENT_NAME" != "pull_request" ]]; then
@@ -86,7 +116,7 @@ if [[ -z "${files//[$'\t\r\n ']/}" ]]; then
 	write_out run_remote_js false
 	write_out run_dep_review false
 	write_out run_docs_check true
-	write_diagnostic risk_level low
+	write_out risk_level low
 	exit 0
 fi
 
@@ -100,6 +130,7 @@ workflow=false
 other=false
 risk_high=false
 risk_low_only=true
+risk_uncertain=false
 
 force_remote=false
 force_dep_review=false
@@ -114,7 +145,7 @@ match_prefix() {
 is_high_risk_path() {
 	local f="$1"
 	case "$f" in
-	AGENTS.md | MODERNIZATION.md)
+	AGENTS.md | MODERNIZATION.md | vcpkg.json | vcpkg-configuration.json)
 		return 0
 		;;
 	.github/settings.yml | .github/CODEOWNERS | .github/dependabot.yml)
@@ -124,26 +155,39 @@ is_high_risk_path() {
 		return 0
 		;;
 	esac
-	# Gate scripts and their self-tests define merge/CI policy; treat the
-	# whole tree as privileged (independent human approval required).
-	if match_prefix "$f" ".github/scripts/"; then
-		return 0
-	fi
-	if match_prefix "$f" ".github/rulesets/" || \
+	# Gate scripts, Actions composites, rulesets, skills, and workflows define
+	# merge/CI policy; treat the whole trees as privileged (HIGH).
+	if match_prefix "$f" ".github/scripts/" || \
+	   match_prefix "$f" ".github/actions/" || \
+	   match_prefix "$f" ".github/rulesets/" || \
 	   match_prefix "$f" ".github/skills/" || \
 	   match_prefix "$f" ".github/workflows/" || \
 	   match_prefix "$f" "Installer/"; then
 		return 0
 	fi
+	# Network parsers, P2P protocols, crypto/auth, ownership/memory helpers,
+	# update/privacy surfaces, transfer engines, Remote API.
 	case "$f" in
 	*Packet*.cpp | *Packet*.h | *PacketLength*.h | \
-	*SecureRandom* | *RemotePassword* | *CryptLayer* | *Crypt*.cpp | *Crypt*.h)
+	*SecureRandom* | *RemotePassword* | *CryptLayer* | *Crypt*.cpp | *Crypt*.h | \
+	*UrlPolicy* | *Handshake*)
 		return 0
 		;;
 	esac
-	if match_prefix "$f" "Remote/"; then
+	if match_prefix "$f" "Remote/" || \
+	   match_prefix "$f" "HashLib/" || \
+	   match_prefix "$f" "Services/" || \
+	   match_prefix "$f" "Unpacker/"; then
 		return 0
 	fi
+	# Archive plugins and native builder plugins that unpack untrusted bytes.
+	case "$f" in
+	Plugins/ZIPBuilder/* | Plugins/RARBuilder/* | Plugins/7ZipBuilder/* | \
+	Plugins/RatDVDPlugin/* | Plugins/GFLImageServices/* | Plugins/GFLLibraryBuilder/*)
+		return 0
+		;;
+	esac
+	# Protocol / neighbour / QRP / GGEP / version-update / buffer ownership.
 	if match_prefix "$f" "Envy/ED" || \
 	   match_prefix "$f" "Envy/Kad" || \
 	   match_prefix "$f" "Envy/Kademlia" || \
@@ -151,7 +195,15 @@ is_high_risk_path() {
 	   match_prefix "$f" "Envy/DC" || \
 	   match_prefix "$f" "Envy/G1" || \
 	   match_prefix "$f" "Envy/G2" || \
-	   match_prefix "$f" "Envy/Datagram"; then
+	   match_prefix "$f" "Envy/Datagram" || \
+	   match_prefix "$f" "Envy/Neighbour" || \
+	   match_prefix "$f" "Envy/QueryHash" || \
+	   match_prefix "$f" "Envy/GGEP" || \
+	   match_prefix "$f" "Envy/VersionChecker" || \
+	   match_prefix "$f" "Envy/DownloadTransfer" || \
+	   match_prefix "$f" "Envy/Buffer." || \
+	   match_prefix "$f" "Envy/HttpRequest." || \
+	   match_prefix "$f" "Envy/CryptoProvider."; then
 		return 0
 	fi
 	return 1
@@ -351,6 +403,8 @@ while IFS= read -r f; do
 
 	if [[ "$classified" == false ]]; then
 		other=true
+		risk_uncertain=true
+		risk_low_only=false
 	fi
 done <<<"$files"
 
@@ -385,6 +439,7 @@ if [[ "$cpp" == false && "$build" == false && "$remote" == false && \
 	run_dep_review=false
 fi
 
+# Base tier from paths only (title/body/labels never consulted).
 risk_level=normal
 if [[ "$risk_high" == true ]]; then
 	risk_level=high
@@ -392,8 +447,18 @@ elif [[ "$risk_low_only" == true ]]; then
 	risk_level=low
 fi
 
+# Uncertainty rounds up one level: low→normal, normal→high (high stays high).
+if [[ "$risk_uncertain" == true ]]; then
+	case "$risk_level" in
+	low) risk_level=normal ;;
+	normal) risk_level=high ;;
+	esac
+fi
+
 # High-risk governance still requires maintainer review. Ready/live-test
 # Windows builds are gated by PR draft/label in build.yml, not here.
+# risk_level remains advisory-compatible: workflows must not fail the job
+# solely because risk_level=high unless a separate, reviewed policy lands.
 
 echo "Changed files:"
 echo "$files"
@@ -410,4 +475,4 @@ write_out docs_only "$docs_only"
 write_out run_remote_js "$run_remote_js"
 write_out run_dep_review "$run_dep_review"
 write_out run_docs_check "$run_docs_check"
-write_diagnostic risk_level "$risk_level"
+write_out risk_level "$risk_level"
