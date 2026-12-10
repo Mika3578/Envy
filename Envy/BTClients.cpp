@@ -60,6 +60,18 @@ void CBTClients::Clear()
 	}
 }
 
+void CBTClients::CloseForDownload(const CDownload* pDownload)
+{
+	ASSUME_LOCK(Transfers.m_pSection);
+	CQuickLock oLock(m_pListSection);
+	for (POSITION pos = m_pList.GetHeadPosition(); pos;)
+	{
+		CBTClient* pClient = m_pList.GetNext(pos);
+		if (pClient->m_pDownload == pDownload)
+			pClient->Close();
+	}
+}
+
 //////////////////////////////////////////////////////////////////////
 // CBTClients accept new connections
 

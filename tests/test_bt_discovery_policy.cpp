@@ -72,6 +72,31 @@ static bool test_boundary_announce_feeds_plan()
 	       privateOk.selection == BtSingleTracker::Announced;
 }
 
+static bool test_ut_metadata_allowed_for_private()
+{
+	// BEP 9 is independent of BEP 27 discovery isolation.
+	return BtAllowsUtMetadata(true) && BtAllowsUtMetadata(false);
+}
+
+static bool test_magnet_source_hints_blocked_when_private()
+{
+	return !BtAllowsMagnetSourceHints(true) && BtAllowsMagnetSourceHints(false);
+}
+
+static bool test_stale_private_tracker_reply_rejected()
+{
+	return !BtAllowsTrackerSourceIngest(true, false) &&
+	       BtAllowsTrackerSourceIngest(true, true) &&
+	       BtAllowsTrackerSourceIngest(false, false) &&
+	       BtAllowsTrackerSourceIngest(false, true);
+}
+
+static bool test_deferred_dht_ingestion_follows_public_gate()
+{
+	// CDHT::OnDhtValues and LSD use the same public-discovery gate.
+	return !BtAllowsPublicDiscovery(true) && BtAllowsPublicDiscovery(false);
+}
+
 void register_bt_discovery_policy_tests(TestSuite& suite)
 {
 	suite.add_test("bt_discovery_private_blocks_public_paths", test_private_torrent_discovery);
@@ -81,6 +106,10 @@ void register_bt_discovery_policy_tests(TestSuite& suite)
 	suite.add_test("bt_discovery_public_rejected_uses_default", test_public_rejected_announce_plan_uses_default);
 	suite.add_test("bt_discovery_usable_announce_keeps_announced", test_usable_announce_plan_keeps_announced);
 	suite.add_test("bt_discovery_boundary_feeds_single_announce_plan", test_boundary_announce_feeds_plan);
+	suite.add_test("bt_discovery_ut_metadata_allowed_for_private", test_ut_metadata_allowed_for_private);
+	suite.add_test("bt_discovery_magnet_hints_blocked_when_private", test_magnet_source_hints_blocked_when_private);
+	suite.add_test("bt_discovery_stale_private_tracker_reply_rejected", test_stale_private_tracker_reply_rejected);
+	suite.add_test("bt_discovery_deferred_dht_and_lsd_follow_gate", test_deferred_dht_ingestion_follows_public_gate);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_bt_discovery_policy_tests);

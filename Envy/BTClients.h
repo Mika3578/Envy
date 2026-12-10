@@ -20,6 +20,7 @@
 
 class CConnection;
 class CBTClient;
+class CDownload;
 
 
 class CBTClients
@@ -34,6 +35,7 @@ protected:
 
 public:
 	void		Clear();
+	void CloseForDownload(const CDownload* pDownload);
 	void		Add(CBTClient* pClient);
 	void		Remove(CBTClient* pClient);
 	BOOL		OnAccept(CConnection* pConnection);
