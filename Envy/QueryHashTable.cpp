@@ -637,43 +637,51 @@ bool CQueryHashTable::OnReset(CPacket* pPacket)
 	if ( pPacket->m_nLength != 6 )
 		return false;
 
-	DWORD nHashSize	= 0;
+	// Parse into locals first. Do not mutate m_pHash / m_nHash / m_nBits /
+	// m_nInfinity or QueryHashMaster membership until the size is accepted —
+	// OnPacket failure closes the neighbour, but a premature delete left
+	// m_pHash NULL with stale m_nHash, and Remove-without-Add orphaned leaves.
+	DWORD nHashSize = 0;
+	BYTE nInfinity = 0;
+
+	if ( pPacket->m_nProtocol == PROTOCOL_G1 )
+	{
+		nHashSize = pPacket->ReadLongLE();
+		nInfinity = pPacket->ReadByte();
+	}
+	else
+	{
+		nHashSize = pPacket->ReadLongBE();
+		nInfinity = pPacket->ReadByte();
+	}
+
+	// Power of two in [2^6, 2^24]; never derived by an open-ended loop.
+	DWORD nBits = 0;
+	if ( ! QhtResetTableSizeBits( nHashSize, nBits ) )
+		return false;
+
+	BYTE* pNewHash = NULL;
+	const bool bResize = ( ! m_pHash || nHashSize != m_nHash );
+	if ( bResize )
+	{
+		pNewHash = new BYTE[ ( nHashSize + 31 ) / 8 ];
+		if ( ! pNewHash )
+			return false;
+	}
 
 	const bool bGrouped = ( m_pGroup != NULL );
 	if ( bGrouped )
 		QueryHashMaster.Remove( this );
 
-	if ( pPacket->m_nProtocol == PROTOCOL_G1 )
-	{
-		nHashSize	= pPacket->ReadLongLE();
-		m_nInfinity	= pPacket->ReadByte();
-	}
-	else
-	{
-		nHashSize	= pPacket->ReadLongBE();
-		m_nInfinity	= pPacket->ReadByte();
-	}
-
-	// Minimum size
-	if ( nHashSize < 64 )
-		return false;
-
-	if ( ! m_pHash || nHashSize != m_nHash )
+	if ( bResize )
 	{
 		delete [] m_pHash;
-		m_pHash = NULL;
-
-		// The size is untrusted: validate it before it becomes m_nHash/m_nBits
-		// (power of two, 2^6..2^24 slots; never derived by an open-ended loop).
-		DWORD nBits = 0;
-		if (!QhtResetTableSizeBits(nHashSize, nBits))
-			return false;
-
+		m_pHash = pNewHash;
 		m_nHash = nHashSize;
 		m_nBits = nBits;
-		m_pHash	= new BYTE[ ( m_nHash + 31 ) / 8 ];
 	}
 
+	m_nInfinity = nInfinity;
 	FillMemory( m_pHash, ( m_nHash + 31 ) / 8, 0xFF );
 
 	if ( bGrouped )
