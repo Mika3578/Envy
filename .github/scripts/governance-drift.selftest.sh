@@ -4,6 +4,14 @@
 # checks the exit status and the exact issue writes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*)
+	# audit-ruleset.py runs gh from Python, and Windows Python starts the real
+	# gh.exe, never this bash fake. governance-drift.sh runs on Linux in CI.
+	echo "SKIP governance-drift.selftest: Windows Python cannot start the fake gh"
+	exit 0
+	;;
+esac
 root=$(pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
