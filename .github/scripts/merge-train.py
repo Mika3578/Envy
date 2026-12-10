@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -68,11 +69,39 @@ def is_governance_path(path: str) -> bool:
     return path in GOVERNANCE_FILES or path.startswith(GOVERNANCE_PREFIXES)
 
 
+def find_bash(windows: bool = os.name == "nt") -> str:
+    """The bash that runs classify-changes.sh.
+
+    On Windows, CreateProcess looks in System32 before PATH, and
+    System32\\bash.exe is the WSL launcher, which cannot run a Windows path.
+    Use the bash of Git for Windows (next to the git that runs here), else a
+    bash on PATH outside System32.
+    """
+    if not windows:
+        return "bash"
+    candidates = []
+    try:
+        # <Git>/mingw64/libexec/git-core -> <Git>
+        git_root = Path(git("--exec-path").strip()).parents[2]
+        candidates += [git_root / "bin" / "bash.exe", git_root / "usr" / "bin" / "bash.exe"]
+    except (OSError, IndexError, subprocess.CalledProcessError):
+        pass
+    on_path = shutil.which("bash")
+    if on_path:
+        candidates.append(Path(on_path))
+    system32 = os.path.normcase(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32"))
+    for candidate in candidates:
+        if candidate.is_file() and os.path.normcase(str(candidate.parent)) != system32:
+            return str(candidate)
+    raise TrainError("bash from Git for Windows not found: install Git for Windows or put its bin folder on PATH")
+
+
 def classify_risk(files: list[str]) -> str:
     """Return classify-changes.sh risk_level: low, normal or high."""
     env = dict(os.environ, CLASSIFY_EVENT="pull_request", CLASSIFY_FILES="\n".join(files))
     env.pop("GITHUB_OUTPUT", None)
-    out = subprocess.run(["bash", str(CLASSIFIER)], env=env, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([find_bash(), str(CLASSIFIER)], env=env, capture_output=True, text=True,
+                         check=True).stdout
     levels = re.findall(r"^risk_level=(\w+)$", out, re.MULTILINE)
     if not levels:
         raise TrainError("classify-changes.sh did not report risk_level")

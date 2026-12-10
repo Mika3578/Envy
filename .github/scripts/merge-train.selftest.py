@@ -91,6 +91,35 @@ class TierTests(unittest.TestCase):
         self.assertEqual(MT.tier_for(["docs/a.md", ".github/workflows/build.yml"]), "G")
         self.assertEqual(MT.tier_for(["AGENTS.md"]), "G")
 
+    def test_the_classifier_bash_reads_this_platform_paths(self):
+        bash = MT.find_bash()
+        result = subprocess.run([bash, "-c", 'test -f "$1" && echo found', "bash", str(MT.CLASSIFIER)],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.stdout.strip(), "found", (bash, result.stderr))
+
+    def test_find_bash_prefers_git_for_windows_over_the_wsl_launcher(self):
+        # On Windows a bare "bash" reaches System32\bash.exe (WSL) before PATH.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            system32 = root / "Windows" / "System32"
+            system32.mkdir(parents=True)
+            (system32 / "bash.exe").write_text("")
+            git_bash = root / "Git" / "bin" / "bash.exe"
+            git_bash.parent.mkdir(parents=True)
+            git_bash.write_text("")
+            exec_path = str(root / "Git" / "mingw64" / "libexec" / "git-core") + "\n"
+
+            def find():
+                with patch.dict(MT.os.environ, {"SystemRoot": str(root / "Windows")}), \
+                        patch.object(MT, "git", return_value=exec_path), \
+                        patch.object(MT.shutil, "which", return_value=str(system32 / "bash.exe")):
+                    return MT.find_bash(windows=True)
+
+            self.assertEqual(find(), str(git_bash))
+            git_bash.unlink()
+            with self.assertRaises(MT.TrainError):
+                find()
+
     def test_every_governance_path_is_tier_g_even_when_the_classifier_is_laxer(self):
         paths = sorted(MT.GOVERNANCE_FILES) + [p + "x.md" for p in MT.GOVERNANCE_PREFIXES]
         for path in paths:

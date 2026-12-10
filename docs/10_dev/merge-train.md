@@ -141,7 +141,9 @@ Prerequisites:
   to `Mika3578/Envy`, otherwise from the public URL;
 - `gh` logged in as the maintainer, with GraphQL available, which it is
   outside cloud agent sessions;
-- Python 3 (tested with 3.13), `bash` and `git`.
+- Python 3 (tested with 3.13), `git` and `bash`. On Windows the script runs the
+  bash of Git for Windows, found next to `git`, never the WSL launcher in
+  `System32`.
 
 ```bash
 python3 .github/scripts/merge-train.py plan --order 639,564,548,569,510
