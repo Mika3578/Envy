@@ -396,22 +396,19 @@ BOOL CDownloadTransferED2K::OnHashsetAnswer(CEDPacket* pPacket)
 
 BOOL CDownloadTransferED2K::ApplyHashsetBlocks(CEDPacket* pPacket, DWORD nBlocks)
 {
-	bool bNullBlock = ( m_pDownload->m_nSize % ED2K_PART_SIZE == 0 && m_pDownload->m_nSize );
-	QWORD nBlocksFromSize = ( m_pDownload->m_nSize + ED2K_PART_SIZE - 1 ) / ED2K_PART_SIZE;
+	static_assert(ED2K_HASHSET_PART_BYTES == ED2K_PART_SIZE,
+	              "PacketLengthValidate.h must use the HashLib ED2K part size");
 
-	if ( bNullBlock )
-		nBlocksFromSize++;
+	const Ed2kHashsetAnswer nAnswer =
+	    Ed2kCheckHashsetAnswer(m_pDownload->m_nSize, nBlocks, pPacket->GetRemaining());
 
-	if ( nBlocks == 0 )
-		nBlocks = 1;
-
-	if ( nBlocks != nBlocksFromSize )
+	if (nAnswer == Ed2kHashsetAnswer::CountMismatch)
 	{
 		theApp.Message( MSG_ERROR, IDS_DOWNLOAD_HASHSET_ERROR, (LPCTSTR)m_sAddress );
 		return FALSE;
 	}
 
-	if ( ! Ed2kHashsetPayloadFits( nBlocks, pPacket->GetRemaining() ) )
+	if (nAnswer != Ed2kHashsetAnswer::Ok)
 	{
 		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
 		return FALSE;

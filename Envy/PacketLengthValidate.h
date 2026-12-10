@@ -273,6 +273,42 @@ inline BOOL Ed2kHashsetPayloadFits(DWORD nBlocks, DWORD nRemaining)
 	return nNeed == nRemaining;
 }
 
+// ED2K part size the MD4 hashset is built on (9500 KiB, same as HashLib
+// ED2K_PART_SIZE).
+constexpr std::uint64_t ED2K_HASHSET_PART_BYTES = 9500ULL * 1024ULL;
+
+enum class Ed2kHashsetAnswer
+{
+	Ok,
+	CountMismatch,  // digest count does not match the file size
+	LengthMismatch, // payload is not exactly the announced digests
+};
+
+// Decision for the MD4 section of an ED2K hashset answer (HASHSETANSWER, and
+// HASHSETANSWER2 when its MD4 option bit is set): nBlocks is the digest count
+// read from the wire, nRemaining the bytes left after it.
+inline Ed2kHashsetAnswer Ed2kCheckHashsetAnswer(std::uint64_t nFileSize, DWORD nBlocks,
+                                                DWORD nRemaining)
+{
+	// One digest per started part, plus the digest of an empty trailing part
+	// when the size is an exact multiple of the part size: "size / part + 1"
+	// for any non-empty file. Unlike rounding up with "size + part - 1", this
+	// cannot wrap to a small count for an unknown size (~0).
+	const std::uint64_t nBlocksFromSize =
+	    nFileSize != 0 ? nFileSize / ED2K_HASHSET_PART_BYTES + 1 : 0;
+
+	if (nBlocks == 0)
+		nBlocks = 1;
+
+	if (nBlocks != nBlocksFromSize)
+		return Ed2kHashsetAnswer::CountMismatch;
+
+	if (!Ed2kHashsetPayloadFits(nBlocks, nRemaining))
+		return Ed2kHashsetAnswer::LengthMismatch;
+
+	return Ed2kHashsetAnswer::Ok;
+}
+
 // ED2K private chat MESSAGE body after the WORD length field (#81).
 // Must be non-empty, exact-fit remaining, and <= ED2K_MESSAGE_MAX in EDPacket.h.
 // Numeric 500 is duplicated here to keep this header free of EDPacket.h; CEDClient
