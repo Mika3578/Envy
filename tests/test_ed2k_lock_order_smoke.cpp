@@ -29,6 +29,9 @@ struct RecordingLock
 
 } // namespace
 
+static_assert( ED2K_LOCK_ORDER_TRANSFERS_BEFORE_EDCLIENTS );
+static_assert( Ed2kLockOrderTransfersBeforeEdClients() );
+
 static bool test_ed2k_lock_order_transfers_before_edclients_constants()
 {
 	return Ed2kLockOrderTransfersBeforeEdClients()
