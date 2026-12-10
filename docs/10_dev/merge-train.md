@@ -83,8 +83,9 @@ reviewer can trace it; any change to the PR's own diff voids it (patch-id).
 The comment carries a hidden marker and a line `Runtime-validated: <patch-id>`.
 The patch-id is `git patch-id --verbatim` (Git 2.40+) of the PR's own diff
 (merge-base to head); `--verbatim` keeps whitespace, so a change inside a string
-literal voids it. Get it with
-`python3 .github/scripts/merge-train.py patch-id --pr <N>` rather than by hand:
+literal voids it. The script reads the diff with `git diff-tree`, so the ID does
+not depend on local diff settings and equals that of a default `git diff`. Get it
+with `python3 .github/scripts/merge-train.py patch-id --pr <N>` rather than by hand:
 - merging `develop` into the branch keeps it, unless `develop` changed lines
   next to the PR's hunks. This lets the train update a branch without a new
   attestation; it does not replace the reassessment after a base update in
@@ -92,7 +93,10 @@ literal voids it. Get it with
   PRs whose evidence still holds on current `develop`, and attest again when
   `develop` changed code the PR's runtime test exercised;
 - any change to the PR's own content produces a new patch-id, and the
-  attestation must be posted again.
+  attestation must be posted again. One exception: a patch-id ignores line
+  numbers, so a hunk moved to another place with the same context lines keeps
+  it. Re-read the diff before merging when a branch was rewritten after its
+  attestation.
 
 Only comments by trusted authors count: the repository owner by default, or
 `--trusted` / `MERGE_TRAIN_TRUSTED`.

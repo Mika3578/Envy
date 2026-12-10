@@ -290,10 +290,17 @@ def git(*args: str, cwd: Path = ROOT) -> str:
 
 
 def diff_patch_id(base_ref: str, head_ref: str, cwd: Path = ROOT) -> str:
-    """Fingerprint the PR's own diff (merge-base to head), stable across develop merges."""
+    """Fingerprint the PR's own diff (merge-base to head), stable across develop merges.
+
+    `diff-tree` is plumbing, so local diff settings (prefixes, context, rename
+    detection, algorithm, external tools) do not change the bytes; the settings
+    it still reads are pinned to Git's defaults. The ID equals that of a default
+    `git diff`, whatever the operator's configuration.
+    """
     merge_base = git("merge-base", base_ref, head_ref, cwd=cwd).strip()
-    diff = subprocess.run(["git", "-C", str(cwd), "diff", "--binary", "--full-index", merge_base, head_ref],
-                          capture_output=True, check=True).stdout
+    pinned = ("-c", "core.quotePath=true", "-c", "diff.suppressBlankEmpty=false", "-c", "diff.renameLimit=1000")
+    diff = subprocess.run(["git", "-C", str(cwd), *pinned, "diff-tree", "-r", "-p", "-M", "--binary",
+                           "--full-index", merge_base, head_ref], capture_output=True, check=True).stdout
     if not diff:
         raise TrainError("the PR has an empty diff against its base")
     # --verbatim keeps whitespace: `"a b"` and `"ab"` are different programs (Git 2.40+).

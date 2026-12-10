@@ -248,6 +248,43 @@ class PatchIdTests(unittest.TestCase):
                 ids.append(MT.diff_patch_id("develop", "feature", cwd=repo))
             self.assertNotEqual(ids[0], ids[1])
 
+    def test_patch_id_ignores_local_diff_settings(self):
+        # An operator's Git configuration must not change the ID that CI computes.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+
+            def run(*args):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
+                                       "-c", "commit.gpgsign=false", *args], cwd=repo, check=True,
+                                      capture_output=True).stdout
+
+            run("init", "-q", "-b", "develop")
+            body = "".join(f"line {i}\n" for i in range(40))
+            (repo / "src").mkdir()
+            (repo / "src" / "a.c").write_text("int f() {\n  return 1;\n}\n\n" + body)
+            (repo / "old name.txt").write_text(body)
+            (repo / "é.txt").write_text(body)
+            run("add", "."), run("commit", "-q", "-m", "base")
+            run("checkout", "-q", "-b", "feature")
+            (repo / "src" / "a.c").write_text("int f() {\n  return 1;\n}\n\nint h() {\n\n  return 3;\n}\n\n"
+                                              + body.replace("line 20", "line twenty"))
+            run("mv", "old name.txt", "new name.txt")
+            (repo / "é.txt").write_text(body + "more\n")
+            run("add", "-A"), run("commit", "-q", "-m", "feature")
+            expected = MT.diff_patch_id("develop", "feature", cwd=repo)
+            default = subprocess.run(["git", "patch-id", "--verbatim"], capture_output=True, check=True,
+                                     input=run("diff", "--binary", "--full-index", "develop", "feature")).stdout
+            self.assertEqual(default.decode().split()[0], expected)
+            for key, value in (("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true"), ("diff.context", "5"),
+                               ("diff.renames", "false"), ("core.quotePath", "false"),
+                               ("diff.suppressBlankEmpty", "true"), ("diff.algorithm", "histogram"),
+                               ("diff.relative", "true"), ("diff.external", "false")):
+                run("config", key, value)
+                try:
+                    self.assertEqual(MT.diff_patch_id("develop", "feature", cwd=repo), expected, key)
+                finally:
+                    run("config", "--unset", key)
+
 
 
 class CheckIssuerTests(unittest.TestCase):
