@@ -77,7 +77,7 @@ public:
 	virtual DWORD	GetAverageSpeed();
 	virtual DWORD	GetMeasuredSpeed();
 	virtual DWORD	GetMaxSpeed(); //const;
-	DWORD			GetRecordedMaxSpeed() const { return m_nMaxRate; }
+	DWORD GetRecordedMaxSpeed() const { return m_nMaxRate; }
 	virtual void	SetSpeedLimit(DWORD nLimit);
 
 protected:

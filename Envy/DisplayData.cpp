@@ -226,81 +226,79 @@ CDownloadDisplayData& CDownloadDisplayData::operator=(const CDownloadDisplayData
 // CUploadDisplayData/CQueueDisplayData construction
 
 CUploadDisplayData::CUploadDisplayData()
-	: m_bSelected		( FALSE )
-	, m_nSize			( 0 )
-	, m_nUploaded		( 0 )
-	, m_nSpeed			( 0 )
-	, m_nProtocol		( 0 )
-	, m_bTorrent		( FALSE )
-	, m_bTransferNull	( FALSE )
-	, m_bBaseFile		( FALSE )
-	, m_bBackwards		( FALSE )
-	, m_nUserRating		( 0 )
-	, m_nLength			( 0 )
-	, m_nOffset			( 0 )
-	, m_nPosition		( 0 )
-	, m_oFragments		( NULL )
-	, m_nState			( 0 )
-	, m_nPort			( 0 )
-	, m_nQueuePosition	( 0 )
-	, m_nAverageSpeed	( 0 )
-	, m_nMaxSpeed		( 0 )
-	, m_nRequests		( 0 )
-	, m_bPriority		( FALSE )
-	, m_nConnectedSeconds ( 0 )
-	, m_bConnectedKnown	( FALSE )
-	, m_bConnectedApplicable ( FALSE )
-	, m_nUploadSeconds	( 0 )
-	, m_bUploadKnown	( FALSE )
-	, m_nActivitySeconds ( 0 )
-	, m_bActivityKnown	( FALSE )
-	, m_nClientID		( 0 )
-	, m_nClientIdKind	( 0 )
-	, m_nCrypt			( 0 )
-	, m_nSecureIdent	( 0 )
-{
-};
+    : m_bSelected(FALSE)
+    , m_nSize(0)
+    , m_nUploaded(0)
+    , m_nSpeed(0)
+    , m_nProtocol(0)
+    , m_bTorrent(FALSE)
+    , m_bTransferNull(FALSE)
+    , m_bBaseFile(FALSE)
+    , m_bBackwards(FALSE)
+    , m_nUserRating(0)
+    , m_nLength(0)
+    , m_nOffset(0)
+    , m_nPosition(0)
+    , m_oFragments(NULL)
+    , m_nState(0)
+    , m_nPort(0)
+    , m_nQueuePosition(0)
+    , m_nAverageSpeed(0)
+    , m_nMaxSpeed(0)
+    , m_nRequests(0)
+    , m_bPriority(FALSE)
+    , m_nConnectedSeconds(0)
+    , m_bConnectedKnown(FALSE)
+    , m_bConnectedApplicable(FALSE)
+    , m_nUploadSeconds(0)
+    , m_bUploadKnown(FALSE)
+    , m_nActivitySeconds(0)
+    , m_bActivityKnown(FALSE)
+    , m_nClientID(0)
+    , m_nClientIdKind(0)
+    , m_nCrypt(0)
+    , m_nSecureIdent(0){};
 
 CUploadDisplayData::CUploadDisplayData(const CUploadFile* pUpload, CUploadTransfer* pTransfer)
-	: m_bSelected		( pUpload->m_bSelected )
-	, m_sName			( pUpload->m_sName )
-	, m_sPath			( pUpload->m_sPath )
-	, m_nSize			( pUpload->m_nSize )
-	, m_nUploaded		( pTransfer->m_nUploaded )
-	, m_nSpeed			( pTransfer->GetMeasuredSpeed() )
-	, m_nProtocol		( pTransfer->m_nProtocol )
-	, m_bTorrent		( pTransfer->m_nProtocol == PROTOCOL_BT )
-	, m_bTransferNull	( pTransfer == NULL || pTransfer->m_nState == upsNull )
-	, m_bBaseFile		( pUpload == pTransfer->m_pBaseFile )
-	, m_bBackwards		( pTransfer->m_nProtocol == PROTOCOL_HTTP && ((CUploadTransferHTTP*)pTransfer)->IsBackwards() )
-//	, m_sState			( )			// (Speed column LoadString below)
-	, m_sCountry		( pTransfer->m_sCountry )
-	, m_sAddress		( pTransfer->m_sAddress )
-	, m_sRemoteNick		( pTransfer->m_sRemoteNick )
-	, m_sUserAgent		( pTransfer->m_sUserAgent )
-	, m_nUserRating		( pTransfer->m_nUserRating )
-	, m_nLength			( pTransfer->m_nLength )
-	, m_nOffset			( pTransfer->m_nOffset )
-	, m_nPosition		( pTransfer->m_nPosition )
-	, m_oFragments		( pUpload->m_oFragments )
-	, m_nState			( pTransfer->m_nState )
-	, m_nPort			( ntohs( pTransfer->m_pHost.sin_port ) )
-	, m_nQueuePosition	( 0 )
-	, m_nAverageSpeed	( 0 )
-	, m_nMaxSpeed		( 0 )
-	, m_nRequests		( pTransfer->m_nRequests )
-	, m_bPriority		( pTransfer->m_bPriority )
-	, m_nConnectedSeconds ( 0 )
-	, m_bConnectedKnown	( FALSE )
-	, m_bConnectedApplicable ( pTransfer->m_bConnected )
-	, m_nUploadSeconds	( 0 )
-	, m_bUploadKnown	( pTransfer->m_tContent != 0 )
-	, m_nActivitySeconds ( 0 )
-	, m_bActivityKnown	( pTransfer->m_mOutput.tLast != 0 )
-	, m_nClientID		( 0 )
-	, m_nClientIdKind	( 0 )
-	, m_nCrypt			( 0 )
-	, m_nSecureIdent	( 0 )
+    : m_bSelected(pUpload->m_bSelected)
+    , m_sName(pUpload->m_sName)
+    , m_sPath(pUpload->m_sPath)
+    , m_nSize(pUpload->m_nSize)
+    , m_nUploaded(pTransfer->m_nUploaded)
+    , m_nSpeed(pTransfer->GetMeasuredSpeed())
+    , m_nProtocol(pTransfer->m_nProtocol)
+    , m_bTorrent(pTransfer->m_nProtocol == PROTOCOL_BT)
+    , m_bTransferNull(pTransfer == NULL || pTransfer->m_nState == upsNull)
+    , m_bBaseFile(pUpload == pTransfer->m_pBaseFile)
+    , m_bBackwards(pTransfer->m_nProtocol == PROTOCOL_HTTP && ((CUploadTransferHTTP*)pTransfer)->IsBackwards())
+    //	, m_sState			( )			// (Speed column LoadString below)
+    , m_sCountry(pTransfer->m_sCountry)
+    , m_sAddress(pTransfer->m_sAddress)
+    , m_sRemoteNick(pTransfer->m_sRemoteNick)
+    , m_sUserAgent(pTransfer->m_sUserAgent)
+    , m_nUserRating(pTransfer->m_nUserRating)
+    , m_nLength(pTransfer->m_nLength)
+    , m_nOffset(pTransfer->m_nOffset)
+    , m_nPosition(pTransfer->m_nPosition)
+    , m_oFragments(pUpload->m_oFragments)
+    , m_nState(pTransfer->m_nState)
+    , m_nPort(ntohs(pTransfer->m_pHost.sin_port))
+    , m_nQueuePosition(0)
+    , m_nAverageSpeed(0)
+    , m_nMaxSpeed(0)
+    , m_nRequests(pTransfer->m_nRequests)
+    , m_bPriority(pTransfer->m_bPriority)
+    , m_nConnectedSeconds(0)
+    , m_bConnectedKnown(FALSE)
+    , m_bConnectedApplicable(pTransfer->m_bConnected)
+    , m_nUploadSeconds(0)
+    , m_bUploadKnown(pTransfer->m_tContent != 0)
+    , m_nActivitySeconds(0)
+    , m_bActivityKnown(pTransfer->m_mOutput.tLast != 0)
+    , m_nClientID(0)
+    , m_nClientIdKind(0)
+    , m_nCrypt(0)
+    , m_nSecureIdent(0)
 {
 	if ( m_bTorrent && ! m_bTransferNull )
 	{
@@ -313,51 +311,51 @@ CUploadDisplayData::CUploadDisplayData(const CUploadFile* pUpload, CUploadTransf
 	}
 
 	const DWORD tNow = GetTickCount();
-	if ( m_bConnectedApplicable && pTransfer->m_tConnected != 0 )
+	if (m_bConnectedApplicable && pTransfer->m_tConnected != 0)
 	{
 		m_bConnectedKnown = TRUE;
-		m_nConnectedSeconds = ( tNow - pTransfer->m_tConnected ) / 1000;
+		m_nConnectedSeconds = (tNow - pTransfer->m_tConnected) / 1000;
 	}
-	if ( m_bUploadKnown )
-		m_nUploadSeconds = ( tNow - pTransfer->m_tContent ) / 1000;
-	if ( m_bActivityKnown )
-		m_nActivitySeconds = ( tNow - pTransfer->m_mOutput.tLast ) / 1000;
+	if (m_bUploadKnown)
+		m_nUploadSeconds = (tNow - pTransfer->m_tContent) / 1000;
+	if (m_bActivityKnown)
+		m_nActivitySeconds = (tNow - pTransfer->m_mOutput.tLast) / 1000;
 
-	if ( pTransfer->m_nState != upsUploading || pTransfer->m_nLength == 0 || pTransfer->m_nLength == SIZE_UNKNOWN )
+	if (pTransfer->m_nState != upsUploading || pTransfer->m_nLength == 0 || pTransfer->m_nLength == SIZE_UNKNOWN)
 		m_nAverageSpeed = m_nSpeed;
 	else
 	{
-		const DWORD nTime = ( tNow - pTransfer->m_tContent ) / 1000;
-		m_nAverageSpeed = nTime ? (DWORD)( pTransfer->m_nPosition / nTime ) : 0;
+		const DWORD nTime = (tNow - pTransfer->m_tContent) / 1000;
+		m_nAverageSpeed = nTime ? (DWORD)(pTransfer->m_nPosition / nTime) : 0;
 	}
-	m_nMaxSpeed = max( pTransfer->GetRecordedMaxSpeed(), m_nSpeed );
+	m_nMaxSpeed = max(pTransfer->GetRecordedMaxSpeed(), m_nSpeed);
 
-	if ( pTransfer->m_pQueue != NULL )
+	if (pTransfer->m_pQueue != NULL)
 	{
-		if ( pTransfer->m_pQueue->IsActive( pTransfer ) )
+		if (pTransfer->m_pQueue->IsActive(pTransfer))
 			m_nQueuePosition = 0;
 		else
 		{
 			BOOL bFound = FALSE;
-			for ( DWORD i = 0; i < pTransfer->m_pQueue->GetQueuedCount(); ++i )
+			for (DWORD i = 0; i < pTransfer->m_pQueue->GetQueuedCount(); ++i)
 			{
-				if ( pTransfer->m_pQueue->GetQueuedAt( i ) == pTransfer )
+				if (pTransfer->m_pQueue->GetQueuedAt(i) == pTransfer)
 				{
-					m_nQueuePosition = static_cast<int>( i + 1 );
+					m_nQueuePosition = static_cast<int>(i + 1);
 					bFound = TRUE;
 					break;
 				}
 			}
-			if ( ! bFound )
-				m_nQueuePosition = ( pTransfer->m_nState == upsQueued ) ? -1 : 0;
+			if (!bFound)
+				m_nQueuePosition = (pTransfer->m_nState == upsQueued) ? -1 : 0;
 		}
 	}
 
-	if ( pTransfer->m_nProtocol == PROTOCOL_ED2K )
+	if (pTransfer->m_nProtocol == PROTOCOL_ED2K)
 	{
-		CUploadTransferED2K* pED2K = static_cast<CUploadTransferED2K*>( pTransfer );
+		CUploadTransferED2K* pED2K = static_cast<CUploadTransferED2K*>(pTransfer);
 		m_nSecureIdent = 1;
-		if ( pED2K->m_pClient == NULL )
+		if (pED2K->m_pClient == NULL)
 		{
 			m_nClientIdKind = 1;
 			m_nCrypt = 1;
@@ -365,9 +363,9 @@ CUploadDisplayData::CUploadDisplayData(const CUploadFile* pUpload, CUploadTransf
 		else
 		{
 			m_nClientID = pED2K->m_pClient->m_nClientID;
-			if ( m_nClientID == 0 )
+			if (m_nClientID == 0)
 				m_nClientIdKind = 1;
-			else if ( m_nClientID < 16777216 )
+			else if (m_nClientID < 16777216)
 				m_nClientIdKind = 3;
 			else
 				m_nClientIdKind = 2;
@@ -399,24 +397,24 @@ CUploadDisplayData& CUploadDisplayData::operator=(const CUploadDisplayData& pUpl
 	m_nOffset			= pUpload.m_nOffset;
 	m_nPosition			= pUpload.m_nPosition;
 	m_oFragments		= pUpload.m_oFragments;
-	m_nState			= pUpload.m_nState;
-	m_nPort				= pUpload.m_nPort;
-	m_nQueuePosition	= pUpload.m_nQueuePosition;
-	m_nAverageSpeed		= pUpload.m_nAverageSpeed;
-	m_nMaxSpeed			= pUpload.m_nMaxSpeed;
-	m_nRequests			= pUpload.m_nRequests;
-	m_bPriority			= pUpload.m_bPriority;
-	m_nConnectedSeconds	= pUpload.m_nConnectedSeconds;
-	m_bConnectedKnown	= pUpload.m_bConnectedKnown;
+	m_nState = pUpload.m_nState;
+	m_nPort = pUpload.m_nPort;
+	m_nQueuePosition = pUpload.m_nQueuePosition;
+	m_nAverageSpeed = pUpload.m_nAverageSpeed;
+	m_nMaxSpeed = pUpload.m_nMaxSpeed;
+	m_nRequests = pUpload.m_nRequests;
+	m_bPriority = pUpload.m_bPriority;
+	m_nConnectedSeconds = pUpload.m_nConnectedSeconds;
+	m_bConnectedKnown = pUpload.m_bConnectedKnown;
 	m_bConnectedApplicable = pUpload.m_bConnectedApplicable;
-	m_nUploadSeconds	= pUpload.m_nUploadSeconds;
-	m_bUploadKnown		= pUpload.m_bUploadKnown;
-	m_nActivitySeconds	= pUpload.m_nActivitySeconds;
-	m_bActivityKnown	= pUpload.m_bActivityKnown;
-	m_nClientID			= pUpload.m_nClientID;
-	m_nClientIdKind		= pUpload.m_nClientIdKind;
-	m_nCrypt			= pUpload.m_nCrypt;
-	m_nSecureIdent		= pUpload.m_nSecureIdent;
+	m_nUploadSeconds = pUpload.m_nUploadSeconds;
+	m_bUploadKnown = pUpload.m_bUploadKnown;
+	m_nActivitySeconds = pUpload.m_nActivitySeconds;
+	m_bActivityKnown = pUpload.m_bActivityKnown;
+	m_nClientID = pUpload.m_nClientID;
+	m_nClientIdKind = pUpload.m_nClientIdKind;
+	m_nCrypt = pUpload.m_nCrypt;
+	m_nSecureIdent = pUpload.m_nSecureIdent;
 
 	return *this;
 }

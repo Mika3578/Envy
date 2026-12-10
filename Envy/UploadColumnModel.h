@@ -58,16 +58,16 @@ struct UploadColumnLayout
 
 inline int UploadScaleWidth(int nWidth, unsigned nScaling)
 {
-	if ( nWidth <= 0 )
+	if (nWidth <= 0)
 		return 0;
-	if ( nScaling < 110 )
+	if (nScaling < 110)
 		return nWidth;
-	return nWidth * static_cast<int>( nScaling ) / 100;
+	return nWidth * static_cast<int>(nScaling) / 100;
 }
 
 inline int UploadDefaultWidth(int nColumn, bool bWideDesktop)
 {
-	switch ( nColumn )
+	switch (nColumn)
 	{
 	case UploadColTitle: return bWideDesktop ? 400 : 300;
 	case UploadColSize: return 64;
@@ -99,7 +99,7 @@ inline int UploadDefaultWidth(int nColumn, bool bWideDesktop)
 
 inline int UploadPreferredWidth(int nColumn)
 {
-	switch ( nColumn )
+	switch (nColumn)
 	{
 	case UploadColTitle: return 300;
 	case UploadColSize: return 64;
@@ -131,7 +131,7 @@ inline int UploadPreferredWidth(int nColumn)
 
 inline const char* UploadColumnCaption(int nColumn)
 {
-	switch ( nColumn )
+	switch (nColumn)
 	{
 	case UploadColTitle: return "Uploaded File";
 	case UploadColSize: return "Size";
@@ -163,7 +163,7 @@ inline const char* UploadColumnCaption(int nColumn)
 
 inline bool UploadColumnIsNumeric(int nColumn)
 {
-	switch ( nColumn )
+	switch (nColumn)
 	{
 	case UploadColSize:
 	case UploadColTransfer:
@@ -186,25 +186,25 @@ inline bool UploadColumnIsNumeric(int nColumn)
 
 inline bool UploadColumnAppliesToProtocol(int nColumn, int nProtocol)
 {
-	if ( nColumn == UploadColClientId || nColumn == UploadColCrypt || nColumn == UploadColSecureIdent )
+	if (nColumn == UploadColClientId || nColumn == UploadColCrypt || nColumn == UploadColSecureIdent)
 		return nProtocol == UploadProtocolEd2k;
 	return nColumn >= 0 && nColumn < UploadColCount;
 }
 
 inline bool UploadParseHex(const char* psz, int nDigits, unsigned& nOut)
 {
-	if ( psz == nullptr )
+	if (psz == nullptr)
 		return false;
 	nOut = 0;
-	for ( int i = 0; i < nDigits; ++i )
+	for (int i = 0; i < nDigits; ++i)
 	{
 		const char c = psz[i];
 		unsigned nibble = 0;
-		if ( c >= '0' && c <= '9' ) nibble = static_cast<unsigned>( c - '0' );
-		else if ( c >= 'a' && c <= 'f' ) nibble = static_cast<unsigned>( c - 'a' + 10 );
-		else if ( c >= 'A' && c <= 'F' ) nibble = static_cast<unsigned>( c - 'A' + 10 );
+		if (c >= '0' && c <= '9') nibble = static_cast<unsigned>(c - '0');
+		else if (c >= 'a' && c <= 'f') nibble = static_cast<unsigned>(c - 'a' + 10);
+		else if (c >= 'A' && c <= 'F') nibble = static_cast<unsigned>(c - 'A' + 10);
 		else return false;
-		nOut = ( nOut << 4 ) | nibble;
+		nOut = (nOut << 4) | nibble;
 	}
 	return true;
 }
@@ -212,71 +212,71 @@ inline bool UploadParseHex(const char* psz, int nDigits, unsigned& nOut)
 inline void UploadAppendHex(std::string& sOut, unsigned nValue, int nDigits)
 {
 	char sz[16] = {};
-	std::snprintf( sz, sizeof( sz ), nDigits == 2 ? "%02x" : "%04x", nValue & ( nDigits == 2 ? 0xffu : 0xffffu ) );
+	std::snprintf(sz, sizeof(sz), nDigits == 2 ? "%02x" : "%04x", nValue & (nDigits == 2 ? 0xffu : 0xffffu));
 	sOut += sz;
 }
 
 inline bool UploadDecodeColumnState(
-	const char* pszOrdering,
-	const char* pszWidths,
-	int nCurrentCount,
-	const int* pDefaultWidths,
-	UploadColumnLayout& out)
+    const char* pszOrdering,
+    const char* pszWidths,
+    int nCurrentCount,
+    const int* pDefaultWidths,
+    UploadColumnLayout& out)
 {
-	out.order.assign( static_cast<size_t>( nCurrentCount ), 0 );
-	out.width.assign( static_cast<size_t>( nCurrentCount ), 0 );
+	out.order.assign(static_cast<size_t>(nCurrentCount), 0);
+	out.width.assign(static_cast<size_t>(nCurrentCount), 0);
 	out.migratedFromLegacy = false;
-	for ( int i = 0; i < nCurrentCount; ++i )
+	for (int i = 0; i < nCurrentCount; ++i)
 	{
-		out.order[static_cast<size_t>( i )] = i;
-		out.width[static_cast<size_t>( i )] = pDefaultWidths ? pDefaultWidths[i] : 0;
+		out.order[static_cast<size_t>(i)] = i;
+		out.width[static_cast<size_t>(i)] = pDefaultWidths ? pDefaultWidths[i] : 0;
 	}
 
-	if ( pszOrdering == nullptr || pszWidths == nullptr || nCurrentCount <= 0 )
+	if (pszOrdering == nullptr || pszWidths == nullptr || nCurrentCount <= 0)
 		return false;
 
 	const char* pszOrder = pszOrdering;
 	const char* pszWidth = pszWidths;
-	if ( std::strncmp( pszWidth, "0000", 4 ) == 0 && std::strncmp( pszOrder, "00", 2 ) == 0 )
+	if (std::strncmp(pszWidth, "0000", 4) == 0 && std::strncmp(pszOrder, "00", 2) == 0)
 	{
 		pszWidth += 4;
 		pszOrder += 2;
 	}
 
-	const size_t nWidthLen = std::strlen( pszWidth );
-	const size_t nOrderLen = std::strlen( pszOrder );
-	if ( nWidthLen < 4 || nOrderLen < 2 || ( nWidthLen % 4 ) != 0 || ( nOrderLen % 2 ) != 0 )
+	const size_t nWidthLen = std::strlen(pszWidth);
+	const size_t nOrderLen = std::strlen(pszOrder);
+	if (nWidthLen < 4 || nOrderLen < 2 || (nWidthLen % 4) != 0 || (nOrderLen % 2) != 0)
 		return false;
 
-	const int nSaved = static_cast<int>( nWidthLen / 4 );
-	if ( static_cast<int>( nOrderLen / 2 ) != nSaved )
+	const int nSaved = static_cast<int>(nWidthLen / 4);
+	if (static_cast<int>(nOrderLen / 2) != nSaved)
 		return false;
-	if ( nSaved != nCurrentCount && nSaved != UploadLegacyColumnCount )
+	if (nSaved != nCurrentCount && nSaved != UploadLegacyColumnCount)
 		return false;
-	if ( nSaved == UploadLegacyColumnCount && nCurrentCount < UploadLegacyColumnCount )
+	if (nSaved == UploadLegacyColumnCount && nCurrentCount < UploadLegacyColumnCount)
 		return false;
 
 	const int nApply = nSaved < nCurrentCount ? nSaved : nCurrentCount;
-	for ( int i = 0; i < nApply; ++i )
+	for (int i = 0; i < nApply; ++i)
 	{
 		unsigned nWidth = 0;
 		unsigned nOrder = 0;
-		if ( ! UploadParseHex( pszWidth + i * 4, 4, nWidth ) ||
-			 ! UploadParseHex( pszOrder + i * 2, 2, nOrder ) )
+		if (!UploadParseHex(pszWidth + i * 4, 4, nWidth) ||
+		    !UploadParseHex(pszOrder + i * 2, 2, nOrder))
 			return false;
-		if ( static_cast<int>( nOrder ) >= nSaved )
+		if (static_cast<int>(nOrder) >= nSaved)
 			return false;
-		out.width[static_cast<size_t>( i )] = static_cast<int>( nWidth );
-		out.order[static_cast<size_t>( i )] = static_cast<int>( nOrder );
+		out.width[static_cast<size_t>(i)] = static_cast<int>(nWidth);
+		out.order[static_cast<size_t>(i)] = static_cast<int>(nOrder);
 	}
 
-	if ( nSaved == UploadLegacyColumnCount && nCurrentCount > UploadLegacyColumnCount )
+	if (nSaved == UploadLegacyColumnCount && nCurrentCount > UploadLegacyColumnCount)
 	{
 		out.migratedFromLegacy = true;
-		for ( int i = UploadLegacyColumnCount; i < nCurrentCount; ++i )
+		for (int i = UploadLegacyColumnCount; i < nCurrentCount; ++i)
 		{
-			out.order[static_cast<size_t>( i )] = i;
-			out.width[static_cast<size_t>( i )] = pDefaultWidths ? pDefaultWidths[i] : 0;
+			out.order[static_cast<size_t>(i)] = i;
+			out.width[static_cast<size_t>(i)] = pDefaultWidths ? pDefaultWidths[i] : 0;
 		}
 	}
 
@@ -286,55 +286,55 @@ inline bool UploadDecodeColumnState(
 inline std::string UploadEncodeOrders(const int* pOrder, int nCount)
 {
 	std::string sOut;
-	for ( int i = 0; i < nCount; ++i )
-		UploadAppendHex( sOut, static_cast<unsigned>( pOrder[i] ), 2 );
+	for (int i = 0; i < nCount; ++i)
+		UploadAppendHex(sOut, static_cast<unsigned>(pOrder[i]), 2);
 	return sOut;
 }
 
 inline std::string UploadEncodeWidths(const int* pWidth, int nCount)
 {
 	std::string sOut;
-	for ( int i = 0; i < nCount; ++i )
-		UploadAppendHex( sOut, static_cast<unsigned>( pWidth[i] < 0 ? 0 : pWidth[i] ), 4 );
+	for (int i = 0; i < nCount; ++i)
+		UploadAppendHex(sOut, static_cast<unsigned>(pWidth[i] < 0 ? 0 : pWidth[i]), 4);
 	return sOut;
 }
 
 inline void UploadFormatDuration(unsigned nSeconds, bool bKnown, bool bApplicable, char* pszOut, size_t nOut)
 {
-	if ( pszOut == nullptr || nOut == 0 )
+	if (pszOut == nullptr || nOut == 0)
 		return;
-	if ( ! bApplicable )
+	if (!bApplicable)
 	{
-		std::snprintf( pszOut, nOut, "n/a" );
+		std::snprintf(pszOut, nOut, "n/a");
 		return;
 	}
-	if ( ! bKnown )
+	if (!bKnown)
 	{
-		std::snprintf( pszOut, nOut, "Unknown" );
+		std::snprintf(pszOut, nOut, "Unknown");
 		return;
 	}
 	const unsigned nHours = nSeconds / 3600u;
-	const unsigned nMinutes = ( nSeconds % 3600u ) / 60u;
+	const unsigned nMinutes = (nSeconds % 3600u) / 60u;
 	const unsigned nSecs = nSeconds % 60u;
-	if ( nHours > 0 )
-		std::snprintf( pszOut, nOut, "%uh %02um %02us", nHours, nMinutes, nSecs );
-	else if ( nMinutes > 0 )
-		std::snprintf( pszOut, nOut, "%um %02us", nMinutes, nSecs );
+	if (nHours > 0)
+		std::snprintf(pszOut, nOut, "%uh %02um %02us", nHours, nMinutes, nSecs);
+	else if (nMinutes > 0)
+		std::snprintf(pszOut, nOut, "%um %02us", nMinutes, nSecs);
 	else
-		std::snprintf( pszOut, nOut, "%us", nSecs );
+		std::snprintf(pszOut, nOut, "%us", nSecs);
 }
 
 inline int UploadCompareNumber(
-	unsigned long long nLeft,
-	unsigned long long nRight,
-	bool bLeftUnknown,
-	bool bRightUnknown,
-	bool bAscending)
+    unsigned long long nLeft,
+    unsigned long long nRight,
+    bool bLeftUnknown,
+    bool bRightUnknown,
+    bool bAscending)
 {
-	if ( bLeftUnknown && bRightUnknown ) return 0;
-	if ( bLeftUnknown ) return 1;
-	if ( bRightUnknown ) return -1;
-	if ( nLeft == nRight ) return 0;
+	if (bLeftUnknown && bRightUnknown) return 0;
+	if (bLeftUnknown) return 1;
+	if (bRightUnknown) return -1;
+	if (nLeft == nRight) return 0;
 	const int nCmp = nLeft < nRight ? -1 : 1;
 	return bAscending ? nCmp : -nCmp;
 }
@@ -344,13 +344,13 @@ inline int UploadCompareText(const char* pszLeft, const char* pszRight, bool bAs
 	const char* pszA = pszLeft ? pszLeft : "";
 	const char* pszB = pszRight ? pszRight : "";
 	int nCmp = 0;
-	while ( *pszA && *pszB )
+	while (*pszA && *pszB)
 	{
-		unsigned char cA = static_cast<unsigned char>( *pszA );
-		unsigned char cB = static_cast<unsigned char>( *pszB );
-		if ( cA >= 'A' && cA <= 'Z' ) cA = static_cast<unsigned char>( cA - 'A' + 'a' );
-		if ( cB >= 'A' && cB <= 'Z' ) cB = static_cast<unsigned char>( cB - 'A' + 'a' );
-		if ( cA != cB )
+		unsigned char cA = static_cast<unsigned char>(*pszA);
+		unsigned char cB = static_cast<unsigned char>(*pszB);
+		if (cA >= 'A' && cA <= 'Z') cA = static_cast<unsigned char>(cA - 'A' + 'a');
+		if (cB >= 'A' && cB <= 'Z') cB = static_cast<unsigned char>(cB - 'A' + 'a');
+		if (cA != cB)
 		{
 			nCmp = cA < cB ? -1 : 1;
 			break;
@@ -358,17 +358,17 @@ inline int UploadCompareText(const char* pszLeft, const char* pszRight, bool bAs
 		++pszA;
 		++pszB;
 	}
-	if ( nCmp == 0 )
+	if (nCmp == 0)
 	{
-		if ( *pszA ) nCmp = 1;
-		else if ( *pszB ) nCmp = -1;
+		if (*pszA) nCmp = 1;
+		else if (*pszB) nCmp = -1;
 	}
 	return bAscending ? nCmp : -nCmp;
 }
 
 inline const char* UploadProtocolName(int nProtocol)
 {
-	switch ( nProtocol )
+	switch (nProtocol)
 	{
 	case 1: return "Gnutella";
 	case 2: return "Gnutella2";
@@ -385,7 +385,7 @@ inline const char* UploadProtocolName(int nProtocol)
 inline unsigned UploadElapsedSeconds(unsigned nNow, unsigned nThen, bool& bKnown)
 {
 	bKnown = nThen != 0;
-	if ( ! bKnown )
+	if (!bKnown)
 		return 0;
-	return ( nNow - nThen ) / 1000u;
+	return (nNow - nThen) / 1000u;
 }
