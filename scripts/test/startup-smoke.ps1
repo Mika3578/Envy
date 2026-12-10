@@ -11,18 +11,22 @@
   both are absent. It copies the portable tree to a scratch directory (the
   portable layout keeps Data\ next to Envy.exe) and seeds settings that keep
   the run offline and free of first-run dialogs: no auto-connect, UPnP,
-  firewall exception or update check. These are ordinary user settings; no
-  test mode exists in the product. When elevated with the Windows firewall
+  firewall exception or update check, and every supported network and Kad/DHT
+  entry point off (Gnutella1/2, eDonkey, DC, BitTorrent DHT and Kad). These
+  are ordinary user settings; no test mode exists in the product. When elevated with the Windows firewall
   on, it also blocks the tested Envy.exe in both directions for the run. It
   only stops the processes it started.
 
   When elevated it also records outbound activity per run, attributed to the
   tested process: the names it resolves (DNS-Client operational log) and the
   connections it attempts (Windows Filtering Platform audit, events 5156 and
-  5157). It restores both settings afterwards. Every resolved or logged host
-  is checked against -ForbiddenHostPattern (default: the lapsed getenvy.com
-  domain and the legacy update hosts), and no attempt may leave the runner
-  while the firewall rule is in place.
+  5157). It restores both settings afterwards. Deny-by-default proof requires
+  no discovery-bootstrap log lines, no DNS name attributed to the tested process
+  on offline scenarios (fresh and legacy update), no logged contact with hosts
+  in -ForbiddenHostPattern (default: the lapsed getenvy.com domain and legacy
+  update hosts), and no off-loopback connection attempt while the firewall rule
+  is in place (including blocked attempts). When DNS or WFP auditing is
+  unavailable, those sub-checks are NOT_RUN rather than PASS.
 
   -Scenario legacy-update-profile seeds VersionCheck\UpdateCheck = 1, as an
   upgraded profile that had automatic update checks on, and checks that Envy
@@ -34,8 +38,7 @@
   must not connect to a peer it learned through LSD; the public torrent is
   the control that shows the announces reach Envy. Each torrent's tracker is
   a loopback listener too: an announce there shows the torrent was active.
-  Opening a torrent connects, so this scenario turns Gnutella, Gnutella2,
-  eDonkey and DHT off, lets the loopback peers through (IgnoreOwnIP and
+  Opening a torrent connects, so this scenario also lets the loopback peers through (IgnoreOwnIP and
   IgnoreOwnUDP off) and limits the firewall rule to non-loopback addresses.
   Without both a tracker announce from the private torrent and a connection
   from the public one, the result is NOT_RUN.
@@ -381,6 +384,15 @@ function Get-RunOutbound([object] $RunInfo) {
 	return $out
 }
 
+function Test-IsLocalDnsName([string] $Name) {
+	$n = $Name.TrimEnd('.').ToLowerInvariant()
+	return $n -in @('localhost', '127.0.0.1', '::1')
+}
+
+function Test-ConnectionIsLoopback([string] $ConnectionSummary) {
+	return $ConnectionSummary -match ' (127\.\d+\.\d+\.\d+|::1):'
+}
+
 function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 	$log = Join-Path $DataDir 'Envy.log'
 	if (-not (Test-Path -LiteralPath $log)) {
@@ -395,23 +407,45 @@ function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 	Add-Check "run $Run debug log" ($(if ($lines.Count -gt 0 -and $fatal.Count -eq 0) { 'PASS' } else { 'FAIL' })) "$($lines.Count) line(s), $($fatal.Count) access-violation or unhandled-exception line(s)"
 	$forbidden = @($lines | Select-String -Pattern $forbiddenPattern)
 	Add-Check "run $Run $forbiddenLabel" ($(if ($forbidden.Count -eq 0) { 'PASS' } else { 'FAIL' })) ("{0} line(s){1}" -f $forbidden.Count, $(if ($forbidden.Count) { ': ' + $forbidden[0].Line.Trim() } else { '' }))
-	$report.discovery_queries += @($lines | Select-String -Pattern $discoveryPattern | ForEach-Object { "run ${Run}: " + $_.Line.Trim() })
+	$discoveryLines = @($lines | Select-String -Pattern $discoveryPattern)
+	Add-Check "run $Run no discovery bootstrap" ($(if ($discoveryLines.Count -eq 0) { 'PASS' } else { 'FAIL' })) ("{0} line(s){1}" -f $discoveryLines.Count, $(if ($discoveryLines.Count) { ': ' + $discoveryLines[0].Line.Trim() } else { '' }))
+	$report.discovery_queries += @($discoveryLines | ForEach-Object { "run ${Run}: " + $_.Line.Trim() })
 
-	# Outbound: every host the run resolved or logged, against the forbidden list.
 	$outbound = Get-RunOutbound $RunInfo
 	$logHosts = @($lines | Select-String -Pattern $urlHostPattern -AllMatches | ForEach-Object { $_.Matches } |
 		ForEach-Object { $_.Groups['host'].Value.ToLowerInvariant() } | Sort-Object -Unique)
 	$report.outbound.runs += [ordered]@{ run = $Run; dns = $outbound.dns; log_hosts = $logHosts; connections = $outbound.connections }
 	$hosts = @(@($outbound.dns) + $logHosts | Sort-Object -Unique)
 	$bad = @($hosts | Where-Object { $_ -match $ForbiddenHostPattern })
-	$source = if ($monitor.dns) { "$(@($outbound.dns).Count) resolved name(s) and $($logHosts.Count) logged host(s)" } else { "$($logHosts.Count) logged host(s); DNS not monitored" }
-	Add-Check "run $Run no forbidden host" ($(if ($bad.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($bad.Count) { "contacted: $($bad -join ', ')" } else { "$source, none matches the forbidden list" })
-	if ($ruleAdded -and $monitor.wfp) {
-		$escaped = @($outbound.connections | Where-Object { $_ -like 'permitted outbound *' -and $_ -notmatch ' (127\.\d+\.\d+\.\d+|::1):' })
-		$blocked = @($outbound.connections | Where-Object { $_ -like 'blocked *' })
-		Add-Check "run $Run no traffic left the runner" ($(if ($escaped.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($escaped.Count) { "permitted: $($escaped -join ', ')" } else { "$($blocked.Count) blocked attempt(s), none permitted off the loopback" })
+	Add-Check "run $Run no legacy privacy hosts" ($(if ($bad.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($bad.Count) { "contacted: $($bad -join ', ')" } else { 'none matches the forbidden list' })
+	$externalLogHosts = @($logHosts | Where-Object { -not (Test-IsLocalDnsName $_) -and $_ -notmatch '^127\.\d+\.\d+\.\d+$' })
+	Add-Check "run $Run no logged external URL host" ($(if ($externalLogHosts.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($externalLogHosts.Count) { $externalLogHosts -join ', ' } else { 'none outside loopback or localhost' })
+
+	if (-not $monitor.dns) {
+		Add-Check "run $Run deny-by-default DNS" 'NOT_RUN' 'DNS-Client operational log unavailable'
+	} elseif (-not $lsdScenario) {
+		$dnsCount = @($outbound.dns).Count
+		$dnsDetail = if ($dnsCount) { "resolved: $($outbound.dns -join ', ')" } else { 'no DNS query attributed to the tested process' }
+		Add-Check "run $Run deny-by-default DNS" ($(if ($dnsCount -eq 0) { 'PASS' } else { 'FAIL' })) $dnsDetail
 	} else {
-		Add-Check "run $Run no traffic left the runner" 'NOT_RUN' 'needs the firewall rule and the Filtering Platform audit (elevated session)'
+		$foreignDns = @($outbound.dns | Where-Object { -not (Test-IsLocalDnsName $_) })
+		$fqdnDns = @($foreignDns | Where-Object { $_ -match '\.' })
+		$labelDns = @($foreignDns | Where-Object { $_ -notmatch '\.' })
+		if ($fqdnDns.Count -gt 0) {
+			Add-Check "run $Run deny-by-default DNS" 'FAIL' "resolved FQDN(s): $($fqdnDns -join ', ')"
+		} elseif ($labelDns.Count -gt 0) {
+			Add-Check "run $Run deny-by-default DNS" 'NOT_RUN' "unqualified hostname lookup during Network.Connect ($($labelDns -join ', ')); confirm guest resolver is isolated"
+		} else {
+			Add-Check "run $Run deny-by-default DNS" 'PASS' 'no external FQDN DNS query attributed to the tested process'
+		}
+	}
+
+	if (-not $ruleAdded -or -not $monitor.wfp) {
+		Add-Check "run $Run no off-loopback attempts" 'NOT_RUN' 'needs the firewall rule and the Filtering Platform audit (elevated session)'
+	} else {
+		$offLoop = @($outbound.connections | Where-Object { -not (Test-ConnectionIsLoopback $_) })
+		$detail = if ($offLoop.Count) { "attempts: $($offLoop -join '; ')" } else { 'only loopback connection attempts recorded' }
+		Add-Check "run $Run no off-loopback attempts" ($(if ($offLoop.Count -eq 0) { 'PASS' } else { 'FAIL' })) $detail
 	}
 }
 
@@ -549,6 +583,12 @@ try {
 		@('Connection', 'AutoConnect', 0),
 		@('Connection', 'EnableUPnP', 0),
 		@('Connection', 'EnableFirewallException', 0),
+		@('Gnutella1', 'EnableAlways', 0),
+		@('Gnutella2', 'EnableAlways', 0),
+		@('eDonkey', 'EnableAlways', 0),
+		@('eDonkey', 'EnableKad', 0),
+		@('DC', 'EnableAlways', 0),
+		@('BitTorrent', 'EnableDHT', 0),
 		# legacy-update-profile: an upgraded profile that had update checks on.
 		@('VersionCheck', 'UpdateCheck', $(if ($Scenario -eq 'legacy-update-profile') { 1 } else { 0 })),
 		@('', 'DebugLog', 1)
@@ -585,11 +625,6 @@ try {
 			# Loopback peers count as this host's own address otherwise.
 			@('Connection', 'IgnoreOwnIP', 0),
 			@('Connection', 'IgnoreOwnUDP', 0),
-			# Opening a torrent connects: keep every other network off.
-			@('Gnutella1', 'EnableAlways', 0),
-			@('Gnutella2', 'EnableAlways', 0),
-			@('eDonkey', 'EnableAlways', 0),
-			@('BitTorrent', 'EnableDHT', 0),
 			@('Downloads', 'ShowMonitorURLs', 0),
 			@('Downloads', 'IncompletePath', (Join-Path $lsdDir 'Incomplete')),
 			@('Downloads', 'CompletePath', (Join-Path $lsdDir 'Downloads')),
