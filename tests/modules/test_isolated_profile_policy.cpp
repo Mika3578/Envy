@@ -121,10 +121,10 @@ static bool test_profile_flag_missing_path_errors()
 
 static bool test_profile_equals_flag_parser()
 {
-	const wchar_t* pszPath = IsolatedProfilePathAfterEquals( L"PROFILE=C:\\Temp\\P" );
-	const wchar_t* pszEmptyPath = IsolatedProfilePathAfterEquals( L"profile=" );
-	return pszPath && wcscmp( pszPath, L"C:\\Temp\\P" ) == 0 &&
-		pszEmptyPath && *pszEmptyPath == 0 &&
+	const auto path = IsolatedProfilePathAfterEquals( L"PROFILE=C:\\Temp\\P" );
+	const auto emptyPath = IsolatedProfilePathAfterEquals( L"profile=" );
+	return path && *path == L"C:\\Temp\\P" &&
+		emptyPath && emptyPath->empty() &&
 		! IsolatedProfilePathAfterEquals( L"tray" ) &&
 		! IsolatedProfilePathAfterEquals( L"profile" ) &&
 		IsolatedProfileIsProfileFlag( L"profile" ) &&
@@ -135,13 +135,13 @@ static bool test_profile_equals_flag_parser()
 static bool test_profile_overlong_equals_path_errors()
 {
 	const std::wstring arg = L"profile=" + std::wstring( ISOLATED_PROFILE_PATH_MAX, L'x' );
-	const wchar_t* pszPath = IsolatedProfilePathAfterEquals( arg.c_str() );
-	if ( ! pszPath )
+	const auto path = IsolatedProfilePathAfterEquals( arg );
+	if ( ! path )
 		return false;
 
 	IsolatedProfileDecision decision;
 	ResetCreateProbe();
-	const bool ok = IsolatedProfileResolve( true, pszPath, &decision, FakeCreateOk );
+	const bool ok = IsolatedProfileResolve( true, path->data(), &decision, FakeCreateOk );
 	return ! ok &&
 		decision.status == IsolatedProfileStatus::Error &&
 		! g_createCalled;

@@ -134,10 +134,10 @@ void CAppCommandLineInfo::ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLa
 	if ( bFlag )
 	{
 		m_bExpectProfilePath = FALSE;
-		if (const wchar_t* pszEqualsPath = IsolatedProfilePathAfterEquals(pszParam))
+		if (const auto path = IsolatedProfilePathAfterEquals(pszParam))
 		{
 			m_bProfile = TRUE;
-			m_sProfilePath = pszEqualsPath;
+			m_sProfilePath.SetString(path->data(), static_cast<int>(path->size()));
 			return;
 		}
 		if (IsolatedProfileIsProfileFlag(pszParam))
