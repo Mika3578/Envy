@@ -1,7 +1,7 @@
 //
 // G1Neighbour.cpp
 //
-// This file is part of Envy (getenvy.com) ï¿½ 2016-2018
+// This file is part of Envy (getenvy.com)  2016-2018
 // Portions copyright Shareaza 2002-2007 and PeerProject 2008-2014
 //
 // Envy is free software. You may redistribute and/or modify it
@@ -701,7 +701,7 @@ BOOL CG1Neighbour::OnPong(CG1Packet* pPacket)
 			}
 
 			// Read daily uptime
-			if ( CGGEPItem* pDU = pGGEP.Find( GGEP_HEADER_DAILY_AVERAGE_UPTIME, 4 ) )
+			if ( CGGEPItem* pDU = pGGEP.Find( GGEP_HEADER_DAILY_AVERAGE_UPTIME, 1 ) )
 				pDU->Read( (void*)&nUptime, 4 );
 
 			if ( CGGEPItem* pUP = pGGEP.Find( GGEP_HEADER_UP_SUPPORT ) )

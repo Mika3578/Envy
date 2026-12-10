@@ -252,7 +252,9 @@
        one edits neither this project nor test_main.cpp. Add the file on disk
        rather than through the IDE, which may expand the wildcard. -->
   <ItemGroup>
-    <ClCompile Include="modules\*.cpp" />
+    <ClCompile Include="modules\*.cpp">
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="test_framework.h" />
@@ -262,6 +264,9 @@
        test; tests\check_test_registration.py rejects that before compiling. -->
   <Target Name="CheckTestModuleRegistration" BeforeTargets="ClCompile">
     <Exec WorkingDirectory="$(ProjectDir).." Command="python &quot;$(ProjectDir)check_test_registration.py&quot;" />
+  </Target>
+  <Target Name="ExtractGgepDuTestMethods" BeforeTargets="ClCompile">
+    <Exec Command="python -B &quot;$(ProjectDir)extract_ggep_du_test_methods.py&quot; --output &quot;$(IntDir)ggep_du_test_methods.inc&quot;" />
   </Target>
   <Target Name="RunMetaFetchReceiveRegressions" BeforeTargets="ClCompile">
     <PropertyGroup>
