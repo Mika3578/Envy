@@ -151,7 +151,7 @@ namespace Machine
     {
 	    int CPUInfo[4] = {};
 	    CpuId(0x80000000, CPUInfo);
-	    if (CPUInfo[0] >= 0x80000001)
+	    if (static_cast<std::uint32_t>(CPUInfo[0]) >= 0x80000001u)
 	    {
 		    CpuId(0x80000001, CPUInfo);
 		    return (CPUInfo[2] & 0x00000040) != 0;
@@ -163,7 +163,7 @@ namespace Machine
     {
 	    int CPUInfo[4] = {};
 	    CpuId(0x80000000, CPUInfo);
-	    if (CPUInfo[0] >= 0x80000001)
+	    if (static_cast<std::uint32_t>(CPUInfo[0]) >= 0x80000001u)
 	    {
 		    CpuId(0x80000001, CPUInfo);
 		    return (CPUInfo[2] & 0x00000800) != 0;
@@ -175,7 +175,7 @@ namespace Machine
     {
 	    int CPUInfo[4] = {};
 	    CpuId(0x80000000, CPUInfo);
-	    if (CPUInfo[0] >= 0x80000001)
+	    if (static_cast<std::uint32_t>(CPUInfo[0]) >= 0x80000001u)
 	    {
 		    CpuId(0x80000001, CPUInfo);
 		    return (CPUInfo[3] & 0x80000000) != 0;
@@ -187,7 +187,7 @@ namespace Machine
     {
 	    int CPUInfo[4] = {};
 	    CpuId(0x80000000, CPUInfo);
-	    if (CPUInfo[0] >= 0x80000001)
+	    if (static_cast<std::uint32_t>(CPUInfo[0]) >= 0x80000001u)
 	    {
 		    CpuId(0x80000001, CPUInfo);
 		    return (CPUInfo[3] & 0x40000000) != 0;
