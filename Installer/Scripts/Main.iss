@@ -134,9 +134,9 @@ AppPublisher={#publisher}
 AppCopyright={#copyright}
 
 ; Links to website for software panel
-AppPublisherURL=http://getenvy.com
-AppSupportURL=http://support.getenvy.com
-AppUpdatesURL=http://download.getenvy.com
+AppPublisherURL=https://github.com/Mika3578/Envy
+AppSupportURL=https://github.com/Mika3578/Envy/issues
+AppUpdatesURL=https://github.com/Mika3578/Envy/releases
 
 #if signpass != "XXXXXX"
 ; Dual-signing /as parameter requires a recent signtool.exe and a SHA256 (SHA-2) certificate
@@ -147,7 +147,7 @@ SignTool=signtoolparams sign /f cert.pfx /p "{#signpass}" /as /fd sha256 /td sha
 
 [Messages]
 ; Overwrite standard ISL entries  (Do not use localized messages)
-BeveledLabel=GetEnvy.com
+BeveledLabel=Envy
 SetupAppTitle=Setup - {#internal_name}
 
 
@@ -172,7 +172,7 @@ Name: "resetdiscoveryhostcache"; Description: "{cm:tasks_resetdiscoveryhostcache
 ; Envy Start Menu Shortcuts
 Name: "{group}\{#internal_name}"; Filename: "{app}\Envy.exe"; WorkingDir: "{app}"; Comment: "{cm:reg_apptitle}"; AppUserModelID: "Envy"
 Name: "{group}\TorrentEnvy"; Filename: "{app}\TorrentEnvy.exe"; WorkingDir: "{app}"; Comment: "Envy Torrent File Creator"
-Name: "{group}\Love GetEnvy.com"; Filename: "http://getenvy.com/love"; IconFilename: "{app}\Schemas\Love.ico"; Comment: "GetEnvy.com Show Some Love"
+Name: "{group}\Envy on GitHub"; Filename: "https://github.com/Mika3578/Envy"; IconFilename: "{app}\Schemas\Love.ico"; Comment: "Envy project on GitHub"
 Name: "{group}\GUI Modes\{#internal_name} ({cm:icons_basicmode})"; Filename: "{app}\Envy.exe"; Parameters: "-basic"; WorkingDir: "{app}"; Comment: "{cm:reg_apptitle}"; AppUserModelID: "Envy"
 Name: "{group}\GUI Modes\{#internal_name} ({cm:icons_tabbedmode})"; Filename: "{app}\Envy.exe"; Parameters: "-tabbed"; WorkingDir: "{app}"; Comment: "{cm:reg_apptitle}"; AppUserModelID: "Envy"
 Name: "{group}\GUI Modes\{#internal_name} ({cm:icons_windowedmode})"; Filename: "{app}\Envy.exe"; Parameters: "-windowed"; WorkingDir: "{app}"; Comment: "{cm:reg_apptitle}"; AppUserModelID: "Envy"
@@ -180,7 +180,7 @@ Name: "{group}\GUI Modes\{#internal_name} ({cm:icons_launchtray})"; Filename: "{
 ;Name: "{group}\GUI Modes\{#internal_name} ({cm:icons_noskin})"; Filename: "{app}\Envy.exe"; Parameters: "-noskin"; WorkingDir: "{app}"; Comment: "{cm:reg_apptitle}"; AppUserModelID: "Envy"
 Name: "{commondesktop}\{#internal_name}"; Filename: "{app}\Envy.exe"; WorkingDir: "{app}"; Comment: "{cm:reg_apptitle}"; Tasks: desktopicon; Check: not FileExists(ExpandConstant('{commondesktop}\{#internal_name}.lnk')); AppUserModelID: "Envy"
 Name: "{commondesktop}\TorrentEnvy"; Filename: "{app}\TorrentEnvy.exe"; WorkingDir: "{app}"; Comment: "Envy Drag'n'Drop Torrent Creator"; Tasks: desktopicontorrents; Check: not FileExists(ExpandConstant('{commondesktop}\TorrentEnvy.lnk')); AppUserModelID: "TorrentEnvy"
-Name: "{commondesktop}\Love GetEnvy.com"; Filename: "http://getenvy.com/love"; IconFilename: "{app}\Schemas\Love.ico"; Tasks: desktopicongetenvy; Check: not FileExists(ExpandConstant('{commondesktop}\Love GetEnvy.com.url'))
+Name: "{commondesktop}\Envy on GitHub"; Filename: "https://github.com/Mika3578/Envy"; IconFilename: "{app}\Schemas\Love.ico"; Tasks: desktopicongetenvy; Check: not FileExists(ExpandConstant('{commondesktop}\Envy on GitHub.url'))
 Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#internal_name}"; Filename: "{app}\Envy.exe"; WorkingDir: "{app}"; Comment: "{cm:reg_apptitle}"; Tasks: quicklaunch
 
 #if alpha == "True"
@@ -289,10 +289,11 @@ Source: "Services\GeoIP\Release x64\GeoIP.dll";   DestDir: "{app}"; Flags: overw
 Source: "Services\GeoIP\Release Win32\GeoIP.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: not Install64Bit
 ;Source: "Data\GeoIP.dat"; DestDir: "{app}\Data"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
 
-Source: "Services\LibGFL\x64\LibGFL340.dll";   DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: Install64Bit
-Source: "Services\LibGFL\Win32\LibGFL340.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: not Install64Bit
-Source: "Services\LibGFL\x64\LibGFL340.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall ; Check: Install64Bit
-Source: "Services\LibGFL\Win32\LibGFL340.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall ; Check: not Install64Bit
+; LibGFL omitted from Preview 2 packages (#404): non-free XnView terms vs AGPL.
+;Source: "Services\LibGFL\x64\LibGFL340.dll";   DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: Install64Bit
+;Source: "Services\LibGFL\Win32\LibGFL340.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension ; Check: not Install64Bit
+;Source: "Services\LibGFL\x64\LibGFL340.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall ; Check: Install64Bit
+;Source: "Services\LibGFL\Win32\LibGFL340.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall ; Check: not Install64Bit
 
 #else
 
@@ -302,8 +303,8 @@ Source: "Services\SQLite\{#ConfigurationName} {#PlatformName}\SQLite.dll"; DestD
 Source: "Services\GeoIP\{#ConfigurationName} {#PlatformName}\GeoIP.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
 ;Source: "Data\GeoIP.dat"; DestDir: "{app}\Data"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
 Source: "Services\MiniUPnP\{#ConfigurationName} {#PlatformName}\MiniUPnPc.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
-Source: "Services\LibGFL\{#PlatformName}\LibGFL340.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
-Source: "Services\LibGFL\{#PlatformName}\LibGFL340.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall
+;Source: "Services\LibGFL\{#PlatformName}\LibGFL340.dll"; DestDir: "{app}"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension
+;Source: "Services\LibGFL\{#PlatformName}\LibGFL340.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion uninsremovereadonly sortfilesbyextension deleteafterinstall
 
 #endif
 
@@ -317,10 +318,11 @@ Source: "Plugins\DocumentReader\Release Win32\DocumentReader.dll"; DestDir: "{ap
 Source: "Plugins\ImageViewer\Release x64\ImageViewer.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
 Source: "Plugins\ImageViewer\Release Win32\ImageViewer.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
 
-Source: "Plugins\GFLImageServices\Release x64\GFLImageServices.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
-Source: "Plugins\GFLImageServices\Release Win32\GFLImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
-Source: "Plugins\GFLLibraryBuilder\Release x64\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
-Source: "Plugins\GFLLibraryBuilder\Release Win32\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
+; GFLImageServices / GFLLibraryBuilder omitted (#404 licensing)
+;Source: "Plugins\GFLImageServices\Release x64\GFLImageServices.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
+;Source: "Plugins\GFLImageServices\Release Win32\GFLImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
+;Source: "Plugins\GFLLibraryBuilder\Release x64\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
+;Source: "Plugins\GFLLibraryBuilder\Release Win32\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
 
 Source: "Plugins\MediaImageServices\Release x64\MediaImageServices.dll";   DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: Install64Bit
 Source: "Plugins\MediaImageServices\Release Win32\MediaImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver ; Check: not Install64Bit
@@ -369,8 +371,8 @@ Source: "Plugins\DocumentReader\{#ConfigurationName} {#PlatformName}\DocumentRea
 
 Source: "Plugins\ImageViewer\{#ConfigurationName} {#PlatformName}\ImageViewer.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
 
-Source: "Plugins\GFLImageServices\{#ConfigurationName} {#PlatformName}\GFLImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
-Source: "Plugins\GFLLibraryBuilder\{#ConfigurationName} {#PlatformName}\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
+;Source: "Plugins\GFLImageServices\{#ConfigurationName} {#PlatformName}\GFLImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
+;Source: "Plugins\GFLLibraryBuilder\{#ConfigurationName} {#PlatformName}\GFLLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
 
 Source: "Plugins\MediaImageServices\{#ConfigurationName} {#PlatformName}\MediaImageServices.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
 Source: "Plugins\MediaLibraryBuilder\{#ConfigurationName} {#PlatformName}\MediaLibraryBuilder.dll"; DestDir: "{app}\Plugins"; Flags: overwritereadonly replacesameversion restartreplace uninsremovereadonly sortfilesbyextension regserver
@@ -679,7 +681,11 @@ Type: files; Name: "{app}\vc2.dll"
 
 ; Clean up old files from Envy
 Type: files; Name: "{app}\*.pdb"
+; Remove previously shipped LibGFL / GFL plugins on upgrade (#404).
 Type: files; Name: "{app}\LibGFL*.dll"
+Type: files; Name: "{app}\Plugins\LibGFL*.dll"
+Type: files; Name: "{app}\Plugins\GFLImageServices.dll"
+Type: files; Name: "{app}\Plugins\GFLLibraryBuilder.dll"
 Type: files; Name: "{app}\Plugins\WebHook.dll"
 Type: files; Name: "{app}\Plugins\7zx*.dll"
 Type: files; Name: "{app}\Plugins\*.pdb"
@@ -697,7 +703,11 @@ Type: files; Name: "{userdesktop}\Envy.lnk"; Tasks: not desktopicon
 Type: files; Name: "{commondesktop}\Envy.lnk"; Tasks: not desktopicon
 Type: files; Name: "{userdesktop}\TorrentEnvy.lnk"; Tasks: not desktopicontorrents
 Type: files; Name: "{commondesktop}\TorrentEnvy.lnk"; Tasks: not desktopicontorrents
-Type: files; Name: "{commondesktop}\Love GetEnvy.com.url"; Tasks: not desktopicongetenvy
+Type: files; Name: "{commondesktop}\Envy on GitHub.url"; Tasks: not desktopicongetenvy
+Type: files; Name: "{commondesktop}\Love GetEnvy.com.url"; Check: WasInstalled
+Type: files; Name: "{commondesktop}\Love GetEnvy.com.lnk"; Check: WasInstalled
+Type: files; Name: "{group}\Love GetEnvy.com.lnk"; Check: WasInstalled
+Type: files; Name: "{group}\Love GetEnvy.com.url"; Check: WasInstalled
 ;Type: filesandordirs; Name: "{userprograms}\Envy"; Check: InnoSetupUsed
 ;Type: filesandordirs; Name: "{commonprograms}\Envy"; Check: InnoSetupUsed
 Type: files; Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\Envy.lnk"; Tasks: not quicklaunch
@@ -1230,6 +1240,24 @@ end;
 
 // Do Tasks (Pinning, Firewall, Download Paths):
 
+procedure RemoveGflClass(RootKey: Integer; ClassId, DllName: String);
+var
+  ClassKey, ServerPath: String;
+begin
+  ClassKey := 'Software\Classes\CLSID\' + ClassId;
+  if RegQueryStringValue(RootKey, ClassKey + '\InprocServer32', '', ServerPath) then
+    // The CLSID may belong to a different Envy installation.
+    if CompareText(ServerPath, ExpandConstant('{app}\Plugins\') + DllName) = 0 then
+      if not RegDeleteKeyIncludingSubkeys(RootKey, ClassKey) then
+        Log('Could not remove the retired GFL COM class ' + ClassId);
+end;
+
+procedure RemoveGflClasses(RootKey: Integer);
+begin
+  RemoveGflClass(RootKey, '{C9314782-CB91-40B8-B375-F631FF30C1C8}', 'GFLImageServices.dll');
+  RemoveGflClass(RootKey, '{C937FE9E-FC47-49F8-A115-1925D95E1FE5}', 'GFLLibraryBuilder.dll');
+end;
+
 Procedure CurStepChanged(CurStep: TSetupStep);
 var
   InstallFolder: string;
@@ -1241,6 +1269,12 @@ var
   Path: string;
 Begin
   if CurStep=ssPostInstall then begin
+    RemoveGflClasses(HKLM32);
+    RemoveGflClasses(HKCU32);
+    if IsWin64 then begin
+      RemoveGflClasses(HKLM64);
+      RemoveGflClasses(HKCU64);
+    end;
 //  if IsTaskSelected('firewall') then begin
     if (not Installed) then begin
       if WizardSilent = True then begin

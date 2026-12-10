@@ -2330,6 +2330,9 @@
     <ClInclude Include="VendorCache.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="VersionCheckPolicy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="VersionChecker.h">
       <Filter>Header Files</Filter>
     </ClInclude>
