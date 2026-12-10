@@ -33,7 +33,7 @@ inline bool Ed2kLockOrderTransfersBeforeEdClients()
 // expose Lock() with no arguments (for example a recording test lock, or a
 // thin adapter around a critical section).
 template<typename Lockable>
-inline void Ed2kAcquireTransfersThenEdClients( Lockable& transfers, Lockable& edClients )
+inline void Ed2kAcquireTransfersThenEdClients(Lockable& transfers, Lockable& edClients)
 {
 	transfers.Lock();
 	edClients.Lock();
