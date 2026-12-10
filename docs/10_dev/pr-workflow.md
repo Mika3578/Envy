@@ -90,6 +90,15 @@ credentials. A base-loaded script does not make a PR-controlled workflow trusted
 The exceptional review requester stays disabled until its default-branch-only
 maintainer environment has been verified and a human has reviewed its activation.
 
+## Risk level and behavioural evidence
+
+Fill **Risk level** (LOW / MEDIUM / HIGH) and **Behavioural evidence** in
+`.github/pull_request_template.md`. Do not self-downgrade below
+`classify-changes.sh`. Helper-only tests are insufficient when production
+objects own mutable state. Review procedure (contextual review, HIGH-only
+adversarial validator, finding taxonomy, AI ≠ human approval):
+`.github/skills/code-review/SKILL.md`.
+
 ## Squash finalization
 
 Keep the PR description as the detailed review record. Before merging, update

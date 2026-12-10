@@ -9,10 +9,30 @@
 - [ ] Security
 - [ ] Dependencies
 
-## Risk (classifier: low / normal / high)
+## Risk level
+Author declaration. Must **not** be lower than `.github/scripts/classify-changes.sh`
+(`low` / `normal` / `high`). Map: LOW↔`low`, MEDIUM↔`normal`, HIGH↔`high`.
+Do not self-downgrade when paths are mixed or uncertain — raise one level.
+
+- [ ] LOW
+- [ ] MEDIUM
+- [ ] HIGH
+
+## Risk details
 - Wire-format impact: none / see validation
 - Breaking changes:
 - Security impact:
+
+## Behavioural evidence
+Required for MEDIUM/HIGH **code** changes (protocol, ownership, state, memory,
+networking). Mark N/A with a one-line reason for docs-only / pure CI-config /
+mechanical PRs. Helper-only unit tests are **not** enough when a production
+type owns mutable state.
+
+- [ ] Production-object test (exercises the real type/state, not only a helper) — or N/A:
+- [ ] Failure-path / state-sequence test (reject / early-return / teardown order) — or N/A:
+- [ ] Callers / ownership reviewed (who frees, who closes, group membership) — notes:
+- [ ] Security fix: how CI or review could have caught this earlier (missing test class, classifier gap, helper-only coverage, no contradictory HIGH pass) — or N/A:
 
 ## Validation
 List exact commands/checks run and outcomes.

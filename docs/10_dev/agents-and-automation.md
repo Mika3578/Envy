@@ -442,7 +442,7 @@ the PR and ignored `.local/DEV_TRACKER.md`; summarize strategic blockers in
 | **Code analysis** | MSVC Code Analysis on `develop`/nightly; CodeQL (`none` on PR C++, manual on `develop`); `.clang-tidy` + reviewdog on PRs (advisory) |
 | **Format / docs** | `clang-format-diff-18` on changed hunks under `Envy/`, `TorrentEnvy/`, `HashLib/` (blocking); markdown link check when docs change |
 | **Dependencies** | Dependabot (vcpkg, `Remote/tests` npm, GitHub Actions), dependency review, vcpkg manifest sanity |
-| **AI review** | Copilot Code Review = target approval reviewer (skill `.github/skills/code-review/SKILL.md`); CodeRabbit/reviewdog/Qodo/Bugbot remain advisory |
+| **AI review** | Copilot Code Review = target approval reviewer (skill `.github/skills/code-review/SKILL.md`: contextual callers/ownership/state, HIGH-only adversarial pass, finding taxonomy); CodeRabbit/reviewdog/Qodo/Bugbot/Cubic remain advisory — AI review is never a human approval. PR template Risk level + Behavioural evidence declare author proof expectations. |
 | **Testing** | `EnvyTests.exe` after PR and `develop` MSBuild; Remote JS tests when `Remote/` changes; local `.\scripts\ci-verify.ps1` |
 | **Security** | Gitleaks on every PR, CodeQL, dependency review |
 

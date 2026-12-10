@@ -52,6 +52,12 @@ pre-request checklist is satisfied.
 
 ## Risk class
 
+Align author **Risk level** (LOW / MEDIUM / HIGH) with
+`classify-changes.sh` (`low` / `normal` / `high`). MEDIUM ↔ `normal`.
+Uncertainty or mixed paths ⇒ raise. Author self-downgrade below the
+classifier is a blocking process defect once classifier enforcement lands;
+until then, flag mismatch in review comments.
+
 **Low-risk (docs/i18n/adapters):** `docs/**`, `*.mdc`,
 `.github/ISSUE_TEMPLATE/**`, `.github/CONTRIBUTING.md`,
 `.cursor/**`, `.continue/**`, `.clinerules`, `.windsurfrules`,
@@ -82,11 +88,56 @@ high-risk, **except** comment-only diffs on code/infra paths (not on
 privileged governance files). Copilot cloud-agent authored PRs: comment
 and request a human; do not `APPROVED`.
 
+## Contextual review (always)
+
+Before judging the hunk alone, inspect enough surrounding context:
+
+1. **Callers / callees** of changed APIs (who assumes success, EOF, or
+   ownership).
+2. **Ownership** (who `new`/`Release`/`delete[]`s; complementary paths).
+3. **State before / after** on failure and success (pointers, sizes,
+   group membership, flags).
+4. **Error / early-return paths** and teardown order (mutate-after-validate
+   vs free-before-validate).
+5. **Tests vs production types** — helper-only coverage does not prove
+   object invariants (see PR template *Behavioural evidence*).
+
+## Independent reviewer vs AI advisory
+
+- **Independent reviewer:** a non-author human `APPROVED`, or Copilot
+  `APPROVED` only when repository settings allow approve+count **and**
+  no privileged governance path is in the diff (`AGENTS.md` rule 12).
+- **AI advisory** (CodeRabbit, Cubic, Sourcery, Copilot summary /
+  comment-only, approval *assessment*): useful findings only — **never**
+  a counted human approval and never a substitute for required CI.
+- Copilot `APPROVED` is still **not** proof of behavioural correctness.
+
+## Adversarial validator (HIGH only)
+
+For author/classifier **HIGH** (or privileged governance) PRs, a separate
+contradictory pass is required before Ready / squash: maintainer or a
+**different** agent conversation with an explicit “try to break” charter.
+Checklist: ownership on failure, state after reject, production-object
+tests, wire-format / crypto claims, classifier vs template risk match.
+Do **not** run this pass on every LOW/MEDIUM PR (cost control).
+
+## Finding taxonomy
+
+Label each finding in comments:
+
+| Label | Meaning | Typical outcome |
+| --- | --- | --- |
+| **confirmed bug** | Reproducible defect or broken invariant with evidence | `CHANGES_REQUESTED` until fixed |
+| **potential risk** | Plausible hazard; needs fix or explicit accepted risk | Block HIGH merge until addressed or justified |
+| **false positive** | Claimed defect disproven by contract/callers/tests | Reply with evidence; do not “fix” |
+| **optional improvement** | Footgun or cleanup; current callers safe | Non-blocking; do not inflate as bug |
+
 ## Evidence by risk
 
 - **Protocol / packet parse / networking:** a regression or protocol
   comparison, **or** `Wire-format impact: none` when the change cannot
-  affect the wire.
+  affect the wire. Prefer production-object / failure-path tests over
+  helper-only smokes when mutable state is involved.
 - **Crypto, authentication, threading, locking, memory lifetime:**
   targeted tests or an explicit validation of that risk.
   `Wire-format impact: none` is **not** enough.
@@ -113,11 +164,14 @@ and request a human; do not `APPROVED`.
 - The change does not disable, skip, relabel, or weaken a required
   build/test/static-analysis/security/quality gate.
 - Low-risk PRs: docs match the live Protect develop ruleset.
-- High-risk PRs: the matching evidence class above is present, and no
-  blocking defect exists.
-- Do not treat CodeRabbit, Amazon Q, Sourcery, or an approval *assessment*
-  as an approval. A Copilot `APPROVED` review is not proof of correctness;
-  required CI and security checks stay independent.
+- High-risk PRs: the matching evidence class above is present, no
+  blocking defect exists, and the HIGH adversarial checklist was considered
+  (or an explicit maintainer note records the contradictory pass).
+- Behavioural evidence in the PR body is filled or honestly marked N/A.
+- Do not treat CodeRabbit, Amazon Q, Sourcery, Cubic, or an approval
+  *assessment* as an approval. AI review is **never** a human approval.
+  A Copilot `APPROVED` review is not proof of correctness; required CI and
+  security checks stay independent.
 
 ## Submit `CHANGES_REQUESTED` when
 
@@ -126,6 +180,8 @@ and request a human; do not `APPROVED`.
 - Protocol high-risk change lacks protocol evidence or a justified
   `Wire-format impact: none`.
 - Crypto/auth/threading/locking/memory change lacks targeted validation.
+- MEDIUM/HIGH code change claims helper-only tests as behavioural proof
+  for production-object state, with no N/A justification.
 - Workflow/infra/settings.yml or other unclassified code/infra change
   lacks targeted CI/security validation.
 - Privileged governance change weakens merge gates or self-approval bans.
