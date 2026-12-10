@@ -292,6 +292,120 @@ There is no numeric cap on open development PRs. Before opening a PR, check
 the open PRs that touch the same files and extend or finish the owning PR
 instead of opening an overlapping one (`AGENTS.md`, *Always*). Dependabot PRs should stay grouped.
 
+## QA assurance traceability
+
+- Status: draft recommendation matrix; it does not change policy or a merge gate.
+- Scope: QA evidence and integration decisions, independent of the Preview 2 release decision.
+- Source of truth: the live ruleset, SHA-bound GitHub runs, build and release workflows, and [EnvyTests](../../tests/README.md).
+
+### Evidence baseline — 2026-12-10
+
+- **Cumulative build:** `develop` at [`9bae5633`][qa-tip] contains the Preview 2 train through [#639][qa-639]. The [push build][qa-tip-build] ran x64 and Win32 Release, EnvyTests **921/921 on each**, and both package-content checks. The archived manifests record `head = built_commit = 9bae5633`, prior tip `c6181c28` as `base`, and manual runtime **NOT_RUN**. The [push CodeQL run][qa-tip-ql] is separate from PR C++ analysis, which uses no-build mode. Neither result proves production invariants or release readiness.
+- **PR builds may test a different SHA:** [#647][qa-647]'s [build][qa-647-build] reports **932/932 on both architectures**. Both archived manifests name PR head `a0d296f8`, base `9bae5633`, and built test merge `ff4e12ae`. Manual QRP runtime was **NOT_RUN**. The test-merge SHA is neither the PR head nor an eventual squash commit.
+- **Protection:** [Protect develop][qa-rules] required **0** approvals (policy target **1**), strict base sync, thread resolution, squash-only, the nine checks above, and all-severity Code Quality and CodeQL/Gitleaks protection. No Copilot ruleset rule was present on `develop`; Copilot approval/counting UI was not verifiable. Repository squash defaults did not match the curated-body documentation. This is drift to reconcile, not a basis for weakening protections ([#93][qa-93]).
+- **Packaging versus live:** [#640][qa-640]'s binary-package exclusions are on `develop` ([deployment guide](../DEPLOYMENT.md)); the last observed [release dry-run][qa-package] verified assets at **`ff972ca8`**, before the train. Build package checks are not a fresh release dry-run or a manual install/upgrade/uninstall. No Preview 2 tag or release was observed. Secure updater ([#535][qa-535]) and LibGFL source redistribution ([#404][qa-404]) remain separate from this freeze.
+
+Evidence states describe a **specific control and candidate**, not the color of
+its GitHub context: **PASS** = ran and satisfied the criterion; **FAIL** = ran
+and found a failure; **NOT_RUN** = applicable but deferred, missing, stale,
+cancelled, inconclusive, or unavailable (record the reason, including infra
+failure); **N/A** = not applicable, with a policy-defined reason. Report all four
+while advisory. Before any future enforcement, require fresh PASS for mandatory
+controls and accept N/A only for a documented non-applicable class. Never
+infer PASS from a skip, neutral conclusion, zero tests or review summary.
+An applicable runtime test remains **NOT_RUN** until it was executed and the
+result is tied to the candidate artifact; a green build cannot replace it.
+
+### Recommendation matrix
+
+Priority is for QA sequencing, not release blocking. Maintenance cost: **L**
+existing workflow/doc upkeep, **M** continuing fixtures or runner checks, **H**
+specialized infrastructure or sustained triage. Decisions are proposed, not policy.
+
+| ID / priority / cost | Problem, evidence, coverage and gap | Existing issue/PR and dependency | Acceptance and validation | Decision and reason |
+| --- | --- | --- | --- | --- |
+| QA-01 / P0 / L · Risk classification | The [current classifier](../../.github/scripts/classify-changes.sh) reports risk as a diagnostic; QHT, GGEP and updater-only paths lack the intended HIGH classification. [#651 lint][qa-651-lint] passes path, uncertainty and output fixtures; no downstream enforcement. | [#651][qa-651] replaces closed [#649][qa-649] at the same head. Reconcile classifier edits with [#488][qa-488]; feeds QA-02/06, not Windows scheduling. | One path-derived taxonomy, including both rename paths and unknown paths; author may raise, not lower; mixed-path, empty/unavailable diff, known HIGH and safe-output fixtures; preserve lane behavior for representative diffs. | **Adapt** the verified delta into the chosen owner; no second classifier or reliance on advisory risk as a trust signal. |
+| QA-02 / P0 / L · Behavioural evidence | [Current template](../../.github/pull_request_template.md) and review skill lack a compact production/failure-path evidence contract. [#648][qa-648] adds it and classifies findings; it does not supply execution evidence. | Reconcile [#648][qa-648] with [#488][qa-488]'s rewritten template and relocated skill. QA-01 owns machine terms. | One template and skill; evidence of callers, ownership, failure sequences, type coverage, wire/compatibility, or reasoned N/A. Validate a docs-only example and a stateful example. | **Adapt** the narrow checklist; don't land both competing procedural rewrites. |
+| QA-03 / P0 / M · QRP reset state | [OnReset][qa-qht] on the audited tip still changes state before rejection. [#647][qa-647] preserves state and tests the actual type with the shared `ApplyReset` body; real `OnReset` entry, master and neighbour are not linked by the test. Allocation failure is simulated at the helper seam. | Follow-up to landed [#639][qa-639]; independent of [#650][qa-650] and governance. | Retain rejection and successful transition tests for bitmap, dimensions and membership, plus allocation-failure coverage. Verify both Windows logs and built provenance after a head/base change; record the separate runtime decision. | **Adopt** in the existing PR, with its test boundary stated; don't equate the stub with end-to-end coverage. |
+| QA-04 / P0 / L · GGEP caller contract | Both uptime destinations are zero-initialized ([G1Neighbour][qa-g1n], [G1Packet][qa-g1p]). Both senders use [`WriteVary`][qa-ggep-writer], so valid Envy encodings include one to three bytes. [#650][qa-650] would reject those, despite claiming no valid-peer impact; it also fails [Format Check][qa-650-format] on encoding. Empty `ReadByte` is separate; the current version callers gate the length. | Follow-up to [#639][qa-639] only; no dependency on #647, #488 or the classifier. | Preserve acceptance of benign one-to-four-byte uptime values through both callers; verify no wire change via producer/consumer regression and Windows logs. Preserve origin bytes if any fix remains and use the correct changelog attribution if needed. | **Reject** the four-byte guard as written. **Adapt** in the existing PR only if a verified defect remains; begin with test evidence, not a Preview 2 code change. |
+| QA-05 / P0 / M · Distinct review | Advisory comments, independent behavioural challenge, a GitHub `APPROVED`, and maintainer authority are separate. At the audited tip, [#488][qa-488]'s proposed D-028 was not policy on `develop`. | [#93][qa-93], [#596][qa-596], [#488][qa-488], [#648][qa-648]; approval policy is outside the scope of this matrix. | Check independence, exact reviewed SHA, actual review state and replies/resolutions. Sample one ordinary and one privileged change, with no draft review request or self-approval. | **Adapt** one distinct HIGH-only challenge, not automatically another paid reviewer; **defer** any change to counted approvers or governance exceptions to the separate policy decision. |
+| QA-06 / P0 / M · Gate semantics and SHA | A [Draft log][qa-deferred] proves `SUCCESS` can mean Windows NOT_RUN. [#488][qa-488] contains an advisory runtime-attestation *Merge gate* and a separate train check reader, not a complete aggregate. Its patch-id can survive a base change and its workflow comes from the candidate. | [#642][qa-642] closed into [#488][qa-488]; QA-01 for classification, QA-08 for provenance, [#93][qa-93] for enforcement decisions. | Reuse the reader; verify workflow/job and issuer, candidate HEAD, intended base, actual checkout, run attempt and phase. Canary Draft/Ready, legitimate N/A, stale/rebased/missing/cancelled runs, wrong issuer and missing test report. Trusted enforcement must be independent of PR-controlled YAML; app identity alone is insufficient. | **Adapt** advisory evidence first; **reject** duplicating the gate or requiring a PR-controlled aggregate as authority. Keep existing checks. |
+| QA-07 / P1 / M · Cumulative `develop` | [Push build][qa-tip-build] and [traced CodeQL][qa-tip-ql] prove a tested integration tip, not cross-PR behaviour beyond their assertions. [#488][qa-488]'s train waits for push checks; not yet deployed. | [#596][qa-596] and [#488][qa-488]; QA-03/04 produce risk-specific regressions; QA-06 defines check semantics. | Record and test the actual squash tip; match push event and built SHA. Treat cancelled/missing push evidence as NOT_RUN, retain last validated tip and add cross-change assertions where warranted. | **Adopt** cumulative reuse of existing push CI, not a duplicate build or new merge path. |
+| QA-08 / P1 / M · Live smoke and provenance | [Windows composite](../../.github/actions/windows-msbuild/action.yml) records built/head/base, platform and digests today. [#645][qa-645]'s [PR run][qa-645-build] has 900/900 on both architectures, but legacy and LSD are NOT_RUN there. Successful [legacy][qa-645-legacy] and [LSD][qa-645-lsd] dispatches used different trees. | [#645][qa-645] owns startup evidence; depends on landed [#638][qa-638] and [#548][qa-548] for the feature-specific scenarios, not on #488 for operation. Coordinates runtime handoff with QA-06/09. | Refresh against current `develop`; archive scenario outcome, platform, runner/toolset, totals and artifact IDs/digests. Preserve incomplete results (firewall/telemetry, Win32 DLL origin, control inactivity); publish smoke outcome independent of advisory step success. | **Adapt** the existing advisory pilot; require reproducible evidence on fresh x64 and Win32 before considering any gate. Startup is not installer or live protocol. |
+| QA-09 / P0 / M · Packaging and dependency provenance | [Release workflow](../../.github/workflows/release.yml) and [package verifier](../../scripts/release/README.md) check structure/checksums; last release dry-run is stale. [#646][qa-646]'s archive checksum and ten imported bzip2 files match upstream; its Draft Windows deferral does not prove the DLL in the shipped installer/ZIP. | [#400][qa-400] / [#646][qa-646] own vendor update; [#83][qa-83] is separate vcpkg reconciliation; [#404][qa-404] concerns exclusions/redistribution. #645 is not a prerequisite. | Verify x64/Win32 exports, DLL version and benign operation in CI and the selected installer/ZIP; bind real test logs, fresh release dry-run and maintainer install/launch/upgrade/uninstall evidence. Note unsigned Preview 2 and exact runtime scope. | **Adopt** candidate-bound release evidence; **adapt** #646 within its own scope if selected. No dependency modernization or release operation implied. |
+| QA-10 / P1 / M · Sanitizers | [Unpacker validation](unpacker-validation.md) documents focused Windows ASan; no general sanitizer gate. The [CMake slice](../../CMakeLists.txt) is not an MFC build. | [#229][qa-229], [#91][qa-91], [#161][qa-161]; [#614][qa-614] is an open advisory portability candidate, not required for MSVC Unpacker. | Prove reproducible x64 MSVC ASan on focused tests and Clang ASan/UBSan on one portable target. Record toolchain, exercised code, diagnostic rate and runner cost; keep MSBuild authoritative. | **Adapt** focused/advisory after freeze; **defer** full MFC sanitizer CI until it can produce useful signal. |
+| QA-11 / P2 / M · Fuzzing | No audited first-party continuous fuzz target. Helper-only coverage cannot observe MFC object lifetime. | [#229][qa-229] owns scope; needs a suitable [#91][qa-91] parser seam and QA-10 instrumentation for the chosen target. | One bounded offline portable target and benign corpus; check determinism, seed/licence provenance, resource limits, useful coverage and triage cost. No public network or exploit fixtures. | **Defer** continuous or required fuzzing; consider one advisory pilot when the seam and triage owner exist. |
+| QA-12 / P2 / M · Coverage | EnvyTests totals and Code Quality are not changed-line, branch or invariant coverage. No audited PR coverage baseline. | [#91][qa-91], [#229][qa-229]; measure on the same portable target as QA-10 first. | Report file, branch, exclusions, instrumentation mode, SHA and repeatability; distinguish uncovered branches from uninstrumented code. No blanket percentage target. | **Defer** a required threshold; **adapt** measured coverage to find missing cases. |
+| QA-13 / P2 / M · Mutation and effectiveness | A passing test does not prove sensitivity. #647 distinguishes production-path test from helper model; #488 reports tooling negative controls. | QA-02/03/06 and existing [EnvyTests](../../tests/README.md); no dedicated duplicate PR. | Use one benign offline negative control per pilot (e.g. stale-record acceptance or a synthetic observer rejecting an expected transition). Measure killed vs surviving controls, nondeterminism, and cost. | **Adopt** targeted negative controls; **reject** compulsory repo-wide mutation. |
+| QA-14 / P2 / M · Differential/interoperability | [References](../30_protocols/REFERENCE_IMPLEMENTATIONS.md) and [interop harness](../../tools/interop/README.md) already separate protocol and live outcomes. Existing golden vectors are not comprehensive reference-client runs. | [#91][qa-91], [#625][qa-625] for ED2K/Kad, existing protocol owners and harness; no dependency on QA-10/11. | Compare one benign spec-defined or golden case against a pinned reference; cite version/licence and explain intentional divergence. Keep portable comparison and real Windows interop separate. | **Adapt** existing assets for HIGH compatibility changes; **defer** a broad differential lane or duplicate harness. |
+| QA-15 / P1 / L · Hygiene and cost | [#650][qa-650] demonstrates value of encoding checks. [#488][qa-488] owns hooks, policy checks, drift reporting and schedule consolidation. Advisory clang-tidy and cppcheck are not behavioural evidence. Observed queue: 44 open development PRs, 4 drafts. | [#488][qa-488] and [#596][qa-596]; [#93][qa-93] for drift, not gate simplification. | Compare check catches, run minutes, reruns on unchanged SHA and review effort; keep one thread/status summary and one review round per stable head under current policy. No weakened checks, new permissions or required apps. | **Adapt** evidenced savings in existing owners; **reject** more bots or mandatory gates before measured value. |
+| QA-16 / P2 / L · False-positive discipline | [PushDonkey][qa-ed2k] and [`Send`][qa-ed-send] have complementary ownership on failed send; [#621][qa-621] tests cover callback admission, not packet lifetime. | [#621][qa-621] landed; separate [#625][qa-625] work only if ownership changes. | Re-read success/failure ownership and require a production-path lifetime test if the contract changes. Do not reopen an issue for a hypothetical double release. | **Reject** an ED2K patch based on that finding; retain the evidence gap for relevant future changes. |
+
+### Integration order
+
+- **Observed history:** the release train is on [the audited tip][qa-tip].
+  #639 precedes #647 and #650. #645 branches from before the train, so its
+  feature-specific cases depend on #638 and #548 being in the **built tree**.
+  #646 is independently based on `develop`, not on any QA PR.
+- **Ownership collisions, not stack parents:** #488 and #648 both edit
+  `AGENTS.md`, the template, the review skill, PR workflow and automation docs;
+  #488 relocates the review skill. #488 and #651 both edit the classifier and
+  its fixtures; #648, #651 and #645 all touch the automation doc. Reconcile
+  in the selected existing PR or its successor after the owner chooses the
+  boundary. #642's closed work is in #488; [#641][qa-641] and [#559][qa-559]
+  merged into #488's branch, not directly into `develop`.
+- **Separate GGEP follow-up:** the four-byte guard proposed in #650 is
+  rejected for compatibility. Any benign DU regression or revised code
+  belongs to that follow-up, outside this matrix and the Preview 2 freeze.
+  #647 and #646 have separate maintainer decisions. Governance/evidence
+  candidates and portable pilots can wait without blocking a release decision.
+
+[qa-tip]: https://github.com/Mika3578/Envy/commit/9bae5633f74234defbc5f25c835463e01da09309
+[qa-tip-build]: https://github.com/Mika3578/Envy/actions/runs/48499135399
+[qa-tip-ql]: https://github.com/Mika3578/Envy/actions/runs/48499135068
+[qa-package]: https://github.com/Mika3578/Envy/actions/runs/48042747832
+[qa-rules]: https://github.com/Mika3578/Envy/rules/16457466
+[qa-83]: https://github.com/Mika3578/Envy/issues/83
+[qa-91]: https://github.com/Mika3578/Envy/issues/91
+[qa-93]: https://github.com/Mika3578/Envy/issues/93
+[qa-161]: https://github.com/Mika3578/Envy/issues/161
+[qa-229]: https://github.com/Mika3578/Envy/issues/229
+[qa-400]: https://github.com/Mika3578/Envy/issues/400
+[qa-404]: https://github.com/Mika3578/Envy/issues/404
+[qa-535]: https://github.com/Mika3578/Envy/issues/535
+[qa-596]: https://github.com/Mika3578/Envy/issues/596
+[qa-625]: https://github.com/Mika3578/Envy/issues/625
+[qa-488]: https://github.com/Mika3578/Envy/pull/488
+[qa-548]: https://github.com/Mika3578/Envy/pull/548
+[qa-559]: https://github.com/Mika3578/Envy/pull/559
+[qa-614]: https://github.com/Mika3578/Envy/pull/614
+[qa-621]: https://github.com/Mika3578/Envy/pull/621
+[qa-638]: https://github.com/Mika3578/Envy/pull/638
+[qa-639]: https://github.com/Mika3578/Envy/pull/639
+[qa-640]: https://github.com/Mika3578/Envy/pull/640
+[qa-641]: https://github.com/Mika3578/Envy/pull/641
+[qa-642]: https://github.com/Mika3578/Envy/pull/642
+[qa-645]: https://github.com/Mika3578/Envy/pull/645
+[qa-645-build]: https://github.com/Mika3578/Envy/actions/runs/48452397003
+[qa-645-legacy]: https://github.com/Mika3578/Envy/actions/runs/48398759471
+[qa-645-lsd]: https://github.com/Mika3578/Envy/actions/runs/48427174783
+[qa-646]: https://github.com/Mika3578/Envy/pull/646
+[qa-647]: https://github.com/Mika3578/Envy/pull/647
+[qa-647-build]: https://github.com/Mika3578/Envy/actions/runs/48511084926
+[qa-648]: https://github.com/Mika3578/Envy/pull/648
+[qa-649]: https://github.com/Mika3578/Envy/pull/649
+[qa-650]: https://github.com/Mika3578/Envy/pull/650
+[qa-650-format]: https://github.com/Mika3578/Envy/actions/runs/48505141704/job/149009024390
+[qa-651]: https://github.com/Mika3578/Envy/pull/651
+[qa-651-lint]: https://github.com/Mika3578/Envy/actions/runs/48506189358/job/149012564942
+[qa-deferred]: https://github.com/Mika3578/Envy/actions/runs/48504936987/job/149008444140
+[qa-qht]: https://github.com/Mika3578/Envy/blob/9bae5633f74234defbc5f25c835463e01da09309/Envy/QueryHashTable.cpp#L635-L688
+[qa-g1n]: https://github.com/Mika3578/Envy/blob/9bae5633f74234defbc5f25c835463e01da09309/Envy/G1Neighbour.cpp#L677-L705
+[qa-g1p]: https://github.com/Mika3578/Envy/blob/9bae5633f74234defbc5f25c835463e01da09309/Envy/G1Packet.cpp#L726-L756
+[qa-ggep-writer]: https://github.com/Mika3578/Envy/blob/9bae5633f74234defbc5f25c835463e01da09309/Envy/GGEP.cpp#L344-L364
+[qa-ed2k]: https://github.com/Mika3578/Envy/blob/9bae5633f74234defbc5f25c835463e01da09309/Envy/NeighboursWithED2K.cpp#L181-L209
+[qa-ed-send]: https://github.com/Mika3578/Envy/blob/9bae5633f74234defbc5f25c835463e01da09309/Envy/EDNeighbour.cpp#L105-L128
+
 ## Related
 
 - [agents-and-automation.md](agents-and-automation.md)
