@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "BitprintsDownloader.h"
+#include "BitprintsUrlPolicy.h"
 #include "DlgBitprintsDownload.h"
 #include "Network.h"
 #include "Library.h"
@@ -213,6 +214,8 @@ BOOL CBitprintsDownloader::BuildRequest()
 	if ( m_sFileSHA1.IsEmpty() || m_sFileTiger.IsEmpty() ) return FALSE;
 
 	m_sURL = Settings.WebServices.BitprintsXML;
+	if (!BitprintsUrlPolicy::Allows({ m_sURL.GetString(), static_cast<size_t>(m_sURL.GetLength()) }))
+		return FALSE;
 	m_sURL.Replace( L"(SHA1)", m_sFileSHA1 );
 	m_sURL.Replace( L"(TTH)", m_sFileTiger );
 
@@ -254,8 +257,10 @@ BOOL CBitprintsDownloader::ExecuteRequest()
 			return FALSE;
 	}
 
-	m_hRequest = HttpOpenRequest( m_hSession, L"GET", strPath, NULL, NULL, NULL,
-		INTERNET_FLAG_KEEP_CONNECTION | INTERNET_FLAG_NO_COOKIES | INTERNET_FLAG_PRAGMA_NOCACHE | INTERNET_FLAG_RELOAD, 0 );
+	m_hRequest = HttpOpenRequest(m_hSession, L"GET", strPath, NULL, NULL, NULL,
+	                             INTERNET_FLAG_KEEP_CONNECTION | INTERNET_FLAG_NO_COOKIES | INTERNET_FLAG_PRAGMA_NOCACHE |
+	                                 INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_AUTO_REDIRECT,
+	                             0);
 
 	if ( m_hRequest == NULL )
 	{
@@ -266,8 +271,10 @@ BOOL CBitprintsDownloader::ExecuteRequest()
 
 		if ( m_hSession == NULL ) return FALSE;
 
-		m_hRequest = HttpOpenRequest( m_hSession, L"GET", strPath, NULL, NULL, NULL,
-			INTERNET_FLAG_KEEP_CONNECTION | INTERNET_FLAG_NO_COOKIES | INTERNET_FLAG_PRAGMA_NOCACHE | INTERNET_FLAG_RELOAD, 0 );
+		m_hRequest = HttpOpenRequest(m_hSession, L"GET", strPath, NULL, NULL, NULL,
+		                             INTERNET_FLAG_KEEP_CONNECTION | INTERNET_FLAG_NO_COOKIES | INTERNET_FLAG_PRAGMA_NOCACHE |
+		                                 INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_AUTO_REDIRECT,
+		                             0);
 
 		if ( m_hRequest == NULL ) return FALSE;
 	}
