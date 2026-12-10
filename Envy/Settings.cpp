@@ -22,6 +22,7 @@
 #include "Registry.h"
 #include "Schema.h"
 #include "Skin.h"
+#include "BitprintsUrlPolicy.h"
 #include "Ed2kKadSettingsPolicy.h"
 #include "DcHublistSources.h"
 #include "TransferSettingsLimits.h"
@@ -253,15 +254,19 @@ void CSettings::Load()
 	Add( L"Library", L"WatchFoldersTimeout", &Library.WatchFoldersTimeout, 10, 1, 1, 60, L" s" );
 	Add( L"Library", L"SmartSeriesDetection", &Library.SmartSeriesDetection, true );
 
-	Add( L"WebServices", L"BitprintsAgent", &WebServices.BitprintsAgent, L"." );
-	Add( L"WebServices", L"BitprintsOkay", &WebServices.BitprintsOkay, false, true );
-	Add( L"WebServices", L"BitprintsWebSubmit", &WebServices.BitprintsWebSubmit, L"http://bitprints.getenvy.com/lookup/(SHA1).(TTH)?fl=(SIZE)&ff=(FIRST20)&fn=(NAME)&tag.ed2k.ed2khash=(ED2K)&(INFO)&a=(AGENT)&v=Q0.5&ref=envy" );
-	Add( L"WebServices", L"BitprintsWebView", &WebServices.BitprintsWebView, L"http://bitprints.getenvy.com/lookup/(URN)?v=detail&ref=envy" );
-	Add( L"WebServices", L"BitprintsXML", &WebServices.BitprintsXML, L"http://bitprints.getenvy.com/rdf/(SHA1)" );
-//	Add( L"WebServices", L"ShareMonkeyCid", &WebServices.ShareMonkeyCid );
-//	Add( L"WebServices", L"ShareMonkeyOkay", &WebServices.ShareMonkeyOkay, false, true );
-//	Add( L"WebServices", L"ShareMonkeySaveThumbnail", &WebServices.ShareMonkeySaveThumbnail, false, true );
-//	Add( L"WebServices", L"ShareMonkeyBaseURL", &WebServices.ShareMonkeyBaseURL, L"http://tools.sharemonkey.com/xml/" );	// Obsolete: Does not exist
+	Add(L"WebServices", L"BitprintsAgent", &WebServices.BitprintsAgent, L".");
+	Add(L"WebServices", L"BitprintsOkay", &WebServices.BitprintsOkay, false, true);
+	// The bitprints.getenvy.com service lapsed with the getenvy.com domain.
+	// Lookups stay user-configurable but ship disabled (empty URL): the
+	// default template leaked SHA1/Tiger/ED2K hashes, file size, name and
+	// agent to whoever held the domain. See SmartUpgrade for legacy resets.
+	Add(L"WebServices", L"BitprintsWebSubmit", &WebServices.BitprintsWebSubmit, L"");
+	Add(L"WebServices", L"BitprintsWebView", &WebServices.BitprintsWebView, L"");
+	Add(L"WebServices", L"BitprintsXML", &WebServices.BitprintsXML, L"");
+	//	Add( L"WebServices", L"ShareMonkeyCid", &WebServices.ShareMonkeyCid );
+	//	Add( L"WebServices", L"ShareMonkeyOkay", &WebServices.ShareMonkeyOkay, false, true );
+	//	Add( L"WebServices", L"ShareMonkeySaveThumbnail", &WebServices.ShareMonkeySaveThumbnail, false, true );
+	//	Add( L"WebServices", L"ShareMonkeyBaseURL", &WebServices.ShareMonkeyBaseURL, L"http://tools.sharemonkey.com/xml/" );	// Obsolete: Does not exist
 
 	Add( L"Search", L"AdultFilter", &Search.AdultFilter, false );
 	Add( L"Search", L"AutoPreview", &Search.AutoPreview, true );
@@ -925,14 +930,24 @@ void CSettings::SmartUpgrade()
 
 	DisableLegacyVersionCheck(VersionCheck);
 
+	// A persisted lookup may predate the retired domain policy.
+	auto ClearUnsafeBitprintsURL = [](CString& sURL)
+	{
+		if (!BitprintsUrlPolicy::Allows({ sURL.GetString(), static_cast<size_t>(sURL.GetLength()) }))
+			sURL.Empty();
+	};
+	ClearUnsafeBitprintsURL(WebServices.BitprintsWebSubmit);
+	ClearUnsafeBitprintsURL(WebServices.BitprintsWebView);
+	ClearUnsafeBitprintsURL(WebServices.BitprintsXML);
+
 	// Set next update check
-//	if ( General.SmartVersion < INTERNAL_VERSION )
-//	{
-//		// Don't check for a week if we've just upgraded
-//		CTimeSpan tPeriod( 7, 0, 0, 0 );
-//		CTime tNextCheck = CTime::GetCurrentTime() + tPeriod;
-//		VersionCheck.NextCheck = (DWORD)tNextCheck.GetTime();
-//	}
+	//	if ( General.SmartVersion < INTERNAL_VERSION )
+	//	{
+	//		// Don't check for a week if we've just upgraded
+	//		CTimeSpan tPeriod( 7, 0, 0, 0 );
+	//		CTime tNextCheck = CTime::GetCurrentTime() + tPeriod;
+	//		VersionCheck.NextCheck = (DWORD)tNextCheck.GetTime();
+	//	}
 
 	// Add OGG handling if needed
 //	if ( Live.FirstRun && ! IsIn( MediaPlayer.FileTypes, L"ogg" ) )

@@ -147,13 +147,13 @@ void CVersionChecker::OnRun()
 
 BOOL CVersionChecker::ExecuteRequest()
 {
-	// Legacy SourceForge / GetEnvy HTTP manifests are disabled (#535). A secure
-	// GitHub Releases updater belongs in a dedicated follow-up PR.
+	// Legacy SourceForge / GetEnvy HTTP manifests are disabled (#535). UPDATE_URL
+	// is also empty after the getenvy.com removal (#580). A secure GitHub
+	// Releases updater belongs in a dedicated follow-up PR.
 	if (!VersionCheckNetworkRequestsAllowed())
 		return FALSE;
 
 	// Response: Version=1.0&Name=Envy.1.0.exe&Size=10009496&Date=...&SHA1=...
-
 	if (UPDATE_URL[0] == L'\0' && UPDATE_URL_ALT[0] == L'\0')
 		return FALSE;
 
