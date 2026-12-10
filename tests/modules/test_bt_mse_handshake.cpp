@@ -46,46 +46,59 @@ struct BtHash
 } // namespace Hashes
 
 // Same consumption contract as Envy/Buffer.cpp: Read() copies and removes.
+// Unlike production, a short Read() zero-fills the destination, so an engine
+// path that ignores the result still runs on defined bytes under test.
 class CBuffer
 {
 public:
-	BYTE* m_pBuffer = nullptr;
+	BYTE* m_pBuffer;
 	DWORD m_nLength = 0;
 
+	CBuffer()
+	    : m_pBuffer(m_abStorage)
+	{
+	}
+
+	CBuffer(const CBuffer&) = delete;
+	CBuffer& operator=(const CBuffer&) = delete;
+
+	// Capacity exceeds any handshake flight (608 bytes at most); excess input
+	// is dropped, which the byte comparisons then report.
 	void Add(const void* pData, size_t nLength)
 	{
-		const BYTE* pBytes = static_cast<const BYTE*>(pData);
-		m_storage.insert(m_storage.end(), pBytes, pBytes + nLength);
-		Sync();
+		if (nLength > sizeof(m_abStorage) - m_nLength)
+			return;
+		memcpy(m_abStorage + m_nLength, pData, nLength);
+		m_nLength += static_cast<DWORD>(nLength);
 	}
 
 	void Remove(size_t nLength)
 	{
-		if (nLength > m_storage.size())
-			nLength = m_storage.size();
-		m_storage.erase(m_storage.begin(), m_storage.begin() + static_cast<std::ptrdiff_t>(nLength));
-		Sync();
+		if (nLength >= m_nLength)
+		{
+			m_nLength = 0;
+			return;
+		}
+		m_nLength -= static_cast<DWORD>(nLength);
+		memmove(m_abStorage, m_abStorage + nLength, m_nLength);
 	}
 
 	BOOL Read(void* pData, size_t nLength)
 	{
-		if (nLength > m_storage.size())
+		if (nLength > m_nLength)
+		{
+			memset(pData, 0, nLength);
 			return FALSE;
-		memcpy(pData, m_storage.data(), nLength);
+		}
+		memcpy(pData, m_abStorage, nLength);
 		Remove(nLength);
 		return TRUE;
 	}
 
-	void Clear() { Remove(m_storage.size()); }
+	void Clear() { m_nLength = 0; }
 
 private:
-	std::vector<BYTE> m_storage;
-
-	void Sync()
-	{
-		m_pBuffer = m_storage.empty() ? nullptr : m_storage.data();
-		m_nLength = static_cast<DWORD>(m_storage.size());
-	}
+	BYTE m_abStorage[1024] = {};
 };
 
 enum
@@ -129,8 +142,15 @@ CRC4::CRC4()
 
 CRC4::~CRC4() = default;
 
+// Same guards as Envy/RC4.cpp: an unkeyed cipher leaves data untouched.
 void CRC4::Init(const BYTE* pKey, size_t nKeyLen)
 {
+	if (!pKey || nKeyLen == 0 || nKeyLen > 256)
+	{
+		m_bInitialized = false;
+		return;
+	}
+
 	for (int i = 0; i < 256; i++)
 		m_S[i] = static_cast<BYTE>(i);
 	int j = 0;
@@ -145,6 +165,9 @@ void CRC4::Init(const BYTE* pKey, size_t nKeyLen)
 
 void CRC4::Process(BYTE* pData, size_t nDataLen)
 {
+	if (!m_bInitialized || !pData || nDataLen == 0)
+		return;
+
 	for (size_t n = 0; n < nDataLen; n++)
 	{
 		m_i = (m_i + 1) & 0xFF;
