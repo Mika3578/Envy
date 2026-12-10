@@ -16,6 +16,11 @@ Windows UI without mutating the live user profile:
 
 When the switch is absent, startup path and registry behaviour is unchanged.
 
+A missing or overlong profile path stops startup. Registration commands
+(`-regserver` and `-unregserver`) cannot be combined with `/profile`.
+When combined with `/profile`, `-noskin` resets settings in the isolated
+registry key after the profile's instance check.
+
 ## Maintainer check
 
 1. Snapshot or note the live `HKCU\Software\Envy\Envy` values you care about
@@ -32,6 +37,10 @@ When the switch is absent, startup path and registry behaviour is unchanged.
    - `HKCU\Software\Envy\Envy` is unchanged
    - A sibling key `HKCU\Software\Envy\Isolated\<id>` may exist and can be
      deleted after the smoke run
+5. Repeat with `-noskin` and verify that the live skin, settings, and window
+   placement registry keys still match the snapshot. Try `-profile=` and
+   `/profile <dir> -unregserver` and confirm that startup stops before making
+   changes to the live profile or COM registrations.
 
 Windows MSBuild of this PR remains **NOT_RUN** while the PR is Draft. The
 steps above are the maintainer live check after `stage:live-test`.
@@ -60,4 +69,5 @@ sandbox here.
 
 Path-resolution decisions live in `Envy/IsolatedProfilePolicy.h` (MFC-free)
 and are covered by `tests/modules/test_isolated_profile_policy.cpp` inside
-EnvyTests (switch absent / present / relative / create failure).
+EnvyTests (switch absent, absolute and relative paths, directory creation
+failure, and missing or overlong paths).

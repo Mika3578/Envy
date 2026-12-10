@@ -55,6 +55,7 @@ public:
 	BOOL			m_bTray;
 	BOOL			m_bWait;
 	BOOL			m_bNoSplash;
+	BOOL m_bNoSkin;
 	BOOL			m_bNoAlphaWarning;
 	BOOL			m_bNoLibrary;
 	BOOL			m_bNoDownloads;
