@@ -1,7 +1,7 @@
 name: Build
 
 # Validation only (session branch): run the agent hooks of PR #488 (head
-# de96034) on a real Windows runner, with and without a usable Python, and
+# 4242d1e) on a real Windows runner, with and without a usable Python, and
 # the configured command string under PowerShell and cmd. Not for merge.
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: de960346ece78b150ec7ad06ffcc36d7a563dd9f
+          ref: 4242d1ee4b4a6f63269345f41b12c76e60b9a731
           fetch-depth: 4
           persist-credentials: false
 
