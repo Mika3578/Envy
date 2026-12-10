@@ -257,7 +257,9 @@ CUploadDisplayData::CUploadDisplayData()
     , m_nClientID(0)
     , m_nClientIdKind(0)
     , m_nCrypt(0)
-    , m_nSecureIdent(0){};
+    , m_nSecureIdent(0)
+{
+}
 
 CUploadDisplayData::CUploadDisplayData(const CUploadFile* pUpload, CUploadTransfer* pTransfer)
     : m_bSelected(pUpload->m_bSelected)
