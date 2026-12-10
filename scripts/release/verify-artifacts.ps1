@@ -224,8 +224,8 @@ try
 			'HashLib.dll',
 			'SQLite.dll',
 			'MiniUPnPc.dll',
-			'GeoIP.dll',
-			'LibGFL340.dll'
+			'GeoIP.dll'
+			# LibGFL340.dll intentionally omitted (#404 licensing)
 		)
 		if ($platform -eq 'x64')
 		{
@@ -255,6 +255,13 @@ try
 		# Every packaged image's imports must resolve inside the tree, not on
 		# the tester's machine.
 		& (Join-Path $PSScriptRoot 'verify-runtime-dependencies.ps1') -TreeDir $extractDir
+
+		# No non-redistributable file (#404) and the platform UnRAR DLL present.
+		& (Join-Path $PSScriptRoot 'verify-package-contents.ps1') -PortableDir $extractDir -Platform $platform
+		if ($LASTEXITCODE -ne 0)
+		{
+			Write-Fail "ZIP $zipName failed verify-package-contents.ps1"
+		}
 
 		Write-Host "  zip OK $zipName (runtime tree present, no pdb/Debug)"
 	}
