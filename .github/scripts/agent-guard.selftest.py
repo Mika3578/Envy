@@ -184,18 +184,17 @@ class Guard(unittest.TestCase):
         self.assertEqual(guard.tokens(r"git -C C:\src\Envy push", escapes=False)[2], r"C:\src\Envy")
         self.assertEqual(guard.tokens(r"git -C C:\src\Envy push")[2], "C:srcEnvy")
         with tempfile.TemporaryDirectory() as tmp:
-            # A develop checkout whose path holds a backslash: any Windows path
-            # does; elsewhere a directory name can.
-            repo = tmp if os.name == "nt" else os.path.join(tmp, "dev\\checkout")
-            subprocess.run(["git", "init", "-q", "-b", "develop", repo], check=True)
-            # Double quotes keep a path with spaces whole; PowerShell keeps the backslashes.
-            command = f'git -C "{repo}" push origin HEAD'
-            powershell = self.run_main({"tool_name": "PowerShell", "tool_input": {"command": command},
-                                        "cwd": str(self.repo)})
-            self.assertEqual(powershell.returncode, 2, powershell.stderr)
+            # A develop checkout at `dev\checkout` relative to the session directory:
+            # nested folders on Windows, one folder name elsewhere. A relative path keeps
+            # spaces or quotes in the temporary directory out of the command.
+            subprocess.run(["git", "init", "-q", "-b", "develop", os.path.join(tmp, "dev\\checkout")], check=True)
+            # PowerShell keeps the backslash, quoted or not.
+            for command in ('git -C "dev\\checkout" push origin HEAD', "git -C dev\\checkout push origin HEAD"):
+                powershell = self.run_main({"tool_name": "PowerShell", "tool_input": {"command": command}, "cwd": tmp})
+                self.assertEqual(powershell.returncode, 2, (command, powershell.stderr))
             # bash removes an unquoted backslash, so git would not reach that checkout.
-            bash = self.run_main({"tool_name": "Bash", "tool_input": {"command": f"git -C {repo} push origin HEAD"},
-                                  "cwd": str(self.repo)})
+            bash = self.run_main({"tool_name": "Bash", "tool_input": {"command": "git -C dev\\checkout push origin HEAD"},
+                                  "cwd": tmp})
             self.assertEqual(bash.returncode, 0, bash.stderr)
 
     def test_push_repo_option_names_the_remote(self):
