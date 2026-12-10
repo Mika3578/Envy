@@ -1,145 +1,282 @@
 name: Build
 
-# Validation only (session branch): run the agent hooks of PR #488 (head
-# 4242d1e) on a real Windows runner, with and without a usable Python, and
-# the configured command string under PowerShell and cmd. Not for merge.
+# checkov:skip=CKV_GHA_7:Manual reruns need an operator-selected configuration.
 on:
+  push:
+    branches: [main, develop]
+    paths-ignore:
+      # yamllint disable-line rule:quoted-strings -- ** must be quoted (YAML alias)
+      - "**.md"
+      - Languages/**
+      - Templates/**
+      - Skins/**
+      - Data/**
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
   workflow_dispatch:
+    inputs:
+      configuration:
+        description: Build configuration
+        required: true
+        default: Release
+        type: choice
+        options: [Release, Debug]
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SOLUTION: Visual Studio\Envy.sln
+  PLATFORM_TOOLSET: v145
 
 jobs:
-  hooks-windows:
-    name: Agent hooks on Windows (validation only)
-    runs-on: windows-latest
-    timeout-minutes: 15
+  phase:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pr-phase.yml
+
+  changes:
+    name: Classify (build)
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/classify-changes.yml
+
+  lint-build-files:
+    name: Lint build files
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: 4242d1ee4b4a6f63269345f41b12c76e60b9a731
-          fetch-depth: 4
-          persist-credentials: false
+          fetch-depth: 1
 
-      - name: Environment
+      - name: Verify all vcxproj use v145
         shell: bash
         run: |
-          uname -a
-          git rev-parse HEAD
-          for c in sh bash python python3 py; do printf '%s: ' "$c"; command -v "$c" || echo missing; done
-          python --version
-          py -0p || true
-          ls "$LOCALAPPDATA/Microsoft/WindowsApps" 2>/dev/null | grep -i python || echo "no Store python aliases"
+          bad=$(grep -l "v141_xp\|<PlatformToolset>v14[01234]<" $(find . -name "*.vcxproj" -not -path "./.git/*" -not -path "./Plugins/PluginWizard/*") || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Projects still using legacy toolset:"
+            echo "$bad"
+            exit 1
+          fi
+          echo "All .vcxproj files use v145 or newer."
 
-      - name: Wrapper self-test (Git Bash)
-        shell: bash
-        run: bash .github/scripts/agent-hook.selftest.sh
-
-      - name: Guard and edit-check self-tests (Windows Python)
+      - name: Verify Envy.sln is VS 16+ format
         shell: bash
         run: |
-          python .github/scripts/agent-guard.selftest.py
-          python .github/scripts/agent-edit-check.selftest.py
-
-      - name: Hook commands exactly as configured
-        shell: bash
-        run: |
-          #!/usr/bin/env bash
-          # Run the PreToolUse commands from .claude/settings.json and .codex/hooks.json
-          # the way the agents do on Windows (through Git Bash), with Windows paths.
-          # GitHub runs bash with -e -o pipefail; a blocked hook exits 2 on purpose.
-          set +e -u +o pipefail
-          root_w=$(cygpath -w "$PWD")
-          git switch -q -c validation/hooks-feature  # a feature branch, not a detached HEAD
-          claude_cmd=$(python -c "import json;print(json.load(open('.claude/settings.json'))['hooks']['PreToolUse'][0]['hooks'][0]['command'])")
-          codex_cmd=$(python -c "import json;print(json.load(open('.codex/hooks.json'))['hooks']['PreToolUse'][0]['hooks'][0]['command'])")
-          echo "CLAUDE_PROJECT_DIR=$root_w"
-          echo "claude: $claude_cmd"
-          echo "codex:  $codex_cmd"
-          fail=0 total=0
-          case_() { # case_ LABEL WANT PATH CMD PAYLOAD [ENV=VAL]
-          	local label=$1 want=$2 path=$3 cmd=$4 payload=$5 extra=${6:-} status
-          	total=$((total + 1))
-          	printf '%s' "$payload" | env $extra CLAUDE_PROJECT_DIR="$root_w" PATH="$path" bash -c "$cmd" >out.txt 2>err.txt
-          	status=$?
-          	if [[ $status == "$want" ]]; then
-          		echo "PASS  $label (exit $status)"
-          	else
-          		echo "FAIL  $label: exit $status, want $want; stderr: $(tr '\n' ' ' <err.txt)"
-          		fail=$((fail + 1))
-          	fi
-          }
-          bashp() { printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$1"; }
-          psp() { printf '{"tool_name":"PowerShell","tool_input":{"command":"%s"}}' "$1"; }
-          full=$PATH
-          nopy=/usr/bin
-          win=$(cygpath -u "$(cygpath -W)")
-          wa=$(cygpath -u "$LOCALAPPDATA")/Microsoft/WindowsApps
-
-          case_ "python: Bash force push blocked" 2 "$full" "$claude_cmd" "$(bashp 'git push --force origin x')"
-          case_ "python: PowerShell force push blocked" 2 "$full" "$claude_cmd" "$(psp 'git push --force origin x')"
-          case_ "python: PowerShell admin merge blocked" 2 "$full" "$claude_cmd" "$(psp 'gh pr merge 1 --admin')"
-          case_ "python: git status allowed" 0 "$full" "$claude_cmd" "$(bashp 'git status')"
-          case_ "python: codex command, force push blocked" 2 "$full" "$codex_cmd" "$(bashp 'git push --force origin x')"
-          # Fixes from the CodeRabbit review of bce7471 (agent-guard: --repo and git -C).
-          case_ "python: push --repo upstream blocked" 2 "$full" "$claude_cmd" "$(bashp 'git push --repo upstream')"
-          case_ "python: push --repo=GetEnvy URL blocked" 2 "$full" "$claude_cmd" "$(bashp 'git push --repo=https://github.com/GetEnvy/Envy.git x')"
-          case_ "python: push --repo origin allowed" 0 "$full" "$claude_cmd" "$(bashp 'git push --repo origin fix/sample')"
-          devrepo=$(mktemp -d)
-          git init -q -b develop "$devrepo"
-          dev_m=$(cygpath -m "$devrepo")
-          dev_w=$(cygpath -w "$devrepo")
-          case_ "python: git -C <develop checkout, D:/ path> push blocked" 2 "$full" "$claude_cmd" "$(bashp "git -C $dev_m push origin HEAD")"
-          wpay=$(python -c "import json,sys;print(json.dumps({'tool_name':'PowerShell','tool_input':{'command':'git -C ' + sys.argv[1] + ' push origin HEAD'}}))" "$dev_w")
-          case_ "python: git -C <develop checkout, backslash path> push blocked (PowerShell)" 2 "$full" "$claude_cmd" "$wpay"
-          case_ "python: git -C <this feature checkout> push allowed" 0 "$full" "$claude_cmd" "$(bashp "git -C $(cygpath -m "$PWD") push origin HEAD")"
-          rm -rf "$devrepo"
-          case_ "no python: push refused" 2 "$nopy" "$claude_cmd" "$(bashp 'git push origin x')"
-          case_ "no python: PowerShell gh refused" 2 "$nopy" "$claude_cmd" "$(psp 'gh pr view 1')"
-          case_ "no python: dir allowed" 0 "$nopy" "$claude_cmd" "$(psp 'Get-ChildItem')"
-
-          # Real py.exe with no matching Python 3 runtime (PY_PYTHON3 names one that
-          # is not installed). Precondition, fixed wrapper, then the previous wrapper.
-          pyexe=$(PATH="$nopy:$win" command -v py)
-          echo "INFO  py on the no-Python PATH: ${pyexe:-not found}; python: $(PATH="$nopy:$win" command -v python || echo none)"
-          echo "INFO  PY_PYTHON3=3.99 py -3: $(PATH="$nopy:$win" PY_PYTHON3=3.99 py -3 -c pass 2>&1 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
-          if [[ -z $pyexe ]]; then
-          	echo "FAIL  py launcher without runtime: py.exe not on the test PATH"; fail=$((fail + 1)); total=$((total + 1))
-          elif PATH="$nopy:$win" PY_PYTHON3=3.99 py -3 -c pass >/dev/null 2>&1; then
-          	echo "SKIP  py launcher without runtime: py -3 still runs with PY_PYTHON3=3.99"
-          else
-          	case_ "py launcher without runtime: push refused" 2 "$nopy:$win" "$claude_cmd" "$(bashp 'git push origin x')" PY_PYTHON3=3.99
-          	case_ "py launcher without runtime: git status allowed" 0 "$nopy:$win" "$claude_cmd" "$(bashp 'git status')" PY_PYTHON3=3.99
+          if ! grep -q "Format Version 12.00" "Visual Studio/Envy.sln"; then
+            echo "::error::Envy.sln is not Format Version 12.00"
+            exit 1
           fi
 
-          # Real Store aliases, when the image has them.
-          if ls "$wa"/python*.exe >/dev/null 2>&1; then
-          	echo "INFO  python on the alias PATH: $(PATH="$nopy:$wa" command -v python); output: $(PATH="$nopy:$wa" python -c pass 2>&1 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
-          	if PATH="$nopy:$wa" python -c pass >/dev/null 2>&1; then
-          		echo "SKIP  Store alias runs a real Python here"
-          	else
-          		case_ "Store alias only: push refused" 2 "$nopy:$wa" "$claude_cmd" "$(bashp 'git push origin x')"
-          	fi
-          else
-          	echo "SKIP  no Store python aliases on this image"
+      - name: Verify no XP-targeting macros remain
+        shell: bash
+        run: |
+          # PluginWizard templates are intentionally left untouched.
+          bad=$(grep -Erl "_ATL_XP_TARGETING|XPSUPPORT|v141_xp" --include="*.vcxproj" --include="*.props" --include="CMakeLists.txt" --include="*.cmake" --include="CMakePresets.json" --exclude-dir=PluginWizard . || true)
+          if [ -n "$bad" ]; then
+            echo "::error::_ATL_XP_TARGETING, XPSUPPORT and v141_xp are banned (no-XP policy); found in:"
+            echo "$bad"
+            exit 1
           fi
-          rm -f .github/scripts/agent-hook-old.sh out.txt err.txt
-          echo "$((total - fail))/$total passed"
-          ((fail == 0))
+          echo "No XP-targeting macros in first-party project and CMake files."
 
-      - name: Configured command under PowerShell and cmd (finding 4, informational)
+      - name: Classify-changes self-test
+        shell: bash
+        run: bash .github/scripts/classify-changes.selftest.sh
+
+      - name: Authorship hygiene self-test
+        shell: bash
+        run: bash .github/scripts/check-agent-attribution.selftest.sh
+
+      - name: PR lifecycle regression tests
+        run: python3 .github/scripts/pr-phase.selftest.py
+
+      - name: Ruleset audit self-test
+        run: python3 .github/scripts/audit-ruleset.selftest.py
+
+      - name: Review digest self-test
+        run: python3 .github/scripts/review-digest.selftest.py
+
+      - name: Changelog compiler self-test
+        run: python3 .github/scripts/compile-changelog.selftest.py
+
+      - name: Git noreply identity self-test
+        run: bash scripts/configure-git-noreply.selftest.sh
+
+      - name: BugSplat SDK import self-test
         shell: pwsh
+        run: pwsh scripts/import-bugsplat-sdk.selftest.ps1
+
+      - name: BugSplat VC runtime copy self-test
+        shell: pwsh
+        run: pwsh scripts/copy-bugsplat-vc-runtime.selftest.ps1
+
+      - name: Runtime dependency verification self-test
+        shell: pwsh
+        run: pwsh scripts/release/verify-runtime-dependencies.selftest.ps1
+
+      - name: Installer Main.iss UTF-8 copyright guard
+        shell: bash
         run: |
-          $ErrorActionPreference = 'Continue'
-          $env:CLAUDE_PROJECT_DIR = (Get-Location).Path
-          $cmd = (Get-Content .claude/settings.json -Raw | ConvertFrom-Json).hooks.PreToolUse[0].hooks[0].command
-          "command: $cmd"
-          "sh resolves to: $((Get-Command sh -ErrorAction SilentlyContinue).Source)"
-          $block = '{"tool_name":"Bash","tool_input":{"command":"git push --force origin x"}}'
-          $allow = '{"tool_name":"Bash","tool_input":{"command":"git status"}}'
-          foreach ($p in @(@('force push', $block), @('git status', $allow))) {
-            $out = $p[1] | bash -c $cmd 2>&1; "INFO  Git Bash, $($p[0]): exit $LASTEXITCODE"
-            $out = $p[1] | pwsh -NoProfile -Command $cmd 2>&1; "INFO  PowerShell, $($p[0]): exit $LASTEXITCODE; $($out -join ' ')"
-            $out = $p[1] | cmd /d /c $cmd 2>&1; "INFO  cmd, $($p[0]): exit $LASTEXITCODE; $($out -join ' ')"
-          }
-          exit 0
+          bash .github/scripts/check-installer-main-iss-encoding.sh
+          bash .github/scripts/check-installer-main-iss-encoding.selftest.sh
+
+      - name: Format-check self-test
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18
+          bash .github/scripts/format-check.selftest.sh
+
+      - name: Source-encoding guard self-test
+        shell: bash
+        run: bash .github/scripts/check-source-encoding.selftest.sh
+
+      - name: Self-test compile_commands generator
+        shell: pwsh
+        run: pwsh ./tools/dev/generate-compile-commands.ps1 -SelfTest
+
+      - name: Self-test portable MSBuild runner
+        shell: pwsh
+        run: pwsh ./tools/dev/run-msbuild.ps1 -SelfTest
+
+  build-x64-release:
+    name: Build x64 Release
+    permissions:
+      contents: read
+    needs: [changes, phase]
+    # Keep the context visible; Draft success only certifies phase deferral.
+    # Every Ready/live-test PR runs the actual build, including docs-only PRs.
+    if: >
+      !cancelled() && (
+        github.event_name == 'pull_request' ||
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.configuration == 'Release')
+      )
+    # Runner selection uses immutable PR event data; phase output is advisory
+    # and must not be able to suppress required Windows validation.
+    runs-on: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stage:live-test')) && 'windows-2025-vs2026' || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    # Hosted runners hit C1083 (PCH permission denied) when Envy.pch is built
+    # under parallel CL/MSBuild; keep /m:1 until a measured A/B on
+    # windows-2025-vs2026 proves MTT/CL_MPCount is safe (see CI_AUDIT_2026-09).
+    env:
+      MSBUILD_PARALLEL: /m:1
+      MSBUILD_USE_MULTI_TOOL_TASK: false
+    steps:
+      - name: Fail if classification failed
+        if: needs.changes.result != 'success' || needs.phase.result != 'success'
+        run: |
+          echo "::error::Path/phase classification did not succeed."
+          exit 1
+
+      - name: Windows validation deferred during Draft stabilization
+        if: needs.changes.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'stage:live-test')
+        run: |
+          echo "::notice::DEFERRED: x64 Windows build and EnvyTests have NOT run. Maintainer must request stage:live-test."
+          echo "DEFERRED: no x64 Windows validation or runtime test. PR remains Draft." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout
+        if: >
+          needs.changes.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stage:live-test'))
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Build x64 Release
+        if: >
+          needs.changes.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stage:live-test'))
+        uses: ./.github/actions/windows-msbuild
+        with:
+          platform: x64
+          configuration: Release
+          run-tests: "true"
+          upload-binaries: "true"
+          envy-bugsplat-database: ${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && vars.ENVY_BUGSPLAT_DATABASE || '' }}
+
+  build-win32-release:
+    name: Build Win32 Release
+    permissions:
+      contents: read
+    needs: [changes, phase]
+    # Always emit this required context on PRs (mirror Build x64 Release).
+    if: >
+      !cancelled() && (
+        github.event_name == 'pull_request' ||
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && inputs.configuration == 'Release')
+      )
+    runs-on: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stage:live-test')) && 'windows-2025-vs2026' || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    env:
+      MSBUILD_PARALLEL: /m:1
+      MSBUILD_USE_MULTI_TOOL_TASK: false
+    steps:
+      - name: Fail if classification failed
+        if: needs.changes.result != 'success' || needs.phase.result != 'success'
+        run: |
+          echo "::error::Path/phase classification did not succeed."
+          exit 1
+
+      - name: Windows validation deferred during Draft stabilization
+        if: needs.changes.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'stage:live-test')
+        run: |
+          echo "::notice::DEFERRED: Win32 Windows build and EnvyTests have NOT run. Maintainer must request stage:live-test."
+          echo "DEFERRED: no Win32 Windows validation or runtime test. PR remains Draft." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout
+        if: >
+          needs.changes.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stage:live-test'))
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Build Win32 Release
+        if: >
+          needs.changes.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stage:live-test'))
+        uses: ./.github/actions/windows-msbuild
+        with:
+          platform: Win32
+          configuration: Release
+          run-tests: "true"
+          upload-binaries: "true"
+
+  build-debug:
+    name: Build ${{ matrix.platform }} Debug
+    permissions:
+      contents: read
+    needs: changes
+    if: >
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.configuration == 'Debug')
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, Win32]
+    env:
+      MSBUILD_PARALLEL: /m:1
+      MSBUILD_USE_MULTI_TOOL_TASK: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Build ${{ matrix.platform }} Debug
+        uses: ./.github/actions/windows-msbuild
+        with:
+          platform: ${{ matrix.platform }}
+          configuration: Debug
+          run-tests: "true"
+          upload-binaries: "false"
