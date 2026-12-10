@@ -3282,11 +3282,10 @@ BOOL CEDClient::OnSourceRequest2(CEDPacket* pPacket)
 
 			// eMule/aMule classic SX answers omit LowID/push sources; hybrid
 			// conversion is defined for HighID addresses only.
-			if (pSource->m_nProtocol == PROTOCOL_ED2K && pSource->m_bReadContent
-				&& !pSource->m_bPushOnly)
+			if (pSource->m_nProtocol == PROTOCOL_ED2K && pSource->m_bReadContent && !pSource->m_bPushOnly)
 			{
 				pReply->WriteLongLE(Ed2kSourceEx2ClientIdToWire(
-					pSource->m_pAddress.S_un.S_addr, nAnswerVersion));
+				    pSource->m_pAddress.S_un.S_addr, nAnswerVersion));
 				pReply->WriteShortLE(pSource->m_nPort);
 				pReply->WriteLongLE(pSource->m_pServerAddress.S_un.S_addr);
 				pReply->WriteShortLE((WORD)pSource->m_nServerPort);
