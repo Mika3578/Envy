@@ -140,8 +140,26 @@ public:
 	DWORD			m_nUserRating;			// pTransfer->m_nUserRating
 	QWORD			m_nLength;				// pTransfer->m_nLength
 	QWORD			m_nOffset;				// pTransfer->m_nOffset
-	QWORD			m_nPosition;			// pTransfer->m_nPosition
+	QWORD			m_nPosition;			// pTransfer->m_nPosition (fragment offset, not queue rank)
 	Fragments::List	m_oFragments;			// pFile->m_oFragments
+	int				m_nState;				// pTransfer->m_nState
+	WORD			m_nPort;				// host order; 0 means unknown
+	int				m_nQueuePosition;		// >0 queued rank, 0 not applicable, -1 unknown
+	DWORD			m_nAverageSpeed;		// same formula as GetAverageSpeed(), without mutation
+	DWORD			m_nMaxSpeed;			// max(m_nMaxRate, measured); snapshot does not write m_nMaxRate
+	DWORD			m_nRequests;			// pTransfer->m_nRequests
+	BOOL			m_bPriority;			// pTransfer->m_bPriority
+	DWORD			m_nConnectedSeconds;	// elapsed since m_tConnected
+	BOOL			m_bConnectedKnown;		// m_bConnected && m_tConnected != 0
+	BOOL			m_bConnectedApplicable;	// m_bConnected
+	DWORD			m_nUploadSeconds;		// elapsed since m_tContent
+	BOOL			m_bUploadKnown;			// m_tContent != 0
+	DWORD			m_nActivitySeconds;		// elapsed since m_mOutput.tLast
+	BOOL			m_bActivityKnown;		// tLast != 0
+	DWORD			m_nClientID;			// CEDClient::m_nClientID when protocol is ED2K
+	int				m_nClientIdKind;		// 0 n/a, 1 unknown, 2 HighID, 3 LowID
+	int				m_nCrypt;				// 0 n/a, 1 unknown, 2 off, 3 on
+	int				m_nSecureIdent;			// 0 n/a, 1 not available (RSA not implemented)
 };
 
 

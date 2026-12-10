@@ -4954,6 +4954,21 @@
 		<column from="Remote User" to=""/>
 		<column from="Client" to=""/>
 		<column from="Country" to=""/>
+		<column from="Protocol" to=""/>
+		<column from="State" to=""/>
+		<column from="Address" to=""/>
+		<column from="Port" to=""/>
+		<column from="Position" to=""/>
+		<column from="Average Speed" to=""/>
+		<column from="Max Speed" to=""/>
+		<column from="Requests" to=""/>
+		<column from="Priority" to=""/>
+		<column from="Connected" to=""/>
+		<column from="Duration" to=""/>
+		<column from="Client ID" to=""/>
+		<column from="Obfuscation" to=""/>
+		<column from="SecureIdent" to=""/>
+		<column from="Last Activity" to=""/>
 	</list>
 	<list name="CLibraryWnd">
 		<column from="File" to=""/>

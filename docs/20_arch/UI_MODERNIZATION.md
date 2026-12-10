@@ -1,7 +1,8 @@
 # Envy desktop UI modernization architecture
 
-Status: **PARTIAL** (Phase 0 landed via #296; Phase 1 adaptive Network lists in #297)  
-Last updated: 2026-09-20  
+Status: **PARTIAL** (Phase 0 landed via #296; Phase 1 adaptive Network lists recorded as #297; Uploads column slice in progress)
+
+Last updated: 2026-12-10
 Tracker: [#295](https://github.com/Mika3578/Envy/issues/295)  
 Audit base: `develop` @ `ccb4d20` (rebased after #292 and #293; original audit against `d3095e9`)
 
@@ -384,6 +385,31 @@ Follow live Protect develop ruleset and AGENTS.md:
 
 ---
 
-## 16. Runtime evidence index
+## 16. Phase 1 window roadmap (independent lots)
+
+This sequence extends the screen map. It does not open every lot at once. Later lots start only after the previous implementation slice has a reviewable result. Protocol behavior stays out of UI lots.
+
+| Lot | Scope | Status |
+| --- | --- | --- |
+| 1 | Common foundation: column visibility, order, width, persistence, typed sort, captions, duration/size/rate formatting, DPI widths, unknown tokens, per-protocol profiles | PARTIAL — adaptive list allocator already used by Neighbours and Host Cache; Uploads uses `UploadColumnModel.h` because the window is owner-drawn |
+| 2 | Uploads | PARTIAL — optional verified columns, legacy width migration, header menu, typed sort within each queue. Waiting time, lifetime totals, credits, requested parts, and SecureIdent verification remain unavailable |
+| 3 | Host Cache and servers | PLANNED after Windows validation of lot 2 |
+| 4 | Downloads | PLANNED |
+| 5 | Neighbours | PLANNED |
+| 6 | Search | PLANNED |
+| 7 | Library | PLANNED |
+| 8 | Kad view | PLANNED; depends on the parallel ED2K/Kad audit and must not change protocol behavior |
+| 9 | Discovery | PLANNED; related open issue #420 |
+| 10 | Statistics | PLANNED; graph issues #632 and #637 |
+| 11 | Diagnostics | PLANNED; open PR #634 already repairs diagnostic windows |
+| 12 | Settings | PLANNED |
+| 13 | Home | PLANNED |
+| 14 | Accessibility and translations | PLANNED; new Uploads captions are English until language files map them |
+
+Uploads keeps the existing Active / Queued / History / Torrent filters. The default `Uploads.FilterMask` value `0xFFFFFFFD` leaves the queued bit off. Changing that default is a separate behavior decision.
+
+Existing configuration keys `ListStates` `CUploadCtrl.Ordering` and `CUploadCtrl.Widths` are preserved. A saved 9-column layout is migrated by keeping those widths and leaving new columns hidden.
+
+## 17. Runtime evidence index
 
 Screenshots used for this audit (Debug run, 2026-09-20): Host Cache, Neighbors+System, Neighbors, Home, Transfers, Library, Media, Chat — supplied by maintainer; truncated Network columns and multi-layer chrome are OBSERVED DEFECTS reconciled with source above.
