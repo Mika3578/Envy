@@ -151,8 +151,8 @@ BOOL CHostBrowser::Browse()
 		// Blocking dual-hold order: Transfers then EDClients (see Ed2kLockOrder.h).
 		// The transfers thread already holds Transfers when it enters nested
 		// EDClients work (Connect / IsFull / Add / Remove).
-		static_assert( ED2K_LOCK_ORDER_TRANSFERS_BEFORE_EDCLIENTS,
-			"Blocking ED2K dual-hold: acquire Transfers before EDClients" );
+		static_assert(ED2K_LOCK_ORDER_TRANSFERS_BEFORE_EDCLIENTS,
+		              "Blocking ED2K dual-hold: acquire Transfers before EDClients");
 		CQuickLock oTransfersLock( Transfers.m_pSection );
 		CQuickLock oCEDClientsLock(EDClients.m_pSection);
 
