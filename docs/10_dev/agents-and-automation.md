@@ -67,9 +67,12 @@ responsiveness, a clean `WM_CLOSE` exit, the `Running` flag, the debug log (no
 crash, connect, update or firewall lines) and (x64) where shipped DLLs load
 from, then uploads `startup-smoke.json` and the log. When elevated it also
 records, per run, the names the tested process resolves (DNS-Client log) and
-the connections it attempts (Filtering Platform audit), fails on a host
-matching the forbidden list (getenvy.com and the legacy update hosts) or on
-an attempt the firewall let through, and restores both settings. With the
+the connections it attempts (Filtering Platform audit). Offline scenarios
+seed every network and Kad/DHT entry point off; the script denies by default
+(no discovery-bootstrap log lines, no attributed DNS on fresh/legacy runs, no
+legacy privacy hosts in the forbidden list, and no off-loopback connection
+attempt including blocked ones). When auditing is unavailable, those isolation
+sub-checks are NOT_RUN rather than PASS. It restores both settings. With the
 legacy update channel disabled by #638, a second scenario seeds an upgraded
 profile with update checks on and checks they end off without contacting a
 legacy update host (`startup-smoke-legacy-update.json`). Once the tree gates
