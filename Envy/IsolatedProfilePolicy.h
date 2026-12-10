@@ -119,6 +119,8 @@ inline std::optional<std::wstring_view> IsolatedProfilePathAfterEquals(std::wstr
 	constexpr std::wstring_view prefix = L"profile=";
 	if (flag.size() < prefix.size() || _wcsnicmp(flag.data(), prefix.data(), prefix.size()) != 0)
 		return std::nullopt;
+	if (flag.size() == prefix.size())
+		return std::wstring_view{};
 	return flag.substr(prefix.size());
 }
 
