@@ -31,6 +31,7 @@
 #include "XML.h"
 #include "ZLib.h"
 #include "PacketLengthValidate.h"
+#include "QueryHashTableMutate.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -632,6 +633,48 @@ bool CQueryHashTable::OnPacket(CPacket* pPacket)
 //////////////////////////////////////////////////////////////////////
 // CQueryHashTable reset handler
 
+bool CQueryHashTable::ApplyReset(DWORD nHashSize, BYTE nInfinity)
+{
+	// Bind live members so QhtApplyReset mutates this object in place. Group
+	// leave/enter callbacks keep QueryHashMaster in sync at the same points
+	// as the pre-extraction OnReset body (Remove before free, Add after fill).
+	if (!m_pBuffer)
+		return false;
+
+	bool bLive = (m_bLive != false);
+	DWORD nPatchLength = m_pBuffer->m_nLength;
+	int nMembership = (m_pGroup != NULL) ? 1 : 0;
+	QhtMutableTable table = {
+		m_pHash,
+		m_nHash,
+		m_nBits,
+		m_nInfinity,
+		m_nCount,
+		bLive,
+		m_nCookie,
+		nPatchLength,
+		m_pGroup != NULL,
+		nMembership
+	};
+
+	const bool ok = QhtApplyReset(
+		table,
+		nHashSize,
+		nInfinity,
+		nullptr,
+		[](void* pCtx) { QueryHashMaster.Remove(static_cast<CQueryHashTable*>(pCtx)); },
+		[](void* pCtx) { QueryHashMaster.Add(static_cast<CQueryHashTable*>(pCtx)); },
+		this);
+
+	if (!ok)
+		return false;
+
+	m_bLive = bLive;
+	m_nCookie = GetTickCount();
+	m_pBuffer->m_nLength = nPatchLength;
+	return true;
+}
+
 bool CQueryHashTable::OnReset(CPacket* pPacket)
 {
 	if (pPacket->m_nLength != 6)
@@ -655,45 +698,7 @@ bool CQueryHashTable::OnReset(CPacket* pPacket)
 		nInfinity = pPacket->ReadByte();
 	}
 
-	// Power of two in [2^6, 2^24]; never derived by an open-ended loop.
-	DWORD nBits = 0;
-	if (!QhtResetTableSizeBits(nHashSize, nBits))
-		return false;
-
-	BYTE* pNewHash = NULL;
-	const bool bResize = (!m_pHash || nHashSize != m_nHash);
-	if (bResize)
-	{
-		pNewHash = new BYTE[(nHashSize + 31) / 8];
-		if (!pNewHash)
-			return false;
-	}
-
-	const bool bGrouped = (m_pGroup != NULL);
-	if (bGrouped)
-		QueryHashMaster.Remove(this);
-
-	if (bResize)
-	{
-		delete[] m_pHash;
-		m_pHash = pNewHash;
-		m_nHash = nHashSize;
-		m_nBits = nBits;
-	}
-
-	m_nInfinity = nInfinity;
-	FillMemory(m_pHash, (m_nHash + 31) / 8, 0xFF);
-
-	if (bGrouped)
-		QueryHashMaster.Add(this);
-
-	m_bLive = false;
-	m_nCookie = GetTickCount();
-	m_nCount = 0;
-
-	m_pBuffer->Clear();
-
-	return true;
+	return ApplyReset(nHashSize, nInfinity);
 }
 
 //////////////////////////////////////////////////////////////////////
