@@ -1,7 +1,7 @@
 name: Build
 
 # Validation only (session branch): run the agent hooks of PR #488 (head
-# 99e7f83) on a real Windows runner, with and without a usable Python, and
+# fb98f6d) on a real Windows runner, with and without a usable Python, and
 # the configured command string under PowerShell and cmd. Not for merge.
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: 99e7f83d9845e9eac4e1b03898b4926444b7481d
+          ref: fb98f6de8e1b19c645f72b66f46f7dcdd55dd010
           fetch-depth: 4
           persist-credentials: false
 
@@ -34,6 +34,21 @@ jobs:
       - name: Wrapper self-test (Git Bash)
         shell: bash
         run: bash .github/scripts/agent-hook.selftest.sh
+
+      - name: Which bash a bare "bash" reaches from Python (diagnostic)
+        shell: bash
+        run: |
+          cmd //c "where bash" || true
+          python - <<'PY'
+          import subprocess, shutil, importlib.util, sys
+          r = subprocess.run(["bash", "-c", "echo reached"], capture_output=True, text=True)
+          print("bare bash:", r.returncode, repr(r.stdout.strip()), repr(r.stderr.strip()[:300]))
+          print("shutil.which:", shutil.which("bash"))
+          spec = importlib.util.spec_from_file_location("mt", ".github/scripts/merge-train.py")
+          mt = importlib.util.module_from_spec(spec); sys.modules["mt"] = mt; spec.loader.exec_module(mt)
+          print("find_bash:", mt.find_bash())
+          print("classify_risk:", mt.classify_risk(["AGENTS.md"]), mt.classify_risk(["docs/10_dev/build.md"]))
+          PY
 
       - name: Guard and edit-check self-tests (Windows Python)
         shell: bash
