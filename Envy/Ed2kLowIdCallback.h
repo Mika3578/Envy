@@ -359,3 +359,12 @@ inline BOOL Ed2kLowIdConnectUsesServerPush(DWORD nClientId)
 {
 	return Ed2kIsLowIdValue(nClientId);
 }
+
+// LowID names a peer only within the server endpoint that assigned it.
+// Sending OP_CALLBACKREQUEST is useful only if we can receive the peer's dial.
+inline BOOL Ed2kServerCallbackMayProceed(DWORD nPeerId, DWORD nLocalId, BOOL bConnected,
+                                         WORD nSourceServerPort, WORD nConnectedServerPort)
+{
+	return bConnected && nSourceServerPort != 0 && nSourceServerPort == nConnectedServerPort &&
+	       Ed2kIsLowIdValue(nPeerId) && nLocalId != 0 && !Ed2kIsLowIdValue(nLocalId);
+}
