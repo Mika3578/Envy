@@ -70,6 +70,16 @@ inline bool IsolatedProfileCopyTrunc(wchar_t* pszDest, size_t nCch, const wchar_
 	return pszSrc[n] == 0;
 }
 
+inline size_t IsolatedProfileBoundedLength(const wchar_t* psz, size_t cchMax)
+{
+	if (!psz || cchMax == 0)
+		return 0;
+	size_t n = 0;
+	while (n < cchMax && psz[n] != 0)
+		++n;
+	return n;
+}
+
 inline bool IsolatedProfileSetError(IsolatedProfileDecision* pDecision, const wchar_t* pszMessage)
 {
 	if (!pDecision)
@@ -84,7 +94,9 @@ inline const wchar_t* IsolatedProfileTrimQuotes(const wchar_t* psz, wchar_t* psz
 {
 	if (!psz || !pszScratch || nScratch < 2)
 		return psz;
-	size_t nLen = wcslen(psz);
+	size_t nLen = IsolatedProfileBoundedLength(psz, ISOLATED_PROFILE_PATH_MAX);
+	if (nLen >= ISOLATED_PROFILE_PATH_MAX && psz[nLen] != 0)
+		return psz;
 	if (nLen >= 2 &&
 	    ((psz[0] == L'"' && psz[nLen - 1] == L'"') ||
 	     (psz[0] == L'\'' && psz[nLen - 1] == L'\'')))
@@ -124,7 +136,7 @@ inline bool IsolatedProfileMakeId(const wchar_t* pszAbsolutePath, wchar_t* pszId
 	if (!pszAbsolutePath || pszAbsolutePath[0] == 0 || !pszId || nId < 9)
 		return false;
 	unsigned int nHash = 2166136261u;
-	for (size_t i = 0; pszAbsolutePath[i] != 0; ++i)
+	for (size_t i = 0; i < ISOLATED_PROFILE_PATH_MAX && pszAbsolutePath[i] != 0; ++i)
 	{
 		wchar_t ch = pszAbsolutePath[i];
 		if (ch >= L'A' && ch <= L'Z')
@@ -167,7 +179,7 @@ inline bool IsolatedProfileCreateDirectoryRecursive(const wchar_t* pszPath)
 	if (!IsolatedProfileCopyTrunc(szWork, ISOLATED_PROFILE_PATH_MAX, pszPath))
 		return false;
 
-	size_t nLen = wcslen(szWork);
+	size_t nLen = IsolatedProfileBoundedLength(szWork, ISOLATED_PROFILE_PATH_MAX);
 	while (nLen > 0 && (szWork[nLen - 1] == L'\\' || szWork[nLen - 1] == L'/'))
 	{
 		szWork[nLen - 1] = 0;
@@ -265,7 +277,7 @@ inline bool IsolatedProfileResolve(
 	if (nCopied == 0 || nCopied >= ISOLATED_PROFILE_PATH_MAX)
 		return IsolatedProfileSetError(pDecision, L"Could not resolve the /profile directory to a full path.");
 
-	size_t nAbsLen = wcslen(szAbsolute);
+	size_t nAbsLen = IsolatedProfileBoundedLength(szAbsolute, ISOLATED_PROFILE_PATH_MAX);
 	while (nAbsLen > 3 && (szAbsolute[nAbsLen - 1] == L'\\' || szAbsolute[nAbsLen - 1] == L'/'))
 	{
 		szAbsolute[nAbsLen - 1] = 0;

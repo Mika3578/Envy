@@ -14,6 +14,11 @@
 
 namespace {
 
+constexpr size_t kRegistryPrefixCch =
+    sizeof(ISOLATED_PROFILE_REGISTRY_PREFIX) / sizeof(wchar_t) - 1;
+constexpr size_t kMutexPrefixCch =
+    sizeof(ISOLATED_PROFILE_MUTEX_PREFIX) / sizeof(wchar_t) - 1;
+
 bool g_createCalled = false;
 bool g_createResult = true;
 std::wstring g_lastCreatePath;
@@ -63,11 +68,9 @@ static bool test_profile_present_absolute_ready()
 		return false;
 	if ( _wcsicmp( decision.absolutePath, L"C:\\Temp\\EnvyIsolatedAbs" ) != 0 )
 		return false;
-	if ( wcsncmp( decision.registryRoot, ISOLATED_PROFILE_REGISTRY_PREFIX,
-			wcslen( ISOLATED_PROFILE_REGISTRY_PREFIX ) ) != 0 )
+	if (wcsncmp(decision.registryRoot, ISOLATED_PROFILE_REGISTRY_PREFIX, kRegistryPrefixCch) != 0)
 		return false;
-	if ( wcsncmp( decision.mutexName, ISOLATED_PROFILE_MUTEX_PREFIX,
-			wcslen( ISOLATED_PROFILE_MUTEX_PREFIX ) ) != 0 )
+	if (wcsncmp(decision.mutexName, ISOLATED_PROFILE_MUTEX_PREFIX, kMutexPrefixCch) != 0)
 		return false;
 	if ( wcscmp( decision.registryRoot, ISOLATED_PROFILE_DEFAULT_REGISTRY_ROOT ) == 0 )
 		return false;
