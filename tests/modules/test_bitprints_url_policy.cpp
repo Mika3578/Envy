@@ -7,7 +7,7 @@ static bool test_retired_bitprints_hosts()
 {
 	using BitprintsUrlPolicy::Allows;
 	return !Allows(L"https://getenvy.com/(URN)") &&
-		   !Allows(L"HTTP://Bitprints.GETENVY.CoM:8080/(SHA1)") &&
+		   !Allows(L"HTTPS://Bitprints.GETENVY.CoM:8080/(SHA1)") &&
 		   !Allows(L"https://deep.lookup.getenvy.com./(NAME)") &&
 		   !Allows(L"https://getenvy.com?hash=(TTH)");
 }
@@ -19,7 +19,7 @@ static bool test_bitprints_host_boundaries()
 		   Allows(L"https://bitprints.getenvy.com.example.org/(SHA1)") &&
 		   Allows(L"https://example.org/getenvy.com?ref=bitprints.getenvy.com&name=(NAME)") &&
 		   Allows(L"https://xn--bcher-kva.example./(URN)") &&
-		   Allows(L"http://127.0.0.1:8080/(SHA1)") &&
+		   Allows(L"HTTP://127.0.0.1:8080/(SHA1)") &&
 		   Allows(L"https://[2001:db8::1]:8443/(URN)");
 }
 
