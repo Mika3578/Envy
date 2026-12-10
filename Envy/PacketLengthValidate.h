@@ -287,6 +287,13 @@ enum class Ed2kHashsetAnswer
 // Decision for the MD4 section of an ED2K hashset answer (HASHSETANSWER, and
 // HASHSETANSWER2 when its MD4 option bit is set): nBlocks is the digest count
 // read from the wire, nRemaining the bytes left after it.
+//
+// A file under one part has no part digests (its root is the MD4 of the
+// data), so eMule and aMule answer it with a count of 0 and no digest; a
+// count of 1 carrying the root is accepted as well. The count is normalized
+// to 1 for the size comparison only: the payload length is always checked
+// against the count on the wire, otherwise the empty answer would be required
+// to carry 16 bytes the peer never sends.
 inline Ed2kHashsetAnswer Ed2kCheckHashsetAnswer(std::uint64_t nFileSize, DWORD nBlocks,
                                                 DWORD nRemaining)
 {
@@ -297,10 +304,9 @@ inline Ed2kHashsetAnswer Ed2kCheckHashsetAnswer(std::uint64_t nFileSize, DWORD n
 	const std::uint64_t nBlocksFromSize =
 	    nFileSize != 0 ? nFileSize / ED2K_HASHSET_PART_BYTES + 1 : 0;
 
-	if (nBlocks == 0)
-		nBlocks = 1;
+	const std::uint64_t nBlocksClaimed = nBlocks != 0 ? nBlocks : 1u;
 
-	if (nBlocks != nBlocksFromSize)
+	if (nBlocksClaimed != nBlocksFromSize)
 		return Ed2kHashsetAnswer::CountMismatch;
 
 	if (!Ed2kHashsetPayloadFits(nBlocks, nRemaining))
