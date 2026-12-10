@@ -59,6 +59,9 @@
     <ClCompile Include="test_dc_maxedout_queue_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test_download_queue_log_policy_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="test_ed2k_lock_order_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
