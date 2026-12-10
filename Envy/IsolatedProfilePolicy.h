@@ -111,14 +111,24 @@ inline const wchar_t* IsolatedProfileTrimQuotes(const wchar_t* psz, wchar_t* psz
 	return psz;
 }
 
-// Return the argument even when it is empty or too long, so resolution can reject it.
+// Return the path suffix for `profile=<dir>` (may be empty or overlong); nullptr when unmatched.
 inline const wchar_t* IsolatedProfilePathAfterEquals(const wchar_t* pszFlag)
 {
-	constexpr wchar_t szPrefix[] = L"profile=";
-	constexpr size_t nPrefix = sizeof(szPrefix) / sizeof(wchar_t) - 1;
-	if (!pszFlag || _wcsnicmp(pszFlag, szPrefix, nPrefix) != 0)
+	if (!pszFlag)
 		return nullptr;
-	return pszFlag + nPrefix;
+	constexpr wchar_t szLead[] = L"profile";
+	constexpr size_t nLead = sizeof(szLead) / sizeof(wchar_t) - 1;
+	const size_t nFlagLen = IsolatedProfileBoundedLength(pszFlag, ISOLATED_PROFILE_PATH_MAX + 16u);
+	if (nFlagLen < nLead + 1u)
+		return nullptr;
+	if (_wcsnicmp(pszFlag, szLead, nLead) != 0)
+		return nullptr;
+	if (pszFlag[nLead] != L'=')
+		return nullptr;
+	const wchar_t* pszPath = pszFlag + nLead + 1u;
+	if (pszPath - pszFlag > static_cast<ptrdiff_t>(nFlagLen))
+		return nullptr;
+	return pszPath;
 }
 
 inline bool IsolatedProfileIsProfileFlag(const wchar_t* pszFlag)
