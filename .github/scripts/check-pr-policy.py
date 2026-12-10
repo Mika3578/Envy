@@ -125,7 +125,7 @@ def glob_regex(pattern: str) -> re.Pattern[str]:
 
 def git(*args: str) -> str:
     return subprocess.run(["git", "-C", str(REPO_ROOT), *args], check=True,
-                          capture_output=True, text=True).stdout
+                          capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
 
 
 def commit(rev: str) -> str:

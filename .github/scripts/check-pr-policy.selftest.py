@@ -183,6 +183,20 @@ class SizeNoticeTests(unittest.TestCase):
         self.assertEqual(len(policy.size_notice(1, policy.SIZE_NOTICE_LINES + 1)), 1)
 
 
+def run_in_legacy_locale(code: str, *args) -> str:
+    """Run code in a Python whose pipes use a non-UTF-8 locale encoding.
+
+    Windows Python before 3.15 decodes subprocess output with the ANSI code
+    page; a C locale with UTF-8 mode off reproduces that on Linux.
+    """
+    env = dict(os.environ, LC_ALL="C", LANG="C", PYTHONCOERCECLOCALE="0", PYTHONUTF8="0")
+    proc = subprocess.run([sys.executable, "-X", "utf8=0", "-c", code, *map(str, args)], env=env,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise AssertionError(proc.stderr)
+    return proc.stdout
+
+
 class GitIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -232,6 +246,17 @@ class GitIntegrationTests(unittest.TestCase):
         changes = policy.changed_files(self.base, head)
         self.assertIn(("A", "docs/caf\u00e9 notes.md"), changes)
         self.assertIn(("M", "Envy/old.cpp"), changes)
+
+    def test_non_ascii_paths_survive_a_non_utf8_locale(self):
+        self.write("docs/caf\u00e9 notes.md", "x\n")
+        head = self.commit()
+        code = ("import importlib.util, sys\nfrom pathlib import Path\n"
+                "spec = importlib.util.spec_from_file_location('policy', sys.argv[1])\n"
+                "p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)\n"
+                "p.REPO_ROOT = Path(sys.argv[2])\n"
+                "print(ascii(p.changed_files(sys.argv[3], sys.argv[4])))\n")
+        out = run_in_legacy_locale(code, HERE / "check-pr-policy.py", self.root, self.base, head)
+        self.assertIn("('A', 'docs/caf\\xe9 notes.md')", out)
 
     def test_review_size_skips_deletions_and_generated_copies(self):
         self.git("mv", "Envy/old.cpp", "Envy/new.cpp")

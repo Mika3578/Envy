@@ -150,7 +150,8 @@ def current_branch(cwd: str | None) -> str | None:
     try:
         result = subprocess.run(
             ["git", "symbolic-ref", "--short", "-q", "HEAD"],
-            cwd=cwd or None, capture_output=True, text=True, timeout=5, check=False,
+            cwd=cwd or None, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=5, check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return None

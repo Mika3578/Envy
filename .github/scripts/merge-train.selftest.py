@@ -56,6 +56,20 @@ def ready_facts(**changes):
     return facts
 
 
+def run_in_legacy_locale(code: str, *args) -> str:
+    """Run code in a Python whose pipes use a non-UTF-8 locale encoding.
+
+    Windows Python before 3.15 decodes subprocess output with the ANSI code
+    page; a C locale with UTF-8 mode off reproduces that on Linux.
+    """
+    env = dict(os.environ, LC_ALL="C", LANG="C", PYTHONCOERCECLOCALE="0", PYTHONUTF8="0")
+    proc = subprocess.run([sys.executable, "-X", "utf8=0", "-c", code, *map(str, args)], env=env,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise AssertionError(proc.stderr)
+    return proc.stdout
+
+
 class SquashSummaryTests(unittest.TestCase):
     def test_filled_section_becomes_commit_message(self):
         self.assertEqual(
@@ -314,6 +328,35 @@ class PatchIdTests(unittest.TestCase):
                 finally:
                     run("config", "--unset", key)
 
+
+
+
+class LegacyLocaleTests(unittest.TestCase):
+    def test_git_and_gh_output_decode_as_utf8_in_any_locale(self):
+        # PR bodies hold emoji: U+1F50D ends in byte 0x8D, which cp1252 cannot decode.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            (repo / "caf\u00e9.txt").write_text("x\n")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            fake_gh = Path(tmp) / "fake_gh.py"
+            fake_gh.write_text("import sys\n"
+                               "sys.stdout.buffer.write('{\"title\": \"\\U0001f50d caf\\u00e9\"}'.encode())\n")
+            code = ("import importlib.util, subprocess, sys\nfrom pathlib import Path\n"
+                    "spec = importlib.util.spec_from_file_location('merge_train', sys.argv[1])\n"
+                    "mt = importlib.util.module_from_spec(spec); sys.modules['merge_train'] = mt\n"
+                    "spec.loader.exec_module(mt)\n"
+                    "real = subprocess.run\n"
+                    "def run(cmd, *a, **k):\n"
+                    "    if cmd[0] == 'gh':\n"
+                    "        cmd = [sys.executable, sys.argv[3], *cmd[1:]]\n"
+                    "    return real(cmd, *a, **k)\n"
+                    "subprocess.run = run\n"
+                    "print(ascii(mt.git('-c', 'core.quotePath=false', 'ls-files', cwd=Path(sys.argv[2]))))\n"
+                    "print(ascii(mt.GitHub().api('pulls/1')))\n")
+            out = run_in_legacy_locale(code, SCRIPTS / "merge-train.py", repo, fake_gh)
+        self.assertIn("'caf\\xe9.txt\\n'", out)
+        self.assertIn("{'title': '\\U0001f50d caf\\xe9'}", out)
 
 
 class CheckIssuerTests(unittest.TestCase):

@@ -102,8 +102,8 @@ def classify_risk(files: list[str]) -> str:
     """Return classify-changes.sh risk_level: low, normal or high."""
     env = dict(os.environ, CLASSIFY_EVENT="pull_request", CLASSIFY_FILES="\n".join(files))
     env.pop("GITHUB_OUTPUT", None)
-    out = subprocess.run([find_bash(), str(CLASSIFIER)], env=env, capture_output=True, text=True,
-                         check=True).stdout
+    out = subprocess.run([find_bash(), str(CLASSIFIER)], env=env, capture_output=True, text=True, encoding="utf-8",
+                         errors="replace", check=True).stdout
     levels = re.findall(r"^risk_level=(\w+)$", out, re.MULTILINE)
     if not levels:
         raise TrainError("classify-changes.sh did not report risk_level")
@@ -273,7 +273,7 @@ class GitHub:
         if body is not None:
             cmd += ["--input", "-"]
         proc = subprocess.run(cmd, input=json.dumps(body) if body is not None else None,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:
             raise TrainError(f"gh api {method} {path} failed: {proc.stderr.strip() or proc.stdout.strip()}")
         return json.loads(proc.stdout) if proc.stdout.strip() else None
@@ -295,7 +295,8 @@ class GitHub:
         query = ("query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p)"
                  "{reviewThreads(first:100){totalCount nodes{isResolved}}}}}")
         proc = subprocess.run(["gh", "api", "graphql", "-f", f"query={query}", "-f", f"o={owner}",
-                               "-f", f"n={name}", "-F", f"p={number:d}"], capture_output=True, text=True)
+                               "-f", f"n={name}", "-F", f"p={number:d}"],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:
             raise TrainError(f"cannot read review threads of #{number}: {proc.stderr.strip()}")
         threads = json.loads(proc.stdout)["data"]["repository"]["pullRequest"]["reviewThreads"]
@@ -317,7 +318,8 @@ class GitHub:
 
 
 def git(*args: str, cwd: Path = ROOT) -> str:
-    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", check=True).stdout
 
 
 def diff_patch_id(base_ref: str, head_ref: str, cwd: Path = ROOT) -> str:

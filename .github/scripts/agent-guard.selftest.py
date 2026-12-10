@@ -19,6 +19,20 @@ guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)
 
 
+def run_in_legacy_locale(code: str, *args) -> str:
+    """Run code in a Python whose pipes use a non-UTF-8 locale encoding.
+
+    Windows Python before 3.15 decodes subprocess output with the ANSI code
+    page; a C locale with UTF-8 mode off reproduces that on Linux.
+    """
+    env = dict(os.environ, LC_ALL="C", LANG="C", PYTHONCOERCECLOCALE="0", PYTHONUTF8="0")
+    proc = subprocess.run([sys.executable, "-X", "utf8=0", "-c", code, *map(str, args)], env=env,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise AssertionError(proc.stderr)
+    return proc.stdout
+
+
 class Guard(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -240,6 +254,20 @@ class Guard(unittest.TestCase):
     def test_malformed_payloads_are_allowed(self):
         for payload in ("not json", "[1, 2]", {"tool_input": "git push --force"}, {}):
             self.assertEqual(self.run_main(payload).returncode, 0, payload)
+
+
+
+class LegacyLocale(unittest.TestCase):
+    def test_branch_name_decodes_as_utf8_in_any_locale(self):
+        # An undecodable branch name used to raise past the guard's except clause.
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", "-b", "caf\u00e9-\U0001f50d", tmp], check=True)
+            code = ("import importlib.util, sys\n"
+                    "spec = importlib.util.spec_from_file_location('guard', sys.argv[1])\n"
+                    "g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)\n"
+                    "print(ascii(g.current_branch(sys.argv[2])))\n")
+            out = run_in_legacy_locale(code, HERE / "agent-guard.py", tmp)
+        self.assertEqual(out.strip(), "'caf\\xe9-\\U0001f50d'")
 
 
 if __name__ == "__main__":
