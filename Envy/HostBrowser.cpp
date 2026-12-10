@@ -148,9 +148,12 @@ BOOL CHostBrowser::Browse()
 	// (One connection used for many things)
 	if ( m_nProtocol == PROTOCOL_ED2K )
 	{
-		// Lock order: EDClients then Transfers (see Ed2kLockOrder.h / #92)
-		CQuickLock oCEDClientsLock( EDClients.m_pSection );
+		// Blocking dual-hold order: Transfers then EDClients (see Ed2kLockOrder.h).
+		// The transfers thread already holds Transfers when it enters nested
+		// EDClients work (Connect / IsFull / Add / Remove).
+		static_assert( Ed2kLockOrderTransfersBeforeEdClients() );
 		CQuickLock oTransfersLock( Transfers.m_pSection );
+		CQuickLock oCEDClientsLock( EDClients.m_pSection );
 
 		SOCKADDR_IN* pServer = NULL;	// ToDo: Add push connections
 		CEDClient* pClient = EDClients.Connect( m_pAddress.s_addr, m_nPort,
