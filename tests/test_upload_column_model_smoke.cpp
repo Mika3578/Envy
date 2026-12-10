@@ -77,6 +77,10 @@ namespace
 			return false;
 		if ( UploadDecodeColumnState( "0001", "0040", UploadColCount, defaults, layout ) )
 			return false;
+		const std::string longWidths( 4100, '0' );
+		const std::string longOrders( 2050, '0' );
+		if ( UploadDecodeColumnState( longOrders.c_str(), longWidths.c_str(), UploadColCount, defaults, layout ) )
+			return false;
 		return layout.width[UploadColTitle] == 0 || layout.order[UploadColTitle] == 0;
 	}
 

@@ -243,8 +243,15 @@ inline bool UploadDecodeColumnState(
 		pszOrder += 2;
 	}
 
-	const size_t nWidthLen = std::strlen(pszWidth);
-	const size_t nOrderLen = std::strlen(pszOrder);
+	size_t nWidthLen = 0;
+	size_t nOrderLen = 0;
+	constexpr size_t nMaxLayoutChars = 4096;
+	while (nWidthLen <= nMaxLayoutChars && pszWidth[nWidthLen] != '\0')
+		++nWidthLen;
+	while (nOrderLen <= nMaxLayoutChars && pszOrder[nOrderLen] != '\0')
+		++nOrderLen;
+	if (nWidthLen > nMaxLayoutChars || nOrderLen > nMaxLayoutChars)
+		return false;
 	if (nWidthLen < 4 || nOrderLen < 2 || (nWidthLen % 4) != 0 || (nOrderLen % 2) != 0)
 		return false;
 
