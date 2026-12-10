@@ -216,6 +216,8 @@ else
 	echo "OK   rename-json-previous (risk_level=high)"
 fi
 
+# status=renamed/copied without previous_filename: GitHub Diff Entry leaves the
+# field optional; local JSON inventory can feed that shape. Fail closed → HIGH.
 rename_json_dest_only='[{"filename":"docs/moved-QueryHashTable.md","previous_filename":null,"status":"renamed"}]'
 rename_dest_got=$(
 	GITHUB_OUTPUT= \
@@ -223,12 +225,27 @@ rename_dest_got=$(
 	CLASSIFY_PR_FILES_JSON="$rename_json_dest_only" \
 	bash .github/scripts/classify-changes.sh | awk -F= '$1=="risk_level"{v=$2} END{print v}'
 )
-if [[ "$rename_dest_got" != "low" ]]; then
-	echo "FAIL rename-json-dest-only: risk_level got='$rename_dest_got' want='low'"
+if [[ "$rename_dest_got" != "high" ]]; then
+	echo "FAIL rename-json-incomplete-meta: risk_level got='$rename_dest_got' want='high'"
 	fail=1
 else
-	echo "OK   rename-json-dest-only (risk_level=low; proves previous_filename matters)"
+	echo "OK   rename-json-incomplete-meta (risk_level=high)"
 fi
+rename_json_copied_incomplete='[{"filename":"docs/copied-only.md","previous_filename":"","status":"copied"}]'
+copied_got=$(
+	GITHUB_OUTPUT= \
+	CLASSIFY_EVENT=pull_request \
+	CLASSIFY_PR_FILES_JSON="$rename_json_copied_incomplete" \
+	bash .github/scripts/classify-changes.sh | awk -F= '$1=="risk_level"{v=$2} END{print v}'
+)
+if [[ "$copied_got" != "high" ]]; then
+	echo "FAIL copied-json-incomplete-meta: risk_level got='$copied_got' want='high'"
+	fail=1
+else
+	echo "OK   copied-json-incomplete-meta (risk_level=high)"
+fi
+# CLASSIFY_FILES has no status: a docs-only path list stays low (not rename meta).
+check classify-files-docs-still-low 'docs/moved-QueryHashTable.md' risk_level low
 
 absent() {
 	local name="$1"

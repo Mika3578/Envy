@@ -30,8 +30,10 @@
 #   title/body/label inputs — classification is file-path only.
 #
 # Renames: both the destination (.filename) and the source
-# (.previous_filename) are classified. Destination-only inventories can
-# under-classify a move out of a HIGH tree (e.g. QueryHashTable → docs/).
+# (.previous_filename) are classified. GitHub's Diff Entry schema does not
+# require previous_filename even when status is renamed/copied; if that
+# metadata is missing, risk_level is forced advisory HIGH (fail closed).
+# CLASSIFY_FILES path lists have no status field and cannot detect this.
 set -euo pipefail
 
 EVENT_NAME="${CLASSIFY_EVENT:-${EVENT_NAME:-${GITHUB_EVENT_NAME:-}}}"
@@ -40,6 +42,18 @@ EVENT_NAME="${CLASSIFY_EVENT:-${EVENT_NAME:-${GITHUB_EVENT_NAME:-}}}"
 # Includes previous_filename when present so renames cannot drop HIGH risk.
 paths_from_pr_files_json() {
 	jq -r '.[] | .filename // empty, (.previous_filename // empty)' | awk 'NF > 0'
+}
+
+# True when any renamed/copied entry lacks a non-empty previous_filename.
+# OpenAPI marks previous_filename optional; live Envy samples include it, but
+# the local JSON selftest path can still feed incomplete metadata.
+has_incomplete_rename_metadata() {
+	jq -e '
+		[.[] | select(
+			(.status == "renamed" or .status == "copied") and
+			((.previous_filename // "") | length) == 0
+		)] | length > 0
+	' >/dev/null 2>&1
 }
 
 # Allowlisted keys/values only. Never write raw path names or free-form PR
@@ -99,8 +113,12 @@ if [[ "$EVENT_NAME" != "pull_request" ]]; then
 fi
 
 files=""
+risk_incomplete_rename=false
 if [[ -n "${CLASSIFY_PR_FILES_JSON:-}" ]]; then
 	files="$(printf '%s' "$CLASSIFY_PR_FILES_JSON" | paths_from_pr_files_json)"
+	if printf '%s' "$CLASSIFY_PR_FILES_JSON" | has_incomplete_rename_metadata; then
+		risk_incomplete_rename=true
+	fi
 elif [[ -n "${CLASSIFY_FILES:-}" ]]; then
 	files="$CLASSIFY_FILES"
 else
@@ -114,7 +132,11 @@ else
 		echo "::error::PR number is missing."
 		exit 1
 	fi
+	# Per-page jq: stream paths, and separately detect incomplete rename/copy rows.
 	files="$(gh api --paginate "repos/${repo}/pulls/${pr}/files" --jq '.[] | .filename, (.previous_filename // empty)' | awk 'NF > 0')"
+	if [[ -n "$(gh api --paginate "repos/${repo}/pulls/${pr}/files" --jq '.[] | select((.status == "renamed" or .status == "copied") and ((.previous_filename // "") | length) == 0) | .filename' | awk 'NF > 0' | head -n 1)" ]]; then
+		risk_incomplete_rename=true
+	fi
 fi
 
 if [[ -z "${files//[$'\t\r\n ']/}" ]]; then
@@ -456,6 +478,12 @@ if [[ "$cpp" == false && "$build" == false && "$remote" == false && \
 	docs_only=true
 	run_remote_js=false
 	run_dep_review=false
+fi
+
+# Incomplete rename/copy metadata cannot prove the source path; fail closed.
+if [[ "$risk_incomplete_rename" == true ]]; then
+	risk_high=true
+	risk_low_only=false
 fi
 
 # Base tier from paths only (title/body/labels never consulted).

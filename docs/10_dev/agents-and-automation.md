@@ -63,10 +63,10 @@ Outputs are written with an allowlisted key/value set and delimiter-safe
 the output file. `risk_level` is **not** a Protect develop required
 context and must not fail the classify job by itself; self-tests live in
 `.github/scripts/classify-changes.selftest.sh` and run from the cheap
-`Lint build files` job in `build.yml`. Incomplete inventories that omit
-paths (including a missing rename `previous_filename`) can still under-
-classify; the classifier stays path-list faithful rather than inventing
-files.
+`Lint build files` job in `build.yml`. For GitHub pull-files JSON,
+`status=renamed|copied` with an empty/missing `previous_filename` forces
+advisory HIGH (Diff Entry leaves that field optional). Plain
+`CLASSIFY_FILES` path lists have no status and stay path-list faithful.
 
 | PR phase | Windows runners | CodeQL C++/JS/Python/Actions/C# | Remote JS | Format Check |
 | --- | --- | --- | --- | --- |
