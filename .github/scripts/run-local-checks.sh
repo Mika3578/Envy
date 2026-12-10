@@ -97,7 +97,8 @@ add "PR policy map" "python3 .github/scripts/check-pr-policy.py --self-check"
 add "Markdown links" "python3 .github/scripts/check-md-links.py"
 add "encoding" "BASE_SHA=$base bash .github/scripts/check-source-encoding.sh"
 add "attribution" "python3 .github/scripts/check-agent-attribution.py --from $base --to HEAD"
-if has '\.(c|cc|cpp|cxx|h|hh|hpp|hxx|inl)$'; then
+# The extensions format-check.sh formats; it ignores .cc, .hh, .hxx and .inl.
+if has '\.(c|cpp|cxx|h|hpp)$'; then
 	add "format" "BASE_SHA=$base HEAD_SHA=HEAD bash .github/scripts/format-check.sh"
 fi
 if has '^\.github/workflows/'; then
@@ -146,13 +147,26 @@ need() { # need TOOL: print a skip reason when TOOL is missing
 	return 1
 }
 
-run_selftests() {
-	local t rc=0
-	for t in .github/scripts/*.selftest.py; do
-		python3 "$t" >/dev/null 2>&1 || { echo "FAIL $t (rerun it alone for the output)"; rc=1; }
-	done
-	for t in .github/scripts/*.selftest.sh; do
-		bash "$t" >/dev/null 2>&1 || { echo "FAIL $t (rerun it alone for the output)"; rc=1; }
+selftest_skips=()
+run_selftests() { # a self-test that skips cases still passes; its skips are reported
+	local t out status skip rc=0
+	for t in .github/scripts/*.selftest.py .github/scripts/*.selftest.sh; do
+		status=0
+		if [[ "$t" == *.py ]]; then
+			out=$(python3 "$t" 2>&1) || status=$?
+		else
+			out=$(bash "$t" 2>&1) || status=$?
+		fi
+		if ((status)); then
+			echo "FAIL $t (rerun it alone for the output)"
+			rc=1
+			continue
+		fi
+		skip=$(grep -Eo '^SKIP .*|skipped=[0-9]+' <<<"$out" | head -n 1) || true
+		if [[ -n "$skip" ]]; then
+			echo "SKIP $t: $skip"
+			selftest_skips+=("SKIP  self-test ${t##*/}: $skip (rerun it alone for the reason)")
+		fi
 	done
 	return "$rc"
 }
@@ -228,6 +242,7 @@ for i in "${!names[@]}"; do
 		failed=1
 	fi
 done
+results+=(${selftest_skips[@]+"${selftest_skips[@]}"})
 
 echo
 echo "Summary (base ${base:0:12}, ${#changed[@]} changed paths):"

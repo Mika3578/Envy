@@ -32,9 +32,14 @@ SKIPPED_PREFIXES = (
 )
 
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+# A closing fence carries no info string (CommonMark).
+CLOSE_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 BACKTICKS_RE = re.compile(r"`+")
 # [text](target "title") and ![alt](target); text may hold one nested [..].
-INLINE_LINK_RE = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+[\"'(][^)]*)?\)")
+# The destination allows one level of balanced parentheses and stops at an
+# unbalanced one, which also keeps the scan linear on lines like "[a](" * n.
+INLINE_LINK_RE = re.compile(
+    r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+[\"'(][^)]*)?\)")
 REF_DEF_RE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)")
 HREF_RE = re.compile(r"""<(?:a|img)\b[^>]*?\b(?:href|src)\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?=[ \t]|$)")
@@ -65,11 +70,12 @@ def prose_lines(text: str):
     """Yield (line number, line) for lines outside fenced code blocks."""
     fence = None
     for number, line in enumerate(text.splitlines(), 1):
-        match = FENCE_RE.match(line)
         if fence:
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
+            close = CLOSE_FENCE_RE.match(line)
+            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
                 fence = None
             continue
+        match = FENCE_RE.match(line)
         if match:
             fence = match.group(1)
             continue

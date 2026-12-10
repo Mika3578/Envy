@@ -147,6 +147,25 @@ class EditCheck(unittest.TestCase):
         shell = self.run_payload({"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": str(self.repo)})
         self.assertEqual(shell.returncode, 0)
 
+    def test_moved_file_keeps_the_baseline_of_its_source(self):
+        (self.repo / "Envy/Bom.h").unlink()
+        (self.repo / "Envy/Moved.h").write_bytes(b"#pragma once\r\n")
+        patch = (
+            "*** Begin Patch\n"
+            "*** Update File: Envy/Bom.h\n"
+            "*** Move to: Envy/Moved.h\n@@\n-x\n+y\n"
+            "*** End Patch\n"
+        )
+        result = self.run_payload({"tool_name": "apply_patch", "tool_input": {"command": patch},
+                                   "cwd": str(self.repo)})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Envy/Moved.h", result.stderr)
+        self.assertIn("BOM", result.stderr)
+        (self.repo / "Envy/Moved.h").write_bytes(b"\xef\xbb\xbf#pragma once\r\n")
+        clean = self.run_payload({"tool_name": "apply_patch", "tool_input": {"command": patch},
+                                  "cwd": str(self.repo)})
+        self.assertEqual((clean.returncode, clean.stderr), (0, ""))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

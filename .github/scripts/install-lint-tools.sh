@@ -27,6 +27,8 @@ if [[ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]]; then
 	exit 2
 fi
 mkdir -p "$dest/bin" "$dest/download"
+# Absolute, so the ruff symlink below resolves from DIR/bin.
+dest=$(cd "$dest" && pwd -P)
 
 fetch() {
 	local url="$1" sha="$2" out="$dest/download/${1##*/}"

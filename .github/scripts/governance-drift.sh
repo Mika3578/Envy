@@ -4,7 +4,9 @@
 #
 # Runs the governance checks against the live repository, writes a Markdown
 # report, then keeps one issue in step with it: opened or updated while drift
-# lasts, closed by the first clean run. Exit status: 0 clean, 1 drift, 2 the
+# lasts, closed by the first clean run. A check that exits 3 could not verify
+# everything with this token (bypass actors): the run warns and never closes
+# the issue on it. Exit status: 0 clean or only unverified, 1 drift, 2 the
 # issues could not be read or written. Writes nothing but that issue.
 #
 #   GITHUB_REPOSITORY=owner/repo bash .github/scripts/governance-drift.sh [--dry-run]
@@ -24,6 +26,7 @@ if [[ "${1:-}" = "--dry-run" ]]; then
 	dry_run=1
 fi
 status=0
+unverified=()
 
 {
 	printf 'Weekly governance check on %s%s%s ([run](%s)).\n\n' '`' "$(git rev-parse --short=12 HEAD)" '`' "$run_url"
@@ -38,9 +41,13 @@ check() {
 		printf -- '- [x] %s\n' "$name" >> "$report"
 		return
 	fi
-	status=1
+	if [[ "$rc" -eq 3 ]]; then
+		unverified+=("$name")
+	else
+		status=1
+	fi
 	{
-		printf -- '- [ ] **%s** (exit %s)\n\n  ```text\n' "$name" "$rc"
+		printf -- '- [ ] **%s** (exit %s%s)\n\n  ```text\n' "$name" "$rc" "$([[ "$rc" -eq 3 ]] && echo ', not verified')"
 		printf '%s\n' "$out" | tail -n 40 | sed 's/^/  /'
 		printf '  ```\n'
 	} >> "$report"
@@ -92,6 +99,17 @@ if [[ "$status" -ne 0 ]]; then
 	fi
 	echo "::error::Governance drift found; see the issue and the report above."
 	exit 1
+fi
+
+if [[ ${#unverified[@]} -gt 0 ]]; then
+	message="No drift in what the workflow token can read, but not verified: ${unverified[*]} (see the report)."
+	if [[ -n "$number" ]]; then
+		write "repos/${repo}/issues/${number}/comments" \
+			-f "body=${message} Verify by hand (${run_url}), then close this issue."
+		echo "${note}Commented on issue #${number}; left open."
+	fi
+	echo "::warning::${message}"
+	exit 0
 fi
 
 if [[ -n "$number" ]]; then

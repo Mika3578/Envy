@@ -88,34 +88,52 @@ def findings(rel: str, base: bytes | None, head: bytes) -> list[str]:
     return out
 
 
-PATCH_FILE_RE = re.compile(r"^\*\*\* (?:Add File|Update File|Move to): (.+)$", re.M)
+PATCH_FILE_RE = re.compile(r"^\*\*\* (Add File|Update File|Move to): (.+)$", re.M)
 
 
-def edited_paths(payload: dict) -> list[str]:
+def edited_paths(payload: dict) -> list[tuple[str, str | None]]:
+    """(written path, path whose HEAD blob is the baseline when it differs)."""
     tool_input = payload.get("tool_input") or {}
     if not isinstance(tool_input, dict):
         tool_input = {}
     direct = tool_input.get("file_path") or tool_input.get("path") or payload.get("file_path")
     if isinstance(direct, str) and direct:
-        return [direct]
+        return [(direct, None)]
     command = tool_input.get("command")
-    if isinstance(command, str) and "*** Begin Patch" in command:
-        return [m.strip() for m in PATCH_FILE_RE.findall(command)]
-    return []
+    if not (isinstance(command, str) and "*** Begin Patch" in command):
+        return []
+    out: list[tuple[str, str | None]] = []
+    for kind, raw in PATCH_FILE_RE.findall(command):
+        if kind == "Move to" and out:
+            # A moved file keeps the baseline of the path it was moved from.
+            source = out.pop()[0]
+            out.append((raw.strip(), source))
+        else:
+            out.append((raw.strip(), None))
+    return out
 
 
-def check_path(raw: str, base_dir: str) -> tuple[str, list[str]] | None:
+def relative(raw: str, base_dir: str, root: Path) -> str | None:
+    path = Path(raw) if os.path.isabs(raw) else Path(base_dir) / raw
+    try:
+        return Path(os.path.realpath(path)).relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return None
+
+
+def check_path(raw: str, base_dir: str, source: str | None = None) -> tuple[str, list[str]] | None:
     path = Path(raw) if os.path.isabs(raw) else Path(base_dir) / raw
     if not path.is_file():
         return None
     root = repo_root(path)
     if root is None:
         return None
-    try:
-        rel = path.resolve().relative_to(root.resolve()).as_posix()
-    except ValueError:
+    rel = relative(raw, base_dir, root)
+    if rel is None:
         return None
-    problems = findings(rel, baseline(root, rel), path.read_bytes())
+    base_rel = relative(source, base_dir, root) if source else rel
+    base = baseline(root, base_rel) if base_rel else None
+    problems = findings(rel, base, path.read_bytes())
     return (rel, problems) if problems else None
 
 
@@ -128,8 +146,8 @@ def main() -> int:
         return 0
     base_dir = payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     lines: list[str] = []
-    for raw in edited_paths(payload):
-        result = check_path(raw, base_dir)
+    for raw, source in edited_paths(payload):
+        result = check_path(raw, base_dir, source)
         if result:
             rel, problems = result
             lines.append(f"Envy edit check on {rel} (AGENTS.md, encoding and vendored-tree rules):")

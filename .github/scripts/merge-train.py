@@ -296,7 +296,8 @@ def diff_patch_id(base_ref: str, head_ref: str, cwd: Path = ROOT) -> str:
                           capture_output=True, check=True).stdout
     if not diff:
         raise TrainError("the PR has an empty diff against its base")
-    out = subprocess.run(["git", "patch-id", "--stable"], input=diff, capture_output=True, check=True).stdout
+    # --verbatim keeps whitespace: `"a b"` and `"ab"` are different programs (Git 2.40+).
+    out = subprocess.run(["git", "patch-id", "--verbatim"], input=diff, capture_output=True, check=True).stdout
     return out.decode().split()[0]
 
 
@@ -435,8 +436,9 @@ def wait_for_develop(gh, sha, timeout, interval, settle=120) -> None:
     deadline = start + timeout
     while True:
         runs = gh.api(f"actions/runs?head_sha={sha}&event=push&per_page=100")["workflow_runs"]
+        # A cancelled push run proves nothing about the merge commit: stop too.
         failed = [f"{r['name']}={r['conclusion']}" for r in runs if r["status"] == "completed"
-                  and r["conclusion"] in FAILED_CONCLUSIONS]
+                  and r["conclusion"] in FAILED_CONCLUSIONS | {"cancelled"}]
         if failed:
             raise TrainError(f"{BASE} CI failed on {sha[:7]}: {', '.join(failed)}; train stopped")
         if runs and all(r["status"] == "completed" for r in runs) and time.monotonic() - start >= settle:

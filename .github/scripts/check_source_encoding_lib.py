@@ -344,7 +344,8 @@ def compare_sensitive_lines(base_lines: list[bytes], head_lines: list[bytes]) ->
         return None
     if len(base_lines) != len(head_lines):
         return "copyright/license header line count changed"
-    for base_line, head_line in zip(base_lines, head_lines, strict=True):
+    # Lengths are equal (checked above). No strict=: the hooks also run on Python 3.9.
+    for base_line, head_line in zip(base_lines, head_lines):  # noqa: B905
         if base_line == head_line:
             continue
         if is_corrupt_copyright_line(head_line) and not is_corrupt_copyright_line(base_line):

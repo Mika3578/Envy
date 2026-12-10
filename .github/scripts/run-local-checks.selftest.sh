@@ -47,7 +47,7 @@ expect "docs only" "$out" "${always[@]}" '!format' '!actionlint' '!ruff' \
 out=$(plan Envy/Network.cpp HashLib/Hash.inl)
 expect "C++ source" "$out" '^run   format$' '!ruff' '!actionlint'
 out=$(plan HashLib/Hash.inl)
-expect "C++ inline header" "$out" '^run   format$'
+expect "C++ inline header" "$out" '!format'
 
 out=$(plan .github/workflows/build.yml)
 expect "workflow" "$out" '^run   actionlint$' '^run   workflow permissions$' '!format' '!self-tests'

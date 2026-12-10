@@ -105,11 +105,22 @@ class MarkdownLinkTests(unittest.TestCase):
     def test_hostile_lines_stay_linear(self):
         started = time.monotonic()
         hostile = ["`" * 5000 + "x", "# " + " " * 20000 + "#" * 20000 + "x",
-                   "[" * 5000 + "](", "<a " + "x" * 20000, "`a``" * 10000]
+                   "[" * 5000 + "](", "<a " + "x" * 20000, "`a``" * 10000, "[a](" * 4000]
         for line in hostile:
             links.anchors(line)
             list(links.link_targets(line))
         self.assertLess(time.monotonic() - started, 2.0)
+
+    def test_balanced_parentheses_in_destinations(self):
+        self.write("docs/a(b).md", "x\n")
+        self.assertEqual(self.check("[a](a(b).md) [w](https://example.com/Foo_(bar))\n"), [])
+        self.assertEqual(len(self.check("[a](missing(b).md)\n")), 1)
+
+    def test_fence_with_info_string_does_not_close(self):
+        text = "```\n```md\n[a](missing.md)\n```\n[b](missing.md)\n"
+        errors = self.check(text)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("docs/page.md:5", errors[0])
 
     def test_untracked_target_fails(self):
         (self.root / "docs/untracked.md").write_text("x\n", encoding="utf-8")

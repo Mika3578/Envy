@@ -175,6 +175,9 @@ def check_git(argv: list[str], cwd: str | None) -> None:
         option = argv[i]
         if option == "-c" and i + 1 < len(argv):
             config_values.append(argv[i + 1])
+        if option == "-C" and i + 1 < len(argv):
+            # Git runs the subcommand in that directory, so read the branch there.
+            cwd = os.path.join(cwd or os.getcwd(), argv[i + 1])
         if option in GIT_VALUE_OPTIONS:
             i += 2
             continue
@@ -199,14 +202,20 @@ def check_git(argv: list[str], cwd: str | None) -> None:
 
 def check_push(args: list[str], cwd: str | None) -> None:
     positional: list[str] = []
+    remotes: list[str] = []
     deleting = False
     skip = False
-    for arg in args:
+    for index, arg in enumerate(args):
         if skip:
             skip = False
             continue
         if arg in PUSH_VALUE_OPTIONS:
+            if arg == "--repo" and index + 1 < len(args):
+                remotes.append(args[index + 1])
             skip = True
+            continue
+        if arg.startswith("--repo="):
+            remotes.append(arg.split("=", 1)[1])
             continue
         if arg.startswith("--"):
             name = arg.split("=", 1)[0]
@@ -222,7 +231,8 @@ def check_push(args: list[str], cwd: str | None) -> None:
         else:
             positional.append(arg)
     if positional:
-        remote = positional[0]
+        remotes.append(positional[0])
+    for remote in remotes:
         if remote == "upstream" or re.search(r"getenvy/envy", remote, re.I):
             raise Blocked("never push to the upstream repository")
     refspecs = positional[1:]

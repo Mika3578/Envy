@@ -46,6 +46,7 @@ jq '{id: 16457466, name, target, enforcement, conditions, rules, bypass_actors: 
 	.github/rulesets/protect-develop.desired.json > "$tmp/clean.json"
 jq '.rules |= map(if .type == "pull_request" then .parameters.required_approving_review_count = 0 else . end)' \
 	"$tmp/clean.json" > "$tmp/drift.json"
+jq 'del(.bypass_actors)' "$tmp/clean.json" > "$tmp/hidden.json"
 echo '[]' > "$tmp/no-issue.json"
 cat > "$tmp/open-issue.json" <<'JSON'
 [{"number": 3, "title": "Governance drift (weekly check)", "pull_request": {"url": "x"}},
@@ -91,5 +92,10 @@ if ! grep -q 'required_approving_review_count: live=0 desired=1' "$tmp/governanc
 	echo "FAIL the report does not name the approval drift"
 	fail=1
 fi
+
+run_case "bypass actors hidden, no issue: warn, write nothing" hidden.json no-issue.json 0 ""
+grep -q '::warning::.*not verified' "$tmp/out" || { echo "FAIL hidden bypass actors: no warning"; fail=1; }
+run_case "bypass actors hidden, open issue: comment, never close" hidden.json open-issue.json 0 \
+	"WRITE repos/Mika3578/Envy/issues/7/comments"
 
 exit "$fail"

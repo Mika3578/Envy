@@ -168,6 +168,20 @@ class Guard(unittest.TestCase):
             self.assertTrue(self.blocked("git push origin HEAD", repo))
         self.assertAllowed("git push", "git push origin HEAD")
 
+    def test_git_dash_c_reads_the_branch_of_that_directory(self):
+        with tempfile.TemporaryDirectory() as repo:
+            subprocess.run(["git", "init", "-q", "-b", "develop", repo], check=True)
+            # The hook runs in the feature checkout; -C points at a develop checkout.
+            self.assertTrue(self.blocked(f"git -C {repo} push origin HEAD"))
+            self.assertTrue(self.blocked(f"git -C {repo} push"))
+            # And the reverse: hook on develop, -C on the feature checkout.
+            self.assertFalse(self.blocked(f"git -C {self.repo} push origin HEAD", repo))
+
+    def test_push_repo_option_names_the_remote(self):
+        self.assertBlocked("git push --repo upstream", "git push --repo=upstream",
+                           "git push --repo https://github.com/GetEnvy/Envy.git fix/sample")
+        self.assertAllowed("git push --repo origin fix/sample")
+
     def run_main(self, payload):
         data = payload if isinstance(payload, str) else json.dumps(payload)
         return subprocess.run(

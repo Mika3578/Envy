@@ -228,6 +228,26 @@ class PatchIdTests(unittest.TestCase):
             run("commit", "-q", "-am", "more pr change")
             self.assertNotEqual(MT.diff_patch_id("develop", "feature", cwd=repo), before)
 
+    def test_patch_id_changes_when_only_whitespace_inside_a_literal_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+
+            def run(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
+                                "-c", "commit.gpgsign=false", *args], cwd=repo, check=True,
+                               capture_output=True)
+
+            run("init", "-q", "-b", "develop")
+            (repo / "a.cpp").write_text('const char* s = "x";\n')
+            run("add", "."), run("commit", "-q", "-m", "base")
+            ids = []
+            for literal in ("hello world", "helloworld"):
+                run("checkout", "-q", "-B", "feature", "develop")
+                (repo / "a.cpp").write_text(f'const char* s = "{literal}";\n')
+                run("commit", "-q", "-am", literal)
+                ids.append(MT.diff_patch_id("develop", "feature", cwd=repo))
+            self.assertNotEqual(ids[0], ids[1])
+
 
 
 class CheckIssuerTests(unittest.TestCase):
@@ -356,6 +376,22 @@ class TrainLoopTests(unittest.TestCase):
         code, calls = self.run_train(prs, ["run", "--order", "1,2", "--execute", "--no-wait-develop"])
         self.assertEqual(code, 0)
         self.assertEqual(calls, [("gather", 1), ("gather", 2), ("merge", 2)])
+
+
+class DevelopWaitTests(unittest.TestCase):
+    def runs(self, *conclusions):
+        class FakeGitHub:
+            def api(self, path):
+                return {"workflow_runs": [{"name": f"wf{i}", "status": "completed", "conclusion": c}
+                                          for i, c in enumerate(conclusions)]}
+        return FakeGitHub()
+
+    def test_cancelled_push_run_stops_the_train(self):
+        with self.assertRaisesRegex(MT.TrainError, "wf1=cancelled"):
+            MT.wait_for_develop(self.runs("success", "cancelled"), "a" * 40, timeout=60, interval=0, settle=0)
+
+    def test_completed_push_runs_pass(self):
+        MT.wait_for_develop(self.runs("success", "skipped"), "a" * 40, timeout=60, interval=0, settle=0)
 
 
 class GateTests(unittest.TestCase):

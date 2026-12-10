@@ -225,6 +225,14 @@ class GitIntegrationTests(unittest.TestCase):
         self.assertIn(("A", "Envy/new.cpp"), changes)
         self.assertFalse(policy.changelog_entries_changed(self.base, head))
 
+    def test_non_ascii_paths_are_not_quoted(self):
+        self.write("docs/caf\u00e9 notes.md", "x\n")
+        self.write("Envy/old.cpp", "int b;\n")
+        head = self.commit()
+        changes = policy.changed_files(self.base, head)
+        self.assertIn(("A", "docs/caf\u00e9 notes.md"), changes)
+        self.assertIn(("M", "Envy/old.cpp"), changes)
+
     def test_review_size_skips_deletions_and_generated_copies(self):
         self.git("mv", "Envy/old.cpp", "Envy/new.cpp")
         self.write("Envy/added.cpp", "int a;\nint b;\n")

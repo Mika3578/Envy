@@ -136,16 +136,24 @@ def commit(rev: str) -> str:
 
 
 def changed_files(base: str, head: str) -> list[tuple[str, str]]:
-    """(status letter, path) for base...head; a rename yields both paths."""
+    """(status letter, path) for base...head; a rename yields both paths.
+
+    -z keeps paths verbatim: without it git quotes non-ASCII and special names.
+    """
     out = []
-    for line in git("diff", "--name-status", "-M", "--no-color", f"{base}...{head}").splitlines():
-        fields = line.split("\t")
-        status = fields[0][:1]
-        if status == "R" and len(fields) == 3:
-            out.append(("D", fields[1]))
-            out.append(("A", fields[2]))
-        elif len(fields) >= 2:
-            out.append((status, fields[-1]))
+    fields = git("diff", "--name-status", "-z", "-M", "--no-color", f"{base}...{head}").split("\0")
+    i = 0
+    while i < len(fields) and fields[i]:
+        status = fields[i][:1]
+        if status in "RC":
+            old, new = fields[i + 1], fields[i + 2]
+            if status == "R":
+                out.append(("D", old))
+            out.append(("A", new))
+            i += 3
+        else:
+            out.append((status, fields[i + 1]))
+            i += 2
     return out
 
 
