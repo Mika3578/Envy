@@ -14,7 +14,6 @@
 
 #include <atomic>
 #include <chrono>
-#include <future>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -85,21 +84,22 @@ static bool test_corrected_kad_transfers_order_completes()
 	std::atomic<int> finished{0};
 	std::atomic<bool> deliveredWhileHeld{false};
 
-	auto transfersWork = std::async(std::launch::async, [&] {
+	std::thread transfersWork([&] {
 		std::lock_guard<std::mutex> transfersLock(transfers);
 		std::this_thread::sleep_for(std::chrono::milliseconds(40));
 		std::lock_guard<std::mutex> kadLock(kad);
 		finished.fetch_add(1);
 	});
 
-	auto kadWork = std::async(std::launch::async, [&] {
-		std::unique_lock<std::mutex> kadLock(kad);
-		KadSectionHoldScope hold;
-		const bool defer = KadMustDeferSourceDelivery(KadSectionHeldByThisThread());
-		if (!defer || KadSourceDeliveryAllowed(KadSectionHeldByThisThread()))
-			deliveredWhileHeld = true;
-		hold.Release();
-		kadLock.unlock();
+	std::thread kadWork([&] {
+		const bool defer = [&] {
+			std::lock_guard<std::mutex> kadLock(kad);
+			KadSectionHoldScope hold;
+			const bool mustDefer = KadMustDeferSourceDelivery(KadSectionHeldByThisThread());
+			if (!mustDefer || KadSourceDeliveryAllowed(KadSectionHeldByThisThread()))
+				deliveredWhileHeld = true;
+			return mustDefer;
+		}();
 		if (defer && KadSourceDeliveryAllowed(KadSectionHeldByThisThread()))
 		{
 			std::lock_guard<std::mutex> transfersLock(transfers);
@@ -107,13 +107,8 @@ static bool test_corrected_kad_transfers_order_completes()
 		}
 	});
 
-	const auto limit = std::chrono::seconds(3);
-	if (transfersWork.wait_for(limit) != std::future_status::ready)
-		return false;
-	if (kadWork.wait_for(limit) != std::future_status::ready)
-		return false;
-	transfersWork.get();
-	kadWork.get();
+	transfersWork.join();
+	kadWork.join();
 	return finished.load() == 2 && !deliveredWhileHeld.load() && !KadSectionHeldByThisThread();
 }
 
@@ -127,7 +122,7 @@ static bool test_outstanding_hello_and_search_res_serialized()
 	std::atomic<bool> mutatedUnlocked{false};
 	std::atomic<int> failures{0};
 
-	auto hello = std::async(std::launch::async, [&] {
+	std::thread hello([&] {
 		KadSectionHoldScope hold;
 		for (int i = 0; i < 300; ++i)
 		{
@@ -144,7 +139,7 @@ static bool test_outstanding_hello_and_search_res_serialized()
 		}
 	});
 
-	auto searchRes = std::async(std::launch::async, [&] {
+	std::thread searchRes([&] {
 		KadSectionHoldScope hold;
 		for (int i = 0; i < 300; ++i)
 		{
@@ -168,13 +163,8 @@ static bool test_outstanding_hello_and_search_res_serialized()
 		}
 	});
 
-	const auto limit = std::chrono::seconds(3);
-	if (hello.wait_for(limit) != std::future_status::ready)
-		return false;
-	if (searchRes.wait_for(limit) != std::future_status::ready)
-		return false;
-	hello.get();
-	searchRes.get();
+	hello.join();
+	searchRes.join();
 	return !mutatedUnlocked.load() && failures.load() == 0 && !KadSectionHeldByThisThread();
 }
 
