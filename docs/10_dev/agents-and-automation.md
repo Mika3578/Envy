@@ -52,18 +52,21 @@ includes privileged governance / CI / rulesets / skills / Installer,
 network parsers and P2P protocol trees
 (ED/Kad/BT/DC/G1/G2/Datagram/Neighbour/QueryHash/GGEP), crypto/auth and
 HashLib, Buffer ownership helpers, VersionChecker / UrlPolicy / handshake
-and HTTP client surfaces, DownloadTransfer engines, Remote API, archive
-plugins, Unpacker, and vendored native deps under `Services/` plus
-`vcpkg.json`. Paths such as general `Envy/Library*` / `UploadTransfer*` /
-`Transfers*` remain path-bucket `normal` unless matched by those HIGH
-rules or raised by uncertainty — do not treat advisory `risk_level` as a
-complete ownership/storage taxonomy until a future quality-gate design
-extends it. Outputs are written with an allowlisted key/value set and
-delimiter-safe `$GITHUB_OUTPUT` form so path names and free-form PR text
-never enter the output file. `risk_level` is **not** a Protect develop
-required context and must not fail the classify job by itself; self-tests
-live in `.github/scripts/classify-changes.selftest.sh` and run from the
-cheap `Lint build files` job in `build.yml`.
+and HTTP client surfaces, DownloadTransfer / UploadTransfer / Transfer*
+engines, Library / SharedFile storage, Remote API, archive plugins,
+Unpacker, and vendored native deps under `Services/` plus `vcpkg.json`.
+UI-only `Envy/CtrlLibrary*` paths are not matched by the Library storage
+prefix. `risk_level` remains advisory and does not change build/lane
+flags (`cpp` / `build` are already true for these `Envy/` sources).
+Outputs are written with an allowlisted key/value set and delimiter-safe
+`$GITHUB_OUTPUT` form so path names and free-form PR text never enter
+the output file. `risk_level` is **not** a Protect develop required
+context and must not fail the classify job by itself; self-tests live in
+`.github/scripts/classify-changes.selftest.sh` and run from the cheap
+`Lint build files` job in `build.yml`. Incomplete inventories that omit
+paths (including a missing rename `previous_filename`) can still under-
+classify; the classifier stays path-list faithful rather than inventing
+files.
 
 | PR phase | Windows runners | CodeQL C++/JS/Python/Actions/C# | Remote JS | Format Check |
 | --- | --- | --- | --- | --- |

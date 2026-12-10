@@ -201,7 +201,8 @@ is_high_risk_path() {
 		return 0
 		;;
 	esac
-	# Protocol / neighbour / QRP / GGEP / version-update / buffer ownership.
+	# Protocol / neighbour / QRP / GGEP / version-update / buffer ownership /
+	# library storage / transfer ownership engines.
 	if match_prefix "$f" "Envy/ED" || \
 	   match_prefix "$f" "Envy/Kad" || \
 	   match_prefix "$f" "Envy/Kademlia" || \
@@ -215,6 +216,10 @@ is_high_risk_path() {
 	   match_prefix "$f" "Envy/GGEP" || \
 	   match_prefix "$f" "Envy/VersionChecker" || \
 	   match_prefix "$f" "Envy/DownloadTransfer" || \
+	   match_prefix "$f" "Envy/UploadTransfer" || \
+	   match_prefix "$f" "Envy/Transfer" || \
+	   match_prefix "$f" "Envy/Library" || \
+	   match_prefix "$f" "Envy/SharedFile" || \
 	   match_prefix "$f" "Envy/Buffer." || \
 	   match_prefix "$f" "Envy/HttpRequest." || \
 	   match_prefix "$f" "Envy/CryptoProvider."; then

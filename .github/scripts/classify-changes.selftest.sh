@@ -144,6 +144,22 @@ check ggep-risk-high "$F_GGEP" risk_level high
 check versionchecker-risk-high "$F_VERSION" risk_level high
 check neighbour-risk-high "$F_NEIGHBOUR" risk_level high
 check buffer-risk-high "$F_BUFFER" risk_level high
+readonly F_LIBRARY='Envy/Library.cpp'
+readonly F_SHARED_FILE='Envy/SharedFile.cpp'
+readonly F_UPLOAD_TRANSFER='Envy/UploadTransfer.cpp'
+readonly F_TRANSFERS='Envy/Transfers.cpp'
+readonly F_TRANSFER='Envy/Transfer.cpp'
+readonly F_CTRL_LIBRARY='Envy/CtrlLibraryFrame.cpp'
+check library-risk-high "$F_LIBRARY" risk_level high
+check sharedfile-risk-high "$F_SHARED_FILE" risk_level high
+check upload-transfer-risk-high "$F_UPLOAD_TRANSFER" risk_level high
+check transfers-risk-high "$F_TRANSFERS" risk_level high
+check transfer-risk-high "$F_TRANSFER" risk_level high
+# Negative: UI Library controls are not Envy/Library* storage; general C++ stays normal.
+check ctrl-library-not-storage-high "$F_CTRL_LIBRARY" risk_level normal
+check library-lane-cpp "$F_LIBRARY" cpp true
+check library-lane-build "$F_LIBRARY" build true
+check upload-lane-cpp "$F_UPLOAD_TRANSFER" cpp true
 check archive-risk-high "$F_ARCHIVE" risk_level high
 check hashlib-risk-high "$F_HASHLIB" risk_level high
 check zip-plugin-risk-high "$F_ZIP_PLUGIN" risk_level high
