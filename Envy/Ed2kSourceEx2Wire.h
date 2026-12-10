@@ -246,10 +246,7 @@ inline DWORD Ed2kSourceEx2WriteRequest(BYTE* pOut, DWORD nCapacity, BYTE nVersio
 
 inline DWORD Ed2kSourceEx2SwapU32(DWORD nValue)
 {
-	return ((nValue & 0x000000FFu) << 24)
-		| ((nValue & 0x0000FF00u) << 8)
-		| ((nValue & 0x00FF0000u) >> 8)
-		| ((nValue & 0xFF000000u) >> 24);
+	return ((nValue & 0x000000FFu) << 24) | ((nValue & 0x0000FF00u) << 8) | ((nValue & 0x00FF0000u) >> 8) | ((nValue & 0xFF000000u) >> 24);
 }
 
 inline BOOL Ed2kSourceEx2UsesHybridClientId(BYTE nVersion)
