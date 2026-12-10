@@ -78,7 +78,7 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 | UDP fragment / reassembly | — | yes | yes | yes | yes | bounds | code / tests area | Implemented but unverified |
 | Search | — | yes | yes | yes | yes | — | live basic | Implemented but unverified |
 | Download / upload | HTTP | yes | yes | yes | yes | THEX shared path | same as G1 THEX | Implemented but unverified |
-| THEX | shared HTTP path | yes | yes | yes | yes | #581 | same as G1 | Implemented and verified (policy/unit); live unverified |
+| THEX | shared HTTP path | yes | yes | yes | yes | same as G1 (400/404 drops source here; #581 keep-source unmerged) | same as G1 | Partially implemented; #581 keep-source unverified here |
 | TLS | — | no | no | no | no | — | — | Not implemented |
 | IPv6 | #89 | — | — | — | — | — | — | Not implemented (common core first) |
 
