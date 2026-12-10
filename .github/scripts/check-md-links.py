@@ -36,10 +36,12 @@ FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 CLOSE_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 BACKTICKS_RE = re.compile(r"`+")
 # [text](target "title") and ![alt](target); text may hold one nested [..].
-# The destination allows one level of balanced parentheses and stops at an
-# unbalanced one, which also keeps the scan linear on lines like "[a](" * n.
-INLINE_LINK_RE = re.compile(
-    r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+[\"'(][^)]*)?\)")
+# The destination is read by inline_links(), which balances parentheses.
+LINK_OPEN_RE = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(")
+TITLE_OPEN_RE = re.compile(r"[ \t]+[\"'(]")
+CLOSE_RE = re.compile(r"[ \t]*\)")
+# CommonMark limits nesting too; the cap keeps every scan short.
+MAX_PAREN_DEPTH = 32
 REF_DEF_RE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)")
 HREF_RE = re.compile(r"""<(?:a|img)\b[^>]*?\b(?:href|src)\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?=[ \t]|$)")
@@ -150,10 +152,56 @@ def anchors(text: str) -> set[str]:
     return found
 
 
+def inline_links(line: str):
+    """Yield inline link destinations; parentheses may nest (CommonMark).
+
+    Each scan stops at whitespace, an unbalanced ")" or MAX_PAREN_DEPTH open
+    parentheses, and the next ")" or ">" is found once per line position,
+    so hostile lines stay linear.
+    """
+    next_close = next_angle = -1
+    for match in LINK_OPEN_RE.finditer(line):
+        i = match.end()
+        while i < len(line) and line[i] in " \t":
+            i += 1
+        start = i
+        if i < len(line) and line[i] == "<":
+            if next_angle < i:
+                next_angle = line.find(">", i)
+                if next_angle < 0:
+                    next_angle = len(line)
+            if next_angle >= len(line):
+                continue
+            end = next_angle + 1
+        else:
+            depth = 0
+            while i < len(line) and depth <= MAX_PAREN_DEPTH:
+                char = line[i]
+                if char in " \t" or (char == ")" and depth == 0):
+                    break
+                depth += char == "("
+                depth -= char == ")"
+                i += 1
+            if depth or i == start:
+                continue
+            end = i
+        if end < len(line) and line[end] == ")":
+            yield line[start:end]
+        elif CLOSE_RE.match(line, end):
+            yield line[start:end]
+        elif TITLE_OPEN_RE.match(line, end):
+            if next_close < end:
+                next_close = line.find(")", end)
+                if next_close < 0:
+                    next_close = len(line)
+            if next_close < len(line):
+                yield line[start:end]
+
+
 def link_targets(text: str):
     for number, line in prose_lines(text):
         line = strip_code_spans(line)
-        for target in INLINE_LINK_RE.findall(line):
+        for target in inline_links(line):
             yield number, target
         match = REF_DEF_RE.match(line)
         if match:

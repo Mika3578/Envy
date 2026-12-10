@@ -188,12 +188,13 @@ class Guard(unittest.TestCase):
             # does; elsewhere a directory name can.
             repo = tmp if os.name == "nt" else os.path.join(tmp, "dev\\checkout")
             subprocess.run(["git", "init", "-q", "-b", "develop", repo], check=True)
-            command = f"git -C {repo} push origin HEAD"
+            # Double quotes keep a path with spaces whole; PowerShell keeps the backslashes.
+            command = f'git -C "{repo}" push origin HEAD'
             powershell = self.run_main({"tool_name": "PowerShell", "tool_input": {"command": command},
                                         "cwd": str(self.repo)})
             self.assertEqual(powershell.returncode, 2, powershell.stderr)
-            # bash removes the unquoted backslash, so git would not reach that checkout.
-            bash = self.run_main({"tool_name": "Bash", "tool_input": {"command": command},
+            # bash removes an unquoted backslash, so git would not reach that checkout.
+            bash = self.run_main({"tool_name": "Bash", "tool_input": {"command": f"git -C {repo} push origin HEAD"},
                                   "cwd": str(self.repo)})
             self.assertEqual(bash.returncode, 0, bash.stderr)
 

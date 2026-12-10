@@ -105,7 +105,8 @@ class MarkdownLinkTests(unittest.TestCase):
     def test_hostile_lines_stay_linear(self):
         started = time.monotonic()
         hostile = ["`" * 5000 + "x", "# " + " " * 20000 + "#" * 20000 + "x",
-                   "[" * 5000 + "](", "<a " + "x" * 20000, "`a``" * 10000, "[a](" * 4000]
+                   "[" * 5000 + "](", "<a " + "x" * 20000, "`a``" * 10000, "[a](" * 4000,
+                   "[a](" + "(" * 20000, "[a](<" * 4000, '[a](x "' * 4000, "[a](x" * 4000]
         for line in hostile:
             links.anchors(line)
             list(links.link_targets(line))
@@ -115,6 +116,16 @@ class MarkdownLinkTests(unittest.TestCase):
         self.write("docs/a(b).md", "x\n")
         self.assertEqual(self.check("[a](a(b).md) [w](https://example.com/Foo_(bar))\n"), [])
         self.assertEqual(len(self.check("[a](missing(b).md)\n")), 1)
+        # Nested parentheses: reported, not skipped.
+        self.write("docs/a(b(c)).md", "x\n")
+        self.assertEqual(self.check("[a](a(b(c)).md)\n"), [])
+        errors = self.check("[x](missing(a(b)).md)\n")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("missing(a(b)).md", errors[0])
+        # Titles, angle brackets and unclosed links.
+        self.assertEqual(list(links.inline_links('[a](t.md "t") [b](<s p.md>) [c](u.md \'v\')')),
+                         ["t.md", "<s p.md>", "u.md"])
+        self.assertEqual(list(links.inline_links("[a](open.md [b](x y [c](<z")), [])
 
     def test_fence_with_info_string_does_not_close(self):
         text = "```\n```md\n[a](missing.md)\n```\n[b](missing.md)\n"
