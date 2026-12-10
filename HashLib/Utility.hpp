@@ -32,7 +32,18 @@
 #endif
 #endif
 
-// Signed/unsigned integer types (fixed width — required for HashLib on LP64 hosts):
+// Integer typedefs: keep historical Windows sizes (DWORD == unsigned long on
+// LLP64) so MFC call sites keep compiling. Use fixed-width types on LP64 hosts.
+#if defined(_WIN32)
+typedef char int8;
+typedef short int16;
+typedef long int32;
+typedef __int64 int64;
+typedef unsigned char uint8;
+typedef unsigned short uint16;
+typedef unsigned long uint32;
+typedef unsigned __int64 uint64;
+#else
 typedef std::int8_t int8;
 typedef std::int16_t int16;
 typedef std::int32_t int32;
@@ -41,6 +52,7 @@ typedef std::uint8_t uint8;
 typedef std::uint16_t uint16;
 typedef std::uint32_t uint32;
 typedef std::uint64_t uint64;
+#endif
 
 // Alias for signed/unsigned char.
 typedef unsigned char uchar;
