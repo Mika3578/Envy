@@ -70,6 +70,7 @@
   <PropertyGroup>
     <OutDir>$(ProjectDir)$(Configuration) $(Platform)\</OutDir>
     <IntDir>$(ProjectDir)obj\$(Configuration) $(Platform)\</IntDir>
+    <CustomBuildBeforeTargets>ClCompile</CustomBuildBeforeTargets>
     <LinkIncremental Condition="'$(Configuration)'=='Debug'">true</LinkIncremental>
     <LinkIncremental Condition="'$(Configuration)'=='Release'">false</LinkIncremental>
   </PropertyGroup>
@@ -199,6 +200,9 @@
     </ClCompile>
     <ClCompile Include="test_hashlib.cpp" />
     <ClCompile Include="test_protocol_parser_smoke.cpp" />
+    <ClCompile Include="test_ggep_du_compatibility.cpp">
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="test_secureident_policy_smoke.cpp" />
     <ClCompile Include="test_ed2k_hello_capabilities_smoke.cpp" />
     <ClCompile Include="test_ed2k_hello_golden.cpp" />
@@ -252,9 +256,14 @@
        one edits neither this project nor test_main.cpp. Add the file on disk
        rather than through the IDE, which may expand the wildcard. -->
   <ItemGroup>
-    <ClCompile Include="modules\*.cpp">
-      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
+    <ClCompile Include="modules\*.cpp" />
+    <CustomBuild Include="extract_ggep_du_test_methods.py">
+      <Message>Extracting GGEP DU test methods (requires Python 3 on PATH)</Message>
+      <Command>python -B &quot;$(ProjectDir)%(Identity)&quot; --output &quot;$(IntDir)ggep_du_test_methods.inc&quot;</Command>
+      <AdditionalInputs>$(ProjectDir)extract_thex_test_methods.py;$(ProjectDir)..\Envy\GGEP.cpp;$(ProjectDir)..\Envy\G1Neighbour.cpp;$(ProjectDir)..\Envy\G1Packet.cpp;$(ProjectDir)..\Envy\G1Packet.h;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs>$(IntDir)ggep_du_test_methods.inc</Outputs>
+      <LinkObjects>false</LinkObjects>
+    </CustomBuild>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="test_framework.h" />
@@ -264,9 +273,6 @@
        test; tests\check_test_registration.py rejects that before compiling. -->
   <Target Name="CheckTestModuleRegistration" BeforeTargets="ClCompile">
     <Exec WorkingDirectory="$(ProjectDir).." Command="python &quot;$(ProjectDir)check_test_registration.py&quot;" />
-  </Target>
-  <Target Name="ExtractGgepDuTestMethods" BeforeTargets="ClCompile">
-    <Exec Command="python -B &quot;$(ProjectDir)extract_ggep_du_test_methods.py&quot; --output &quot;$(IntDir)ggep_du_test_methods.inc&quot;" />
   </Target>
   <Target Name="RunMetaFetchReceiveRegressions" BeforeTargets="ClCompile">
     <PropertyGroup>

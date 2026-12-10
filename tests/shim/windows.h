@@ -6,15 +6,20 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 typedef std::uint32_t DWORD;
+typedef std::int32_t LONG;
 typedef std::uint16_t WORD;
 typedef unsigned char BYTE;
 typedef int BOOL;
 typedef unsigned long long ULONGLONG;
 typedef const wchar_t* LPCTSTR;
+typedef void* LPVOID;
+typedef const void* LPCVOID;
 
 #define TRUE 1
 #define FALSE 0
 #define MAXDWORD 0xFFFFFFFFu
 #define CP_UTF8 65001u
+#define CopyMemory std::memcpy

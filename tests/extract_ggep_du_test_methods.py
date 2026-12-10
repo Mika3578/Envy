@@ -6,8 +6,7 @@
 import argparse
 from pathlib import Path
 import re
-
-from extract_thex_test_methods import extract
+from tempfile import TemporaryDirectory
 
 
 def only_match(pattern, source):
@@ -26,11 +25,8 @@ def du_branch(method):
     )
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-    envy = Path(__file__).resolve().parent.parent / "Envy"
+def generate(envy):
+    from extract_thex_test_methods import extract
 
     def read(name):
         return (envy / name).read_text(encoding="latin1")
@@ -57,9 +53,29 @@ def main():
                       f"{{\n{du_branch(ping)}}}\n")
         output.append(f"DWORD Read{kind}DU(const CGGEPBlock& pGGEP)\n"
                       f"{{\n{init}\n{du_branch(pong)}\treturn nUptime;\n}}\n")
+    return "\n".join(output).encode("latin1")
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_bytes("\n".join(output).encode("latin1"))
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    envy = Path(__file__).resolve().parent.parent / "Envy"
+
+    try:
+        # A failed run must not leave the previous include available to compile.
+        try:
+            args.output.unlink()
+        except FileNotFoundError:
+            pass
+        contents = generate(envy)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=args.output.parent) as temp_dir:
+            temporary = Path(temp_dir) / args.output.name
+            temporary.write_bytes(contents)
+            temporary.replace(args.output)
+    except (ImportError, OSError, ValueError) as error:
+        parser.exit(1, f"GGEP DU test extraction failed: {error}\n")
 
 
 if __name__ == "__main__":

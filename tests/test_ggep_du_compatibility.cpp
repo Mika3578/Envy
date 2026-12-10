@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // This file is part of Envy (getenvy.com) (C) 2016-2026
 
-#include "../test_framework.h"
-#include "../../Envy/PacketLengthValidate.h"
+#include "test_framework.h"
+#include "../Envy/PacketLengthValidate.h"
 
 #include <array>
 #include <cstring>
