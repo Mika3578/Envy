@@ -41,6 +41,7 @@
 #include "QueryHashMaster.h"
 #include "VendorCache.h"
 #include "XML.h"
+#include "BTDiscoveryPolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -216,6 +217,16 @@ BOOL CDownloadWithSources::CheckSource(CDownloadSource* pCheck) const
 }
 
 //////////////////////////////////////////////////////////////////////
+// CDownloadWithSources private torrent policy
+
+// Non-torrent downloads have no private flag. CDownloadWithTorrent overrides
+// this with the torrent's info-dict private flag (BEP 27).
+BOOL CDownloadWithSources::IsPrivateTorrent() const
+{
+	return FALSE;
+}
+
+//////////////////////////////////////////////////////////////////////
 // CDownloadWithSources clear
 
 void CDownloadWithSources::ClearSources()
@@ -351,7 +362,12 @@ BOOL CDownloadWithSources::AddSource(const CEnvyFile* pHit, BOOL bForce)
 
 BOOL CDownloadWithSources::AddSourceHit(const CQueryHit* pHit, BOOL bForce)
 {
-	CQuickLock oLock( Transfers.m_pSection );
+	CQuickLock oLock(Transfers.m_pSection);
+
+	// BEP 27: a private torrent accepts peers only from its own tracker, and
+	// search hits from other networks are not tracker-provided sources.
+	if (IsPrivateTorrent())
+		return FALSE;
 
 	if ( ! AddSource( pHit, bForce ) )
 		return FALSE;
@@ -377,7 +393,12 @@ BOOL CDownloadWithSources::AddSourceHit(const CQueryHit* pHit, BOOL bForce)
 
 BOOL CDownloadWithSources::AddSourceHit(const CMatchFile* pMatchFile, BOOL bForce)
 {
-	CQuickLock oLock( Transfers.m_pSection );
+	CQuickLock oLock(Transfers.m_pSection);
+
+	// BEP 27: a private torrent accepts peers only from its own tracker, and
+	// search hits from other networks are not tracker-provided sources.
+	if (IsPrivateTorrent())
+		return FALSE;
 
 	BOOL bRet = AddSource( pMatchFile, bForce );
 
@@ -406,6 +427,11 @@ BOOL CDownloadWithSources::AddSourceHit(const CEnvyURL& oURL, BOOL bForce, int n
 
 	if ( oURL.m_pTorrent )
 		((CDownload*)this)->SetTorrent( oURL.m_pTorrent );
+
+	// BEP 27: magnet/link source hints are not tracker-provided peers.
+	// SetTorrent already re-adds webseed URLs from the torrent itself.
+	if (!BtAllowsMagnetSourceHints(IsPrivateTorrent() != FALSE))
+		return TRUE;
 
 	for ( CString sURLs = oURL.m_sURL; sURLs.GetLength(); )
 	{
@@ -1186,7 +1212,8 @@ void CDownloadWithSources::Serialize(CArchive& ar, int nVersion)	// DOWNLOAD_SER
 
 	if ( ar.IsStoring() )
 	{
-		DWORD_PTR nSources = (DWORD_PTR)GetCount();
+		// The profile format does not preserve tracker provenance.
+		DWORD_PTR nSources = IsPrivateTorrent() ? 0 : (DWORD_PTR)GetCount();
 		if ( nSources > Settings.Downloads.SourcesWanted )
 			nSources = (DWORD_PTR)Settings.Downloads.SourcesWanted;	// Don't save more than 500 sources
 		ar.WriteCount( nSources );
