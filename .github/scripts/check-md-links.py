@@ -152,50 +152,72 @@ def anchors(text: str) -> set[str]:
     return found
 
 
+TITLE_CLOSERS = {'"': '"', "'": "'", "(": ")"}
+
+
+def unescaped_positions(line: str, chars: str) -> dict[str, list[int]]:
+    """Positions of each of `chars` in `line` that no backslash escapes."""
+    found: dict[str, list[int]] = {char: [] for char in chars}
+    backslashes = 0
+    for index, char in enumerate(line):
+        if char in found and backslashes % 2 == 0:
+            found[char].append(index)
+        backslashes = backslashes + 1 if char == "\\" else 0
+    return found
+
+
+def next_position(positions: list[int], index: int) -> int:
+    k = bisect.bisect_left(positions, index)
+    return positions[k] if k < len(positions) else -1
+
+
+def destination_end(line: str, start: int, marks: dict[str, list[int]]) -> int:
+    """End of the link destination that starts at `start`, or -1 if there is none."""
+    if start < len(line) and line[start] == "<":
+        close = next_position(marks[">"], start)
+        return close + 1 if close >= 0 else -1
+    i, depth = start, 0
+    while i < len(line) and depth <= MAX_PAREN_DEPTH:
+        char = line[i]
+        if char == "\\":
+            i += 2
+            continue
+        if char in " \t" or (char == ")" and depth == 0):
+            break
+        depth += char == "("
+        depth -= char == ")"
+        i += 1
+    return -1 if depth or i == start else min(i, len(line))
+
+
 def inline_links(line: str):
     """Yield inline link destinations; parentheses may nest (CommonMark).
 
-    Each scan stops at whitespace, an unbalanced ")" or MAX_PAREN_DEPTH open
-    parentheses, and the next ")" or ">" is found once per line position,
-    so hostile lines stay linear.
+    A destination stops at whitespace, an unbalanced ")" or MAX_PAREN_DEPTH open
+    parentheses; an optional title follows. The search for the next link resumes
+    after the closing ")", so link-like text inside a destination or title is not
+    read as a link. Unescaped ">", quotes and ")" are located once per line, so
+    hostile lines stay linear.
     """
-    next_close = next_angle = -1
-    for match in LINK_OPEN_RE.finditer(line):
-        i = match.end()
-        while i < len(line) and line[i] in " \t":
-            i += 1
-        start = i
-        if i < len(line) and line[i] == "<":
-            if next_angle < i:
-                next_angle = line.find(">", i)
-                if next_angle < 0:
-                    next_angle = len(line)
-            if next_angle >= len(line):
-                continue
-            end = next_angle + 1
-        else:
-            depth = 0
-            while i < len(line) and depth <= MAX_PAREN_DEPTH:
-                char = line[i]
-                if char in " \t" or (char == ")" and depth == 0):
-                    break
-                depth += char == "("
-                depth -= char == ")"
-                i += 1
-            if depth or i == start:
-                continue
-            end = i
-        if end < len(line) and line[end] == ")":
+    pos, marks = 0, None
+    while (match := LINK_OPEN_RE.search(line, pos)) is not None:
+        pos = match.end()
+        if marks is None:
+            marks = unescaped_positions(line, ">\"')")
+        start = pos
+        while start < len(line) and line[start] in " \t":
+            start += 1
+        end = destination_end(line, start, marks)
+        if end < 0:
+            continue
+        close = CLOSE_RE.match(line, end)
+        title = None if close else TITLE_OPEN_RE.match(line, end)
+        if title:
+            closer = next_position(marks[TITLE_CLOSERS[line[title.end() - 1]]], title.end())
+            close = CLOSE_RE.match(line, closer + 1) if closer >= 0 else None
+        if close:
             yield line[start:end]
-        elif CLOSE_RE.match(line, end):
-            yield line[start:end]
-        elif TITLE_OPEN_RE.match(line, end):
-            if next_close < end:
-                next_close = line.find(")", end)
-                if next_close < 0:
-                    next_close = len(line)
-            if next_close < len(line):
-                yield line[start:end]
+            pos = close.end()
 
 
 def link_targets(text: str):

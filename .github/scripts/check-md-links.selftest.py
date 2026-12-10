@@ -127,6 +127,21 @@ class MarkdownLinkTests(unittest.TestCase):
                          ["t.md", "<s p.md>", "u.md"])
         self.assertEqual(list(links.inline_links("[a](open.md [b](x y [c](<z")), [])
 
+    def test_link_like_text_inside_a_link_is_not_a_link(self):
+        # The scan resumes after the closing ")": a destination or title that holds
+        # `[b](c)` adds no target, and adjacent links are all found.
+        inline = links.inline_links
+        self.assertEqual(list(inline("[x](<a[b](c).md>)")), ["<a[b](c).md>"])
+        self.assertEqual(list(inline('[a](t.md "see [b](c)")')), ["t.md"])
+        self.assertEqual(list(inline("[a](t.md 'see [b](c)')")), ["t.md"])
+        self.assertEqual(list(inline('[a](t.md "say \\"[b](c)\\"")')), ["t.md"])
+        self.assertEqual(list(inline("[a](x.md)[b](y.md) [c](z.md)")), ["x.md", "y.md", "z.md"])
+        # A title that never closes is not a link, so the text after it is read.
+        self.assertEqual(list(inline('[a](t.md "open [b](y.md)')), ["y.md"])
+        self.write("docs/a[b](c).md", "x\n")
+        self.write("docs/a(b).md", "x\n")
+        self.assertEqual(self.check("[x](<a[b](c).md>) [t](a(b).md \"[y](missing.md)\")\n"), [])
+
     def test_fence_with_info_string_does_not_close(self):
         text = "```\n```md\n[a](missing.md)\n```\n[b](missing.md)\n"
         errors = self.check(text)
