@@ -31,7 +31,7 @@ inline constexpr bool Ed2kLockOrderTransfersBeforeEdClients()
 
 // Named predicate for static_assert / compile-time checks (MSVC v145).
 inline constexpr bool ED2K_LOCK_ORDER_TRANSFERS_BEFORE_EDCLIENTS =
-	Ed2kLockOrderTransfersBeforeEdClients();
+    Ed2kLockOrderTransfersBeforeEdClients();
 
 // Acquire both sections in the blocking dual-hold order. Lockable types must
 // expose Lock() with no arguments (for example a recording test lock, or a
