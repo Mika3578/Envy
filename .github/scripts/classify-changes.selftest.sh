@@ -180,6 +180,40 @@ check mixed-docs-qht-not-docs-only "$F_MIXED_DOCS_QHT" docs_only false
 readonly F_DOCS_UNKNOWN=$'docs/foo.md\nTotallyUnknown/x.bin'
 check docs-unknown-raised "$F_DOCS_UNKNOWN" risk_level high
 
+# Rename inventory: destination-only (incomplete) can under-classify a move out
+# of a HIGH tree; including previous_filename must keep HIGH.
+check rename-dest-only-docs-low 'docs/moved-QueryHashTable.md' risk_level low
+readonly F_RENAME_COMPLETE=$'docs/moved-QueryHashTable.md\nEnvy/QueryHashTable.cpp'
+check rename-with-previous-high "$F_RENAME_COMPLETE" risk_level high
+
+rename_json='[{"filename":"docs/moved-QueryHashTable.md","previous_filename":"Envy/QueryHashTable.cpp","status":"renamed"}]'
+rename_got=$(
+	GITHUB_OUTPUT= \
+	CLASSIFY_EVENT=pull_request \
+	CLASSIFY_PR_FILES_JSON="$rename_json" \
+	bash .github/scripts/classify-changes.sh | awk -F= '$1=="risk_level"{v=$2} END{print v}'
+)
+if [[ "$rename_got" != "high" ]]; then
+	echo "FAIL rename-json-previous: risk_level got='$rename_got' want='high'"
+	fail=1
+else
+	echo "OK   rename-json-previous (risk_level=high)"
+fi
+
+rename_json_dest_only='[{"filename":"docs/moved-QueryHashTable.md","previous_filename":null,"status":"renamed"}]'
+rename_dest_got=$(
+	GITHUB_OUTPUT= \
+	CLASSIFY_EVENT=pull_request \
+	CLASSIFY_PR_FILES_JSON="$rename_json_dest_only" \
+	bash .github/scripts/classify-changes.sh | awk -F= '$1=="risk_level"{v=$2} END{print v}'
+)
+if [[ "$rename_dest_got" != "low" ]]; then
+	echo "FAIL rename-json-dest-only: risk_level got='$rename_dest_got' want='low'"
+	fail=1
+else
+	echo "OK   rename-json-dest-only (risk_level=low; proves previous_filename matters)"
+fi
+
 absent() {
 	local name="$1"
 	local files="$2"

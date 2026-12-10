@@ -20,15 +20,27 @@
 # entire workflows with path filters when a context is required.
 #
 # Optional:
-#   CLASSIFY_FILES   newline-separated path list (skips GitHub API)
-#   CLASSIFY_EVENT   override github.event_name (default: $EVENT_NAME)
+#   CLASSIFY_FILES          newline-separated path list (skips GitHub API)
+#   CLASSIFY_PR_FILES_JSON  GitHub pull-files JSON array (expands filename and
+#                           previous_filename; skips live API). For self-tests.
+#   CLASSIFY_EVENT          override github.event_name (default: $EVENT_NAME)
 #
 # Intentionally ignored for risk (evasion must not work):
 #   CLASSIFY_PR_TITLE, CLASSIFY_PR_BODY, CLASSIFY_PR_LABELS, and any
 #   title/body/label inputs — classification is file-path only.
+#
+# Renames: both the destination (.filename) and the source
+# (.previous_filename) are classified. Destination-only inventories can
+# under-classify a move out of a HIGH tree (e.g. QueryHashTable → docs/).
 set -euo pipefail
 
 EVENT_NAME="${CLASSIFY_EVENT:-${EVENT_NAME:-${GITHUB_EVENT_NAME:-}}}"
+
+# Expand a GitHub "list pull request files" JSON array into path lines.
+# Includes previous_filename when present so renames cannot drop HIGH risk.
+paths_from_pr_files_json() {
+	jq -r '.[] | .filename // empty, (.previous_filename // empty)' | awk 'NF > 0'
+}
 
 # Allowlisted keys/values only. Never write raw path names or free-form PR
 # text into $GITHUB_OUTPUT (injection / workflow-command risks).
@@ -87,7 +99,9 @@ if [[ "$EVENT_NAME" != "pull_request" ]]; then
 fi
 
 files=""
-if [[ -n "${CLASSIFY_FILES:-}" ]]; then
+if [[ -n "${CLASSIFY_PR_FILES_JSON:-}" ]]; then
+	files="$(printf '%s' "$CLASSIFY_PR_FILES_JSON" | paths_from_pr_files_json)"
+elif [[ -n "${CLASSIFY_FILES:-}" ]]; then
 	files="$CLASSIFY_FILES"
 else
 	if [[ -z "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]]; then
@@ -100,7 +114,7 @@ else
 		echo "::error::PR number is missing."
 		exit 1
 	fi
-	files="$(gh api --paginate "repos/${repo}/pulls/${pr}/files" --jq '.[].filename')"
+	files="$(gh api --paginate "repos/${repo}/pulls/${pr}/files" --jq '.[] | .filename, (.previous_filename // empty)' | awk 'NF > 0')"
 fi
 
 if [[ -z "${files//[$'\t\r\n ']/}" ]]; then

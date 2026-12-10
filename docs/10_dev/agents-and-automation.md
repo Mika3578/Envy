@@ -45,13 +45,20 @@ The same script emits an advisory `risk_level` output (`low` / `normal` /
 `high`, corresponding to LOW / MEDIUM / HIGH). Classification is
 **file-path only**: PR title, body, and labels cannot lower the tier.
 Unclassified (unknown) paths count as uncertainty and raise one level
-(`low`→`normal`, `normal`→`high`). HIGH includes privileged governance /
-CI / rulesets / skills / Installer, network parsers and P2P protocol trees
+(`low`→`normal`, `normal`→`high`). For renames, both the destination
+(`.filename`) and the source (`.previous_filename`) are classified so a
+move out of a HIGH tree cannot under-classify by destination alone. HIGH
+includes privileged governance / CI / rulesets / skills / Installer,
+network parsers and P2P protocol trees
 (ED/Kad/BT/DC/G1/G2/Datagram/Neighbour/QueryHash/GGEP), crypto/auth and
 HashLib, Buffer ownership helpers, VersionChecker / UrlPolicy / handshake
 and HTTP client surfaces, DownloadTransfer engines, Remote API, archive
 plugins, Unpacker, and vendored native deps under `Services/` plus
-`vcpkg.json`. Outputs are written with an allowlisted key/value set and
+`vcpkg.json`. Paths such as general `Envy/Library*` / `UploadTransfer*` /
+`Transfers*` remain path-bucket `normal` unless matched by those HIGH
+rules or raised by uncertainty — do not treat advisory `risk_level` as a
+complete ownership/storage taxonomy until a future quality-gate design
+extends it. Outputs are written with an allowlisted key/value set and
 delimiter-safe `$GITHUB_OUTPUT` form so path names and free-form PR text
 never enter the output file. `risk_level` is **not** a Protect develop
 required context and must not fail the classify job by itself; self-tests
