@@ -117,8 +117,6 @@ function Copy-TreeFiltered
 
 $repo = (Resolve-Path -LiteralPath $RepoRoot).Path
 $platformDir = "$Configuration $Platform"   # e.g. "Release x64"
-$libGflPlat = if ($Platform -eq 'x64') { 'x64' } else { 'Win32' }
-
 if (-not $Destination)
 {
 	$Destination = Join-Path $repo 'artifacts\portable'
@@ -170,8 +168,9 @@ $serviceDlls = @(
 	@{ Src = "HashLib\$platformDir\HashLib.dll"; AlsoPlugins = $false },
 	@{ Src = "Services\SQLite\$platformDir\SQLite.dll"; AlsoPlugins = $false },
 	@{ Src = "Services\MiniUPnP\$platformDir\MiniUPnPc.dll"; AlsoPlugins = $false },
-	@{ Src = "Services\GeoIP\$platformDir\GeoIP.dll"; AlsoPlugins = $false },
-	@{ Src = "Services\LibGFL\$libGflPlat\LibGFL340.dll"; AlsoPlugins = $true }
+	@{ Src = "Services\GeoIP\$platformDir\GeoIP.dll"; AlsoPlugins = $false }
+	# LibGFL / GFL plugins are omitted from Preview 2 packages (#404): the
+	# XnView LibGFL header forbids commercial redistribution without agreement.
 )
 foreach ($dll in $serviceDlls)
 {
@@ -187,8 +186,6 @@ foreach ($dll in $serviceDlls)
 $pluginProjects = @(
 	'DocumentReader',
 	'ImageViewer',
-	'GFLImageServices',
-	'GFLLibraryBuilder',
 	'MediaImageServices',
 	'MediaLibraryBuilder',
 	'RARBuilder',
