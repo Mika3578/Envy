@@ -81,11 +81,13 @@ def find_bash(windows: bool = os.name == "nt") -> str:
         return "bash"
     candidates = []
     try:
-        # <Git>/mingw64/libexec/git-core -> <Git>
-        git_root = Path(git("--exec-path").strip()).parents[2]
+        exec_path = git("--exec-path").strip()
+    except (OSError, subprocess.CalledProcessError):
+        exec_path = ""  # no usable git here: rely on PATH below
+    parents = Path(exec_path).parents if exec_path else []
+    if len(parents) > 2:
+        git_root = parents[2]  # <Git>/mingw64/libexec/git-core -> <Git>
         candidates += [git_root / "bin" / "bash.exe", git_root / "usr" / "bin" / "bash.exe"]
-    except (OSError, IndexError, subprocess.CalledProcessError):
-        pass
     on_path = shutil.which("bash")
     if on_path:
         candidates.append(Path(on_path))
