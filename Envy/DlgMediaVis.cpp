@@ -19,6 +19,7 @@
 #include "StdAfx.h"
 #include "Settings.h"
 #include "Envy.h"
+#include "Registry.h"
 #include "DlgMediaVis.h"
 #include "CtrlMediaFrame.h"
 #include "CoolInterface.h"
