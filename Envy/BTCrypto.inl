@@ -608,21 +608,20 @@ bool CBTCrypto::ProcessHandshake(CBuffer* pInput, CBuffer* pOutput) {
 		if (pInput->m_nLength < MSE_VC_LEN + 4 + 2 + 2)
 			return true;
 
+		// CBuffer::Read() consumes what it copies; removing again would drop
+		// crypto_provide and both length fields before they are decoded.
 		BYTE vc[MSE_VC_LEN];
 		pInput->Read(vc, MSE_VC_LEN);
 		m_rc4Decrypt.Process(vc, MSE_VC_LEN);
-		pInput->Remove(MSE_VC_LEN);
 
 		BYTE provideBuf[4];
 		pInput->Read(provideBuf, 4);
 		m_rc4Decrypt.Process(provideBuf, 4);
-		pInput->Remove(4);
 		const DWORD cryptoProvide = BtMseBeDwordFromWire(provideBuf);
 
 		BYTE padCLenBuf[2];
 		pInput->Read(padCLenBuf, 2);
 		m_rc4Decrypt.Process(padCLenBuf, 2);
-		pInput->Remove(2);
 		const WORD padCLen = BtMseBeWordFromWire(padCLenBuf);
 
 		if (!BtMsePadLengthOk(padCLen))
