@@ -273,21 +273,15 @@ runs:
         SMOKE_PLATFORM: ${{ inputs.platform }}
       run: pwsh -NoProfile -File scripts/test/startup-smoke.ps1 -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -ReportPath (Join-Path $env:RUNNER_TEMP 'startup-smoke.json')
 
-    # An upgraded profile with update checks on must stay off the legacy update
-    # channel. Runs once the tree carries that policy (#535); before, the
-    # legacy checker is expected to contact sf.net, so the step is NOT_RUN.
+    # An upgraded profile with update checks on must stay off the legacy
+    # update channel. The policy landed in #638.
     - name: Startup smoke test, legacy update profile (Release, advisory)
       if: ${{ inputs.run-tests == 'true' && inputs.configuration == 'Release' }}
       continue-on-error: true
       shell: pwsh
       env:
         SMOKE_PLATFORM: ${{ inputs.platform }}
-      run: |
-        if (-not (Select-String -LiteralPath Envy/Settings.cpp -Pattern 'VersionCheckForceDisableStoredAutoCheck' -Quiet)) {
-          Write-Host '::notice::NOT_RUN: this tree does not disable the legacy update channel yet (#535)'
-          exit 0
-        }
-        pwsh -NoProfile -File scripts/test/startup-smoke.ps1 -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario legacy-update-profile -ReportPath (Join-Path $env:RUNNER_TEMP 'startup-smoke-legacy-update.json')
+      run: pwsh -NoProfile -File scripts/test/startup-smoke.ps1 -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario legacy-update-profile -ReportPath (Join-Path $env:RUNNER_TEMP 'startup-smoke-legacy-update.json')
 
     # A private torrent must not take peers from local service discovery
     # (BEP 27/BEP 14), checked over the loopback only. Runs once the tree

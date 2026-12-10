@@ -69,8 +69,8 @@ from, then uploads `startup-smoke.json` and the log. When elevated it also
 records, per run, the names the tested process resolves (DNS-Client log) and
 the connections it attempts (Filtering Platform audit), fails on a host
 matching the forbidden list (getenvy.com and the legacy update hosts) or on
-an attempt the firewall let through, and restores both settings. Once the tree
-disables the legacy update channel (#535), a second run seeds an upgraded
+an attempt the firewall let through, and restores both settings. With the
+legacy update channel disabled by #638, a second scenario seeds an upgraded
 profile with update checks on and checks they end off without contacting a
 legacy update host (`startup-smoke-legacy-update.json`). Once the tree gates
 local service discovery for private torrents (#548), a third run opens a
@@ -83,6 +83,7 @@ Use the small `startup-smoke-evidence-<platform>-Release` artifact to inspect
 the provenance manifest and scenario JSON reports. The release artifact also
 contains the reports and the runtime and setup binaries used to verify their
 SHA-256 digests.
+
 It refuses to run where a real Envy profile exists. A PASS proves startup and
 shutdown, and for the third run that one discovery source stays closed to a
 private torrent; it covers no other network or protocol behavior and never
