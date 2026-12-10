@@ -1592,6 +1592,7 @@
 #define IDS_FOLDER_SCAN_RUNNING 20903
 #define IDS_FOLDER_SCAN_NO_WORKER 20904
 #define IDS_FOLDER_SCAN_FAILED 20905
+#define IDS_UPGRADE_DISABLED 20906
 #define ID_TAB_HOME                     40001
 #define ID_TAB_CONNECT                  40002
 #define ID_TAB_TRANSFERS                40003

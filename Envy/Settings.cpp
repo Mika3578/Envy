@@ -26,6 +26,7 @@
 #include "Ed2kKadSettingsPolicy.h"
 #include "DcHublistSources.h"
 #include "TransferSettingsLimits.h"
+#include "VersionCheckPolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -128,8 +129,7 @@ void CSettings::Load()
 
 	Add( L"VersionCheck", L"NextCheck", &VersionCheck.NextCheck, 0 );
 	Add( L"VersionCheck", L"Quote", &VersionCheck.Quote );
-	Add( L"VersionCheck", L"UpdateCheck", &VersionCheck.UpdateCheck, true );
-//	Add( L"VersionCheck", L"UpdateCheckURL", &VersionCheck.UpdateCheckURL, UPDATE_URL );
+	Add(L"VersionCheck", L"UpdateCheck", &VersionCheck.UpdateCheck, false);
 	Add( L"VersionCheck", L"UpgradeFile", &VersionCheck.UpgradeFile );
 	Add( L"VersionCheck", L"UpgradePrompt", &VersionCheck.UpgradePrompt );
 	Add( L"VersionCheck", L"UpgradeSHA1", &VersionCheck.UpgradeSHA1 );
@@ -927,6 +927,8 @@ void CSettings::SmartUpgrade()
 	sOldHubList += L"dchublist.com/hublist.xml.bz2";
 	if (DC.HubListURL.CompareNoCase(sOldHubList) == 0)
 		DC.HubListURL = L"https://dchublist.org/hublist.xml.bz2";
+
+	DisableLegacyVersionCheck(VersionCheck);
 
 	// A persisted lookup may predate the retired domain policy.
 	auto ClearUnsafeBitprintsURL = [](CString& sURL)

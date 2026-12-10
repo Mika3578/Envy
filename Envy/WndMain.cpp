@@ -1451,6 +1451,13 @@ LRESULT CMainWnd::OnHandleCollection(WPARAM wParam, LPARAM /*lParam*/)
 
 LRESULT CMainWnd::OnVersionCheck(WPARAM wParam, LPARAM /*lParam*/)
 {
+	if (!VersionCheckNetworkRequestsAllowed())
+	{
+		if (wParam == VC_DISABLED)
+			MsgBox(IDS_UPGRADE_DISABLED, MB_ICONINFORMATION);
+		return 0;
+	}
+
 	if ( wParam == VC_MESSAGE_AND_CONFIRM && ! VersionChecker.m_sMessage.IsEmpty() )
 		MsgBox( VersionChecker.m_sMessage, MB_ICONINFORMATION );
 
