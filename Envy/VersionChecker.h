@@ -19,6 +19,7 @@
 #pragma once
 
 #include "HttpRequest.h"
+#include "VersionCheckPolicy.h"
 
 class CLibraryFile;
 
@@ -50,7 +51,7 @@ public:
 
 	inline bool IsUpgradeAvailable() const noexcept
 	{
-		return ! Settings.VersionCheck.UpgradePrompt.IsEmpty();
+		return VersionCheckNetworkRequestsAllowed() && !Settings.VersionCheck.UpgradePrompt.IsEmpty();
 	}
 
 	inline bool IsVerbose() const noexcept
@@ -71,5 +72,6 @@ enum VERSION_CHECK	// WM_VERSIONCHECK message wParam argument
 {
 	VC_MESSAGE_AND_CONFIRM = 0, // Show message and then ask to download new version
 	VC_CONFIRM = 1,				// Ask to download new version
-	VC_UPGRADE = 2				// Ask then start upgrading of already downloaded installer
+	VC_UPGRADE = 2,             // Ask then start upgrading of already downloaded installer
+	VC_DISABLED = 3             // A manual check was requested, but no secure updater is available
 };
