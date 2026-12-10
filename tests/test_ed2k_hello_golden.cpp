@@ -56,7 +56,7 @@ static const DWORD kEd2kVersion = ED2K_VERSION;	// 0x3D
 static const DWORD kSoftwareVersion = 0x50080000u;	// client 80, 4.0
 // Honest MiscOptions from current advertise helpers + SendHello constants.
 // Compression nibble = ED2K_VERSION_COMPRESSION (1) — frozen, decision later.
-static const DWORD kMiscOptions1 = 0x12102211u;
+static const DWORD kMiscOptions1 = 0x12103211u;
 static const DWORD kMiscOptions2 = 0x00000C10u;
 
 static Ed2kHelloWireInput make_nominal_input(BOOL bHello)
@@ -160,8 +160,8 @@ static const BYTE kExpectedHelloCommonBody[] =
 	// CT_UDPPORTS = 4662
 	0x03, 0x01, 0x00, 0xF9, 0x36, 0x12, 0x00, 0x00,
 
-	// CT_FEATUREVERSIONS / MiscOptions1 = 0x12102211
-	0x03, 0x01, 0x00, 0xFA, 0x11, 0x22, 0x10, 0x12,
+	// CT_FEATUREVERSIONS / MiscOptions1 = 0x12103211
+	0x03, 0x01, 0x00, 0xFA, 0x11, 0x32, 0x10, 0x12,
 
 	// CT_MOREFEATUREVERSIONS / MiscOptions2 = 0x00000C10
 	0x03, 0x01, 0x00, 0xFE, 0x10, 0x0C, 0x00, 0x00,
@@ -238,7 +238,7 @@ static bool test_vector_c_miscoptions_match_capability_helpers()
 		2,						// ED2K_VERSION_UDP
 		1,						// ED2K_VERSION_COMPRESSION (frozen — see TODO)
 		Ed2kSecureIdentAdvertisedVersion(),
-		2,						// ED2K_VERSION_SOURCEEXCHANGE
+		3,						// ED2K_VERSION_SOURCEEXCHANGE
 		2,						// ExtendedRequest (SendHello min with ED2K_VERSION_EXTENDEDREQUEST)
 		1,						// ED2K_VERSION_COMMENTS
 		TRUE );					// Preview
@@ -267,7 +267,7 @@ static bool test_vector_c_miscoptions_match_capability_helpers()
 		&& ( ( nOpt1 >> 28 ) & 0x01 ) == 1			// Unicode
 		&& ( ( nOpt1 >> 24 ) & 0x0F ) == 2			// UDP
 		&& ( ( nOpt1 >> 20 ) & 0x0F ) == 1			// Compression (frozen)
-		&& ( ( nOpt1 >> 12 ) & 0x0F ) == 2			// SourceEx
+		&& ( ( nOpt1 >> 12 ) & 0x0F ) == 3			// SourceEx
 		&& ( ( nOpt1 >> 8 ) & 0x0F ) == 2			// ExtReq
 		&& ( ( nOpt1 >> 4 ) & 0x0F ) == 1			// Comments
 		&& ( nOpt1 & 0x01 ) == 1						// Preview

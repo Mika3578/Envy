@@ -3280,9 +3280,13 @@ BOOL CEDClient::OnSourceRequest2(CEDPacket* pPacket)
 		{
 			CDownloadSource* pSource = pDownload->GetNext( posSource );
 
-			if (pSource->m_nProtocol == PROTOCOL_ED2K && pSource->m_bReadContent)
+			// eMule/aMule classic SX answers omit LowID/push sources; hybrid
+			// conversion is defined for HighID addresses only.
+			if (pSource->m_nProtocol == PROTOCOL_ED2K && pSource->m_bReadContent
+				&& !pSource->m_bPushOnly)
 			{
-				pReply->WriteLongLE(pSource->m_pAddress.S_un.S_addr);
+				pReply->WriteLongLE(Ed2kSourceEx2ClientIdToWire(
+					pSource->m_pAddress.S_un.S_addr, nAnswerVersion));
 				pReply->WriteShortLE(pSource->m_nPort);
 				pReply->WriteLongLE(pSource->m_pServerAddress.S_un.S_addr);
 				pReply->WriteShortLE((WORD)pSource->m_nServerPort);
@@ -3369,7 +3373,7 @@ BOOL CEDClient::OnSourceAnswer2(CEDPacket* pPacket)
 
 		for (WORD i = 0; i < nCount; ++i)
 		{
-			DWORD nClientID = pPacket->ReadLongLE();
+			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(pPacket->ReadLongLE(), nVersion);
 			WORD nClientPort = pPacket->ReadShortLE();
 			DWORD nServerIP = pPacket->ReadLongLE();
 			WORD nServerPort = pPacket->ReadShortLE();
