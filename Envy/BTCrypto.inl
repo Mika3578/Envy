@@ -454,9 +454,8 @@ bool CBTCrypto::ProcessHandshake(CBuffer* pInput, CBuffer* pOutput) {
 		m_rc4Encrypt.Process(block, MSE_VC_LEN);
 		pOutput->Add(block, MSE_VC_LEN);
 
-		// crypto_provide (4 bytes: we support RC4 and plaintext)
-		DWORD provide = MSE_CRYPTO_RC4 | MSE_CRYPTO_PLAIN;
-		memcpy(block, &provide, 4);
+		// crypto_provide (4 bytes, big-endian per MSE: we support RC4 and plaintext)
+		BtMseBeDwordToWire(MSE_CRYPTO_RC4 | MSE_CRYPTO_PLAIN, block);
 		m_rc4Encrypt.Process(block, 4);
 		pOutput->Add(block, 4);
 
@@ -499,7 +498,7 @@ bool CBTCrypto::ProcessHandshake(CBuffer* pInput, CBuffer* pOutput) {
 		BYTE selectBuf[4];
 		if (!pInput->Read(selectBuf, 4)) return true;
 		m_rc4Decrypt.Process(selectBuf, 4);
-		memcpy(&m_nCryptoMethod, selectBuf, 4);
+		m_nCryptoMethod = BtMseBeDwordFromWire(selectBuf);
 
 		// Read len(Pad_D)
 		BYTE padDLenBuf[2];
@@ -618,8 +617,7 @@ bool CBTCrypto::ProcessHandshake(CBuffer* pInput, CBuffer* pOutput) {
 		pInput->Read(provideBuf, 4);
 		m_rc4Decrypt.Process(provideBuf, 4);
 		pInput->Remove(4);
-		DWORD cryptoProvide;
-		memcpy(&cryptoProvide, provideBuf, 4);
+		const DWORD cryptoProvide = BtMseBeDwordFromWire(provideBuf);
 
 		BYTE padCLenBuf[2];
 		pInput->Read(padCLenBuf, 2);
@@ -709,7 +707,7 @@ bool CBTCrypto::SendResponderCryptoSelect(CBuffer* pOutput)
 	m_rc4Encrypt.Process(block, MSE_VC_LEN);
 	pOutput->Add(block, MSE_VC_LEN);
 
-	memcpy(block, &m_nCryptoMethod, 4);
+	BtMseBeDwordToWire(m_nCryptoMethod, block);
 	m_rc4Encrypt.Process(block, 4);
 	pOutput->Add(block, 4);
 
