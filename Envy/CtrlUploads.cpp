@@ -116,7 +116,7 @@ BEGIN_MESSAGE_MAP(CUploadsCtrl, CWnd)
         , m_nSortColumn(-1)
         , m_bSortAscending(TRUE)
     {
-}
+    }
 
 //////////////////////////////////////////////////////////////////////////////
 // CUploadsCtrl operations
