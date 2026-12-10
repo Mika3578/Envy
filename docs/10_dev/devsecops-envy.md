@@ -360,6 +360,20 @@ specialized infrastructure or sustained triage. Decisions are proposed, not poli
   #647 and #646 have separate maintainer decisions. Governance/evidence
   candidates and portable pilots can wait without blocking a release decision.
 
+### Follow-up on the audited heads
+
+[#650][qa-650] at `cb3f3a02` removes the four-byte guard and adds a
+compatibility test. It checks golden little-endian bytes and both
+producer/consumer paths using extracted production statements. An isolated
+GCC run passed with the existing readers and failed when both extracted
+readers were restricted to four bytes. Windows execution on that head
+remains to be verified.
+
+The [canonical review skill](../../.agents/skills/envy-code-review/SKILL.md)
+incorporates the behavioural evidence requirements from [#648][qa-648].
+The PR template points to that skill. The evidence procedure uses advisory
+classification and leaves the approval policy to its existing owners.
+
 [qa-tip]: https://github.com/Mika3578/Envy/commit/9bae5633f74234defbc5f25c835463e01da09309
 [qa-tip-build]: https://github.com/Mika3578/Envy/actions/runs/48499135399
 [qa-tip-ql]: https://github.com/Mika3578/Envy/actions/runs/48499135068

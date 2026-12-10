@@ -9,8 +9,9 @@ Judge the diff against root `AGENTS.md`, especially *Review guidelines*.
 
 ## Procedure
 
-1. Read the PR body, the diff and the changed files around each hunk; read a
-   caller or a test before claiming a defect.
+1. Read the PR body, the diff and the changed files around each hunk.
+   Trace changed callers and callees, ownership, state transitions and
+   early returns before judging a behavioural change.
 2. Classify the risk (below) and check the evidence the risk requires.
 3. Report each finding with file:line, severity (P0 breaks build, data or
    security; P1 likely bug or missing required evidence; P2 optional) and a
@@ -31,16 +32,33 @@ Judge the diff against root `AGENTS.md`, especially *Review guidelines*.
 - **Low**: other `docs/**`, `Languages/**`, `changelog.d/**`,
   `.github/ISSUE_TEMPLATE/**`.
 
+Use the classifier output when available. Map `low`, `normal` and `high` to
+Low, Medium and High. Review at the highest applicable tier, including the
+author's declaration and any uncertainty found in context. The classifier
+output is advisory.
+
 ## Evidence required
 
+- Bind each applicable control to the reviewed head. For a build that
+  checks out a different commit, record the base, built SHA and artifact
+  when applicable. Use PASS, FAIL, NOT_RUN or N/A and explain NOT_RUN and
+  N/A. Draft deferrals, skipped jobs and neutral conclusions do not prove
+  execution.
 - Packet parsing and input validation: a regression test with boundary and
   malformed cases.
-- Protocol or networking behaviour: a regression test or a reference
-  comparison, or `Wire-format impact: none` with the reason.
+- Protocol or networking behaviour: test the changed behaviour and compare
+  wire compatibility with the specification or a pinned reference client.
+  `Wire-format impact: none` explains compatibility only. Exercise the
+  production object when it owns state, checking invariants on success and
+  failure. A helper test covers only the helper's contract.
 - Crypto, auth, threading, locking, lifetime: targeted tests or an explicit
   validation of that risk; `Wire-format impact: none` does not cover them.
 - Workflows, settings, installer: no permission growth, secret exposure or
   weakened protection; pinned actions.
+- For High and Governance changes, record an independent check of the
+  relevant failure paths and assumptions. For a regression test, use a
+  prior revision or a controlled negative case when practical and retain
+  both results.
 
 ## Review state
 
