@@ -171,9 +171,9 @@ void CBigInt768::MulMod(const CBigInt768& other, const CBigInt768& mod, CBigInt7
 		for (int i = 0; i < 24; i++) {
 			int dstIdx = 49 - 24 + i - wordShift;
 			if (dstIdx >= 0 && dstIdx < 49) {
-				shifted_mod[dstIdx] |= mod.data[i] >> bitShift;
+				shifted_mod[dstIdx] |= mod.data[i] << bitShift;
 				if (bitShift > 0 && dstIdx - 1 >= 0)
-					shifted_mod[dstIdx - 1] |= mod.data[i] << (32 - bitShift);
+					shifted_mod[dstIdx - 1] |= mod.data[i] >> (32 - bitShift);
 			}
 		}
 	}
