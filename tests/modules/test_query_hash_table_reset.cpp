@@ -29,6 +29,12 @@ struct QhtFixture
 	int nGroupMembership = 0;
 	int nLeaveCalls = 0;
 	int nEnterCalls = 0;
+	DWORD nLeaveHash = 0;
+	DWORD nLeaveBits = 0;
+	bool bLeaveSawPopulated = false;
+	DWORD nEnterHash = 0;
+	DWORD nEnterBits = 0;
+	bool bEnterAllOnes = false;
 
 	~QhtFixture()
 	{
@@ -51,16 +57,35 @@ struct QhtFixture
 		};
 	}
 
+	static bool BitmapAllOnes(const BYTE* p, DWORD nSlots)
+	{
+		if (!p || nSlots == 0)
+			return false;
+		const size_t nBytes = (nSlots + 31u) / 8u;
+		for (size_t i = 0; i < nBytes; ++i)
+		{
+			if (p[i] != 0xFF)
+				return false;
+		}
+		return true;
+	}
+
 	static void Leave(void* pCtx)
 	{
 		auto* self = static_cast<QhtFixture*>(pCtx);
 		++self->nLeaveCalls;
+		self->nLeaveHash = self->nHash;
+		self->nLeaveBits = self->nBits;
+		self->bLeaveSawPopulated = self->pHash && !BitmapAllOnes(self->pHash, self->nHash);
 	}
 
 	static void Enter(void* pCtx)
 	{
 		auto* self = static_cast<QhtFixture*>(pCtx);
 		++self->nEnterCalls;
+		self->nEnterHash = self->nHash;
+		self->nEnterBits = self->nBits;
+		self->bEnterAllOnes = BitmapAllOnes(self->pHash, self->nHash);
 	}
 
 	bool ApplyReset(DWORD nHashSize, BYTE nInfinityIn, QhtAllocFn pfnAlloc = nullptr)
@@ -313,9 +338,14 @@ static bool test_grouped_membership_roundtrip_on_success()
 		return false;
 	if (fx.nLeaveCalls != 1 || fx.nEnterCalls != 1 || fx.nGroupMembership != 1)
 		return false;
+
+	// Populate one slot so Leave must observe the old (non-ones) bitmap/dims.
+	fx.pHash[0] = 0xFE;
 	if (!fx.ApplyReset(128, 1))
 		return false;
 	return fx.nLeaveCalls == 2 && fx.nEnterCalls == 2 && fx.nGroupMembership == 1
+		&& fx.nLeaveHash == 64 && fx.nLeaveBits == 6 && fx.bLeaveSawPopulated
+		&& fx.nEnterHash == 128 && fx.nEnterBits == 7 && fx.bEnterAllOnes
 		&& fx.InvariantsHold();
 }
 

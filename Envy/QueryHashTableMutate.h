@@ -13,6 +13,7 @@
 #include "PacketLengthValidate.h"
 
 #include <cstring>
+#include <memory>
 
 // Reference view of CQueryHashTable fields (or EnvyTests locals). Mutations
 // write through to the real object so QueryHashMaster.Add sees a live bitmap.
@@ -50,14 +51,15 @@ inline bool QhtApplyReset(QhtMutableTable& table, DWORD nHashSize, BYTE nInfinit
 	if (!QhtResetTableSizeBits(nHashSize, nBits))
 		return false;
 
-	BYTE* pNewHash = nullptr;
+	std::unique_ptr<BYTE[]> pNewHash;
 	const bool bResize = (!table.pHash || nHashSize != table.nHash);
 	if (bResize)
 	{
 		QhtAllocFn pfn = pfnAlloc ? pfnAlloc : &QhtDefaultAlloc;
-		pNewHash = pfn((nHashSize + 31u) / 8u);
-		if (!pNewHash)
+		BYTE* const pRaw = pfn((nHashSize + 31u) / 8u);
+		if (!pRaw)
 			return false;
+		pNewHash.reset(pRaw);
 	}
 
 	if (table.bGrouped && table.nGroupMembership != 0)
@@ -70,7 +72,7 @@ inline bool QhtApplyReset(QhtMutableTable& table, DWORD nHashSize, BYTE nInfinit
 	if (bResize)
 	{
 		delete[] table.pHash;
-		table.pHash = pNewHash;
+		table.pHash = pNewHash.release();
 		table.nHash = nHashSize;
 		table.nBits = nBits;
 	}

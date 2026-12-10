@@ -54,9 +54,31 @@ public:
 	int nAddCalls = 0;
 	int nRemoveCalls = 0;
 	CQueryHashGroup group;
+	DWORD nRemoveHash = 0;
+	DWORD nRemoveBits = 0;
+	bool bRemoveSawPopulated = false;
+	DWORD nAddHash = 0;
+	DWORD nAddBits = 0;
+	bool bAddAllOnes = false;
+
+	static bool BitmapAllOnes(const CQueryHashTable* pTable)
+	{
+		if (!pTable || !pTable->m_pHash || pTable->m_nHash == 0)
+			return false;
+		const size_t nBytes = (pTable->m_nHash + 31u) / 8u;
+		for (size_t i = 0; i < nBytes; ++i)
+		{
+			if (pTable->m_pHash[i] != 0xFF)
+				return false;
+		}
+		return true;
+	}
 
 	void Add(CQueryHashTable* pTable)
 	{
+		nAddHash = pTable->m_nHash;
+		nAddBits = pTable->m_nBits;
+		bAddAllOnes = BitmapAllOnes(pTable);
 		group.m_nHash = pTable->m_nHash;
 		pTable->m_pGroup = &group;
 		++nAddCalls;
@@ -66,6 +88,9 @@ public:
 	{
 		if (pTable->m_pGroup == nullptr)
 			return;
+		nRemoveHash = pTable->m_nHash;
+		nRemoveBits = pTable->m_nBits;
+		bRemoveSawPopulated = !BitmapAllOnes(pTable);
 		pTable->m_pGroup = nullptr;
 		++nRemoveCalls;
 	}
@@ -165,6 +190,7 @@ static bool test_production_applyreset_valid_updates_membership()
 
 	if (!table.ApplyReset(64, 1))
 		return false;
+	table.m_pHash[0] = 0xFE; // populated old bitmap for Leave to observe
 	QueryHashMaster.Add(&table);
 	const int nRemoveBefore = QueryHashMaster.nRemoveCalls;
 	const int nAddBefore = QueryHashMaster.nAddCalls;
@@ -173,10 +199,15 @@ static bool test_production_applyreset_valid_updates_membership()
 		return false;
 
 	// Successful resize while grouped: Remove then Add around the mutation.
+	// Leave must see old dims + populated bitmap; Enter sees new cleared table.
 	return table.m_pHash != nullptr && table.m_nHash == 128 && table.m_nBits == 7
 		&& table.m_nInfinity == 2 && table.m_pGroup != nullptr
 		&& QueryHashMaster.nRemoveCalls == nRemoveBefore + 1
 		&& QueryHashMaster.nAddCalls == nAddBefore + 1
+		&& QueryHashMaster.nRemoveHash == 64 && QueryHashMaster.nRemoveBits == 6
+		&& QueryHashMaster.bRemoveSawPopulated
+		&& QueryHashMaster.nAddHash == 128 && QueryHashMaster.nAddBits == 7
+		&& QueryHashMaster.bAddAllOnes
 		&& BitmapAllOnes(table) && table.m_bLive == false && table.m_nCount == 0
 		&& table.m_pBuffer->m_nLength == 0;
 }
