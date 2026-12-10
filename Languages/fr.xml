@@ -2970,7 +2970,7 @@
 	<string id="20273" text="Reprise du téléchargement de « %s »."/>
 	<string id="20275" text="Demande de plus de sources pour le téléchargement de « %s » sur %i connexion(s)..."/>
 	<string id="20276" text="Impossible de rechercher plus de sources pour le téléchargement de « %s » car il n'y a pas de connexion au réseau."/>
-	<string id="20277" text="L'hôte de téléchargement %s est occupé, attente dans la file à la position #%i."/>
+	<string id="20277" text="L'hôte de téléchargement %s est occupé, attente dans la file à la position #%i (« %s »)."/>
 	<!--string id="20278" text="Impossible de résoudre « %s »."-->
 	<string id="20280" text="Le « tiger-tree » de l'hôte de téléchargement est corrompu ou inconsistant, on l'ignore."/>
 	<string id="20281" text="La valeur à la racine du « tiger-tree » de l'hôte de téléchargement ne correspond pas à celle attendue."/>
