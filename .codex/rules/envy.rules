@@ -8,11 +8,12 @@ prefix_rule(
     match = ["gh pr merge 1 --squash"],
     not_match = ["gh pr ready 1", "gh pr view 1"],
 )
+# Codex compares argv tokens literally: list each spelling of the script path.
 prefix_rule(
-    pattern = [["python3", "python"], ".github/scripts/merge-train.py", ["run", "attest"]],
+    pattern = [["python3", "python"], [".github/scripts/merge-train.py", "./.github/scripts/merge-train.py"], ["run", "attest"]],
     decision = "prompt",
     justification = "The merge train merges and attests runtime tests for the maintainer; the operator confirms.",
-    match = ["python3 .github/scripts/merge-train.py run --order 1 --execute", "python .github/scripts/merge-train.py attest --pr 1"],
+    match = ["python3 .github/scripts/merge-train.py run --order 1 --execute", "python3 ./.github/scripts/merge-train.py run --order 1 --execute", "python .github/scripts/merge-train.py attest --pr 1"],
     not_match = ["python3 .github/scripts/merge-train.py plan --order 1"],
 )
 prefix_rule(
