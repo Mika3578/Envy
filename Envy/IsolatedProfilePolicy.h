@@ -95,7 +95,7 @@ inline const wchar_t* IsolatedProfileTrimQuotes(const wchar_t* psz, wchar_t* psz
 	if (!psz || !pszScratch || nScratch < 2)
 		return psz;
 	size_t nLen = IsolatedProfileBoundedLength(psz, ISOLATED_PROFILE_PATH_MAX);
-	if (nLen >= ISOLATED_PROFILE_PATH_MAX && psz[nLen] != 0)
+	if (nLen == ISOLATED_PROFILE_PATH_MAX)
 		return psz;
 	if (nLen >= 2 &&
 	    ((psz[0] == L'"' && psz[nLen - 1] == L'"') ||
@@ -111,18 +111,14 @@ inline const wchar_t* IsolatedProfileTrimQuotes(const wchar_t* psz, wchar_t* psz
 	return psz;
 }
 
-// Accept "-profile", "/profile", "profile=dir", or a bare path after the flag.
-inline bool IsolatedProfileParseEqualsArg(const wchar_t* pszFlag, wchar_t* pszOut, size_t nOut)
+// Return the argument even when it is empty or too long, so resolution can reject it.
+inline const wchar_t* IsolatedProfilePathAfterEquals(const wchar_t* pszFlag)
 {
-	if (!pszFlag || !pszOut || nOut == 0)
-		return false;
-	pszOut[0] = 0;
-	const wchar_t* pszEq = wcschr(pszFlag, L'=');
-	if (!pszEq || pszEq == pszFlag)
-		return false;
-	if (_wcsnicmp(pszFlag, L"profile", 7) != 0 || (pszEq - pszFlag) != 7)
-		return false;
-	return IsolatedProfileCopyTrunc(pszOut, nOut, pszEq + 1);
+	constexpr wchar_t szPrefix[] = L"profile=";
+	constexpr size_t nPrefix = sizeof(szPrefix) / sizeof(wchar_t) - 1;
+	if (!pszFlag || _wcsnicmp(pszFlag, szPrefix, nPrefix) != 0)
+		return nullptr;
+	return pszFlag + nPrefix;
 }
 
 inline bool IsolatedProfileIsProfileFlag(const wchar_t* pszFlag)
@@ -266,6 +262,8 @@ inline bool IsolatedProfileResolve(
 
 	if (!pszProfileArg || pszProfileArg[0] == 0)
 		return IsolatedProfileSetError(pDecision, L"The /profile switch requires a directory path.");
+	if (IsolatedProfileBoundedLength(pszProfileArg, ISOLATED_PROFILE_PATH_MAX) == ISOLATED_PROFILE_PATH_MAX)
+		return IsolatedProfileSetError(pDecision, L"The /profile path is too long.");
 
 	wchar_t szQuoted[ISOLATED_PROFILE_PATH_MAX];
 	const wchar_t* pszTrimmed = IsolatedProfileTrimQuotes(pszProfileArg, szQuoted, ISOLATED_PROFILE_PATH_MAX);

@@ -109,6 +109,7 @@ CAppCommandLineInfo::CAppCommandLineInfo()
     , m_bHelp(FALSE)
     , m_bWait(FALSE)
     , m_bNoSplash(FALSE)
+    , m_bNoSkin(FALSE)
     , m_bNoAlphaWarning(FALSE)
     , m_bNoLibrary(FALSE)
     , m_bNoDownloads(FALSE)
@@ -132,18 +133,18 @@ void CAppCommandLineInfo::ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLa
 
 	if ( bFlag )
 	{
-		wchar_t szEqualsPath[ISOLATED_PROFILE_PATH_MAX];
-		if (IsolatedProfileParseEqualsArg(pszParam, szEqualsPath, ISOLATED_PROFILE_PATH_MAX))
+		m_bExpectProfilePath = FALSE;
+		if (const wchar_t* pszEqualsPath = IsolatedProfilePathAfterEquals(pszParam))
 		{
 			m_bProfile = TRUE;
-			m_bExpectProfilePath = FALSE;
-			m_sProfilePath = szEqualsPath;
+			m_sProfilePath = pszEqualsPath;
 			return;
 		}
 		if (IsolatedProfileIsProfileFlag(pszParam))
 		{
 			m_bProfile = TRUE;
 			m_bExpectProfilePath = TRUE;
+			m_sProfilePath.Empty();
 			return;
 		}
 		if ( _wcsicmp( pszParam, L"tray" ) == 0 )	// lstrcmpi()
@@ -164,7 +165,7 @@ void CAppCommandLineInfo::ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLa
 		}
 		if ( _wcsicmp( pszParam, L"noskin" ) == 0 )
 		{
-			ClearSkins();
+			m_bNoSkin = TRUE;
 			return;
 		}
 		if ( _wcsicmp( pszParam, L"nolib" ) == 0 || _wcsicmp( pszParam, L"nolibrary" ) == 0 )
@@ -940,6 +941,8 @@ BOOL CEnvyApp::KeepAlive()
 BOOL CEnvyApp::ParseCommandLine()
 {
 	CWinApp::ParseCommandLine( m_cmdInfo );
+	if (m_cmdInfo.m_bNoSkin && !m_cmdInfo.m_bProfile)
+		ClearSkins();
 
 	if ( m_cmdInfo.m_bHelp )
 	{
@@ -978,6 +981,15 @@ BOOL CEnvyApp::ParseCommandLine()
 		return FALSE;
 	}
 
+	const bool bRegistrationCommand = m_cmdInfo.m_nShellCommand == CCommandLineInfo::AppUnregister ||
+	                                  m_cmdInfo.m_nShellCommand == CCommandLineInfo::AppRegister;
+	if (m_cmdInfo.m_bProfile && bRegistrationCommand)
+	{
+		AfxMessageBox(L"The /profile switch cannot be combined with registration commands.",
+		              MB_ICONEXCLAMATION | MB_OK);
+		return FALSE;
+	}
+
 	IsolatedProfileDecision oProfile;
 	if (!IsolatedProfileResolve(m_cmdInfo.m_bProfile != FALSE,
 	                            m_cmdInfo.m_sProfilePath, &oProfile))
@@ -1008,8 +1020,7 @@ BOOL CEnvyApp::ParseCommandLine()
 
 	AfxSetPerUserRegistration( m_cmdInfo.m_bRegisterPerUser || ! IsRunAsAdmin() );
 
-	if ( m_cmdInfo.m_nShellCommand == CCommandLineInfo::AppUnregister ||
-		 m_cmdInfo.m_nShellCommand == CCommandLineInfo::AppRegister )
+	if (bRegistrationCommand)
 	{
 		m_cmdInfo.m_bRunEmbedded = TRUE;	// Suppress dialog
 
@@ -1105,6 +1116,9 @@ BOOL CEnvyApp::ParseCommandLine()
 
 	if ( m_cmdInfo.m_bWait )
 		Sleep( 1000 );	// Wait for other instance complete exit
+
+	if (m_bIsolatedProfile && m_cmdInfo.m_bNoSkin)
+		ClearSkins();
 
 	return TRUE;		// Continue Envy execution
 }

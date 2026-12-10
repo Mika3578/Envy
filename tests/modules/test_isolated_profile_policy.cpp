@@ -121,16 +121,30 @@ static bool test_profile_flag_missing_path_errors()
 
 static bool test_profile_equals_flag_parser()
 {
-	wchar_t szPath[ISOLATED_PROFILE_PATH_MAX];
-	if ( ! IsolatedProfileParseEqualsArg( L"profile=C:\\Temp\\P", szPath, ISOLATED_PROFILE_PATH_MAX ) )
-		return false;
-	if ( wcscmp( szPath, L"C:\\Temp\\P" ) != 0 )
-		return false;
-	if ( IsolatedProfileParseEqualsArg( L"tray", szPath, ISOLATED_PROFILE_PATH_MAX ) )
-		return false;
-	return IsolatedProfileIsProfileFlag( L"profile" ) &&
+	const wchar_t* pszPath = IsolatedProfilePathAfterEquals( L"PROFILE=C:\\Temp\\P" );
+	const wchar_t* pszEmptyPath = IsolatedProfilePathAfterEquals( L"profile=" );
+	return pszPath && wcscmp( pszPath, L"C:\\Temp\\P" ) == 0 &&
+		pszEmptyPath && *pszEmptyPath == 0 &&
+		! IsolatedProfilePathAfterEquals( L"tray" ) &&
+		! IsolatedProfilePathAfterEquals( L"profile" ) &&
+		IsolatedProfileIsProfileFlag( L"profile" ) &&
 		IsolatedProfileIsProfileFlag( L"PROFILE" ) &&
 		! IsolatedProfileIsProfileFlag( L"profiles" );
+}
+
+static bool test_profile_overlong_equals_path_errors()
+{
+	const std::wstring arg = L"profile=" + std::wstring( ISOLATED_PROFILE_PATH_MAX, L'x' );
+	const wchar_t* pszPath = IsolatedProfilePathAfterEquals( arg.c_str() );
+	if ( ! pszPath )
+		return false;
+
+	IsolatedProfileDecision decision;
+	ResetCreateProbe();
+	const bool ok = IsolatedProfileResolve( true, pszPath, &decision, FakeCreateOk );
+	return ! ok &&
+		decision.status == IsolatedProfileStatus::Error &&
+		! g_createCalled;
 }
 
 void register_isolated_profile_policy_tests(TestSuite& suite)
@@ -141,6 +155,7 @@ void register_isolated_profile_policy_tests(TestSuite& suite)
 	suite.add_test( "isolated_profile_create_fail", test_profile_present_create_failure );
 	suite.add_test( "isolated_profile_missing_path", test_profile_flag_missing_path_errors );
 	suite.add_test( "isolated_profile_flag_parse", test_profile_equals_flag_parser );
+	suite.add_test( "isolated_profile_overlong_equals_path", test_profile_overlong_equals_path_errors );
 }
 
 ENVY_REGISTER_TEST_MODULE( register_isolated_profile_policy_tests );
