@@ -19,7 +19,7 @@ import os
 import re
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -236,7 +236,7 @@ def check_file(root: Path, rel: str, tracked: set[str], dirs: set[str],
         cache: dict[str, set[str]]) -> list[str]:
     errors = []
     text = read_text(root / rel)
-    base = Path(rel).parent
+    base = PurePosixPath(rel).parent  # git and Markdown separate with '/'
     for number, target in link_targets(text):
         target = target.strip("<>").strip()
         if not target or SCHEME_RE.match(target) or target.startswith("//"):
@@ -247,7 +247,7 @@ def check_file(root: Path, rel: str, tracked: set[str], dirs: set[str],
         path_part = unquote(path_part.split("?", 1)[0])
         if path_part:
             if path_part.startswith("/"):
-                resolved = Path(path_part.lstrip("/"))
+                resolved = PurePosixPath(path_part.lstrip("/"))
             else:
                 resolved = base / path_part
             parts: list[str] = []
@@ -280,7 +280,7 @@ def check_file(root: Path, rel: str, tracked: set[str], dirs: set[str],
 
 def run(root: Path, only: list[str] | None = None) -> list[str]:
     tracked = set(tracked_files(root))
-    dirs = {str(parent) for path in tracked for parent in Path(path).parents if str(parent) != "."}
+    dirs = {str(parent) for path in tracked for parent in PurePosixPath(path).parents if str(parent) != "."}
     markdown = sorted(p for p in tracked if p.lower().endswith(".md") and not is_skipped(p))
     if only is not None:
         wanted = {Path(p).as_posix().removeprefix("./") for p in only}
