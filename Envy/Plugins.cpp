@@ -155,7 +155,7 @@ BOOL CPlugins::Register(const CString& sPath)
 void CPlugins::Enumerate()
 {
 	HUSKEY hKey = NULL;
-	if ( SHRegOpenUSKey( REGISTRY_KEY L"\\Plugins\\General",
+	if ( SHRegOpenUSKey( CRegistry::KeyPath( L"\\Plugins\\General" ),
 		KEY_READ, NULL, &hKey, FALSE ) != ERROR_SUCCESS ) return;
 
 	for ( DWORD nKey = 0; ; nKey++ )
@@ -257,7 +257,7 @@ BOOL CPlugins::LookupEnable(REFCLSID pCLSID, LPCTSTR pszExt) const
 	CString strCLSID = Hashes::toGuid( pCLSID );
 
 	if ( ERROR_SUCCESS == RegOpenKeyEx( HKEY_CURRENT_USER,
-		REGISTRY_KEY L"\\Plugins", 0, KEY_ALL_ACCESS, &hPlugins ) )
+		CRegistry::KeyPath( L"\\Plugins" ), 0, KEY_ALL_ACCESS, &hPlugins ) )
 	{
 		DWORD nType = REG_SZ, nValue = 0;
 		if ( ERROR_SUCCESS == RegQueryValueEx( hPlugins, strCLSID, NULL, &nType, NULL, &nValue ) )

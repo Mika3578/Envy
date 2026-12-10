@@ -107,7 +107,7 @@ void CMediaVisDlg::Enumerate()
 	HKEY hKey;
 
 	if ( RegOpenKeyEx( HKEY_CURRENT_USER,
-		REGISTRY_KEY L"\\Plugins\\AudioVis",
+		CRegistry::KeyPath( L"\\Plugins\\AudioVis" ),
 		NULL, KEY_READ, &hKey ) != ERROR_SUCCESS ) return;
 
 	for ( DWORD nKey = 0; ; nKey++ )

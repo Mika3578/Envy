@@ -59,8 +59,11 @@ public:
 	BOOL			m_bNoLibrary;
 	BOOL			m_bNoDownloads;
 	BOOL			m_bNoLazyLibrary;
+	BOOL			m_bProfile;				// /profile was seen (path may still be pending)
+	BOOL			m_bExpectProfilePath;	// Next non-flag token is the profile directory
 	INT				m_nGUIMode;
 	CString			m_sTask;
+	CString			m_sProfilePath;			// Absolute or relative path from /profile
 
 	virtual void ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLast);
 
@@ -111,6 +114,9 @@ public:
 	HCRYPTPROV		m_hCryptProv;				// Cryptography Context handle
 
 	CAppCommandLineInfo m_cmdInfo;				// Command-line options
+	BOOL			m_bIsolatedProfile;			// `/profile` redirect is active
+	CString			m_sIsolatedProfilePath;		// Absolute throwaway profile directory
+	CString			m_sIsolatedMutexName;		// Per-profile single-instance mutex
 
 	// Theme functions (Safe XP+)
 //	HINSTANCE		m_hTheme;
@@ -501,6 +507,8 @@ const LPCTSTR RT_GZIP = L"GZIP";
 
 
 // Locations
+// Default settings hive. Runtime code must use CRegistry::GetRoot() /
+// CRegistry::KeyPath() so `/profile` can redirect away from this key.
 #define REGISTRY_KEY L"Software\\Envy\\Envy"
 // Product website and version-check URLs. Not P2P bootstrap catalogues
 // (those live in Data/DefaultServices.dat and Data/DefaultServers.dat).
