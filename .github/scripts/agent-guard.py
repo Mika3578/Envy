@@ -48,12 +48,18 @@ class Blocked(Exception):
     pass
 
 
-def tokens(command: str) -> list[str]:
-    """Shell-like tokens; an unquoted newline is a separator token."""
+def tokens(command: str, escapes: bool = True) -> list[str]:
+    """Shell-like tokens; an unquoted newline is a separator token.
+
+    escapes=False reads a backslash literally, as PowerShell does, so a
+    Windows path such as C:\\src\\Envy keeps its separators.
+    """
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
         lexer.whitespace = " \t\r"
         lexer.whitespace_split = True
+        if not escapes:
+            lexer.escape = ""
         return list(lexer)
     except ValueError:
         return command.replace("\n", " ; ").split()
@@ -107,10 +113,10 @@ def split_heredocs(command: str) -> tuple[str, list[tuple[str, str]]]:
     return "\n".join(kept), bodies
 
 
-def segments(command: str) -> list[list[str]]:
+def segments(command: str, escapes: bool = True) -> list[list[str]]:
     out: list[list[str]] = []
     current: list[str] = []
-    for token in tokens(command):
+    for token in tokens(command, escapes):
         if token in SEPARATORS or (token and set(token) <= set("\n;&|()")):
             if current:
                 out.append(current)
@@ -360,12 +366,12 @@ def check_segment(argv: list[str], cwd: str | None, depth: int = 0) -> None:
     if name in {"bash", "sh", "zsh", "dash"} and depth < 2:
         for index, arg in enumerate(argv[1:-1], start=1):
             if arg in {"-c", "-lc", "-ec"}:
-                check_command(argv[index + 1], cwd, depth + 1)
+                check_command(argv[index + 1], cwd, depth + 1, escapes=True)
         return
     if name in {"pwsh", "powershell"} and depth < 2:
         for index, arg in enumerate(argv[1:-1], start=1):
             if arg.lower() in {"-command", "-c"}:
-                check_command(argv[index + 1], cwd, depth + 1)
+                check_command(argv[index + 1], cwd, depth + 1, escapes=False)
         return
     if name == "git":
         check_git(argv, cwd)
@@ -373,20 +379,21 @@ def check_segment(argv: list[str], cwd: str | None, depth: int = 0) -> None:
         check_gh(argv)
 
 
-def check_command(command: str, cwd: str | None, depth: int = 0) -> None:
+def check_command(command: str, cwd: str | None, depth: int = 0, escapes: bool = True) -> None:
+    """escapes: backslash is an escape (POSIX shells), not PowerShell."""
     command, bodies = split_heredocs(command)
-    for argv in segments(command):
+    for argv in segments(command, escapes):
         check_segment(argv, cwd, depth)
     # A here-document is data (a file, a PR body) unless a shell reads it as a
     # script; a commit message fed with -F - is checked like -m.
     for opener, body in bodies:
-        for argv in segments(opener):
+        for argv in segments(opener, escapes):
             argv = strip_prefix(argv)
             if not argv:
                 continue
             name = program(argv[0])
             if name in SHELL_PROGRAMS and depth < 2:
-                check_command(body, cwd, depth + 1)
+                check_command(body, cwd, depth + 1, escapes=name not in {"pwsh", "powershell"})
             elif name == "git" and "commit" in argv:
                 check_message(body)
 
@@ -408,7 +415,8 @@ def main() -> int:
     cwd = payload.get("cwd") or tool_input.get("working_directory") or os.environ.get("CLAUDE_PROJECT_DIR")
     try:
         if isinstance(command, str) and command.strip():
-            check_command(command, cwd)
+            # Claude Code's PowerShell tool: a backslash is a path separator there.
+            check_command(command, cwd, escapes=payload.get("tool_name") != "PowerShell")
     except Blocked as reason:
         message = f"Blocked by the Envy agent guard (AGENTS.md): {reason}"
         if cursor:

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -172,10 +174,28 @@ class Guard(unittest.TestCase):
         with tempfile.TemporaryDirectory() as repo:
             subprocess.run(["git", "init", "-q", "-b", "develop", repo], check=True)
             # The hook runs in the feature checkout; -C points at a develop checkout.
-            self.assertTrue(self.blocked(f"git -C {repo} push origin HEAD"))
-            self.assertTrue(self.blocked(f"git -C {repo} push"))
+            # Quoted as bash needs it: a Windows path holds backslashes.
+            self.assertTrue(self.blocked(f"git -C {shlex.quote(repo)} push origin HEAD"))
+            self.assertTrue(self.blocked(f"git -C {shlex.quote(repo)} push"))
             # And the reverse: hook on develop, -C on the feature checkout.
-            self.assertFalse(self.blocked(f"git -C {self.repo} push origin HEAD", repo))
+            self.assertFalse(self.blocked(f"git -C {shlex.quote(str(self.repo))} push origin HEAD", repo))
+
+    def test_powershell_reads_backslashes_literally(self):
+        self.assertEqual(guard.tokens(r"git -C C:\src\Envy push", escapes=False)[2], r"C:\src\Envy")
+        self.assertEqual(guard.tokens(r"git -C C:\src\Envy push")[2], "C:srcEnvy")
+        with tempfile.TemporaryDirectory() as tmp:
+            # A develop checkout whose path holds a backslash: any Windows path
+            # does; elsewhere a directory name can.
+            repo = tmp if os.name == "nt" else os.path.join(tmp, "dev\\checkout")
+            subprocess.run(["git", "init", "-q", "-b", "develop", repo], check=True)
+            command = f"git -C {repo} push origin HEAD"
+            powershell = self.run_main({"tool_name": "PowerShell", "tool_input": {"command": command},
+                                        "cwd": str(self.repo)})
+            self.assertEqual(powershell.returncode, 2, powershell.stderr)
+            # bash removes the unquoted backslash, so git would not reach that checkout.
+            bash = self.run_main({"tool_name": "Bash", "tool_input": {"command": command},
+                                  "cwd": str(self.repo)})
+            self.assertEqual(bash.returncode, 0, bash.stderr)
 
     def test_push_repo_option_names_the_remote(self):
         self.assertBlocked("git push --repo upstream", "git push --repo=upstream",
