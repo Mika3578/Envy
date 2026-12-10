@@ -230,7 +230,7 @@ class GitIntegrationTests(unittest.TestCase):
         self.write("Envy/added.cpp", "int a;\nint b;\n")
         self.write(".claude/rules/01-cpp.md", "generated\n" * 50)
         self.write(".github/instructions/01-cpp.instructions.md", "generated\n" * 50)
-        head = self.commit()
+        self.commit()
         self.git("rm", "-q", "CHANGELOG.md")
         head = self.commit()
         # CHANGELOG.md deleted, generated copies and a pure rename add no lines.
@@ -242,7 +242,7 @@ class GitIntegrationTests(unittest.TestCase):
         status, output = self.main(["--title", "docs: x", "--body-file", "-", "--base", self.base,
                                     "--head", head], stdin=SQUASH)
         self.assertEqual(status, 0)
-        self.assertIn("warning: review size: 1 files", output)
+        self.assertIn("warning: review size: 1 files, 401 changed lines", output)
         self.assertIn("PR policy OK.", output)
         status, output = self.main(["--title", "docs: x", "--body-file", "-", "--base", self.base,
                                     "--head", head, "--author", "dependabot[bot]"], stdin=SQUASH)
@@ -261,8 +261,9 @@ class GitIntegrationTests(unittest.TestCase):
         self.assertIn("changelog.d/ fragment", output)
 
     def main(self, args, stdin="", **env_vars):
+        # Same output locally and in Actions (GITHUB_ACTIONS switches to ::error:: lines).
         env = {k: v for k, v in os.environ.items()
-               if k not in ("GITHUB_STEP_SUMMARY", "GITHUB_EVENT_PATH")}
+               if k not in ("GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY", "GITHUB_EVENT_PATH")}
         env.update(env_vars)
         out = io.StringIO()
         argv = sys.argv
