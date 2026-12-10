@@ -81,8 +81,10 @@ The attestation evidence names the artifact SHA or CI run it used, so a
 reviewer can trace it; any change to the PR's own diff voids it (patch-id).
 
 The comment carries a hidden marker and a line `Runtime-validated: <patch-id>`.
-The patch-id is `git patch-id --stable` of the PR's own diff (merge-base to
-head):
+The patch-id is `git patch-id --verbatim` (Git 2.40+) of the PR's own diff
+(merge-base to head); `--verbatim` keeps whitespace, so a change inside a string
+literal voids it. Get it with
+`python3 .github/scripts/merge-train.py patch-id --pr <N>` rather than by hand:
 - merging `develop` into the branch keeps it, unless `develop` changed lines
   next to the PR's hunks. This lets the train update a branch without a new
   attestation; it does not replace the reassessment after a base update in

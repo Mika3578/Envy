@@ -48,7 +48,7 @@ GitHub Docs,
 | Mark Ready, governance PR | no | yes |
 | `stage:live-test` | adds it when product code needs a runtime test | runs the runtime test |
 | Approve | never | yes, or an allowed reviewer (below) |
-| Squash merge | only when the maintainer explicitly asks in the session (`merge-train.py`; the tool asks first) | yes, with the Squash Commit Summary |
+| Squash merge | only when the maintainer explicitly asks in the session (`merge-train.py`). `run --execute` does not ask; the agent tool's permission rules do (Claude Code and Codex prompt, Cursor denies) | yes, with the Squash Commit Summary |
 
 Draft PRs run the deterministic checks; their Build x64/Win32 results are
 Ubuntu deferrals, not builds. Ready or `stage:live-test` runs real Release
