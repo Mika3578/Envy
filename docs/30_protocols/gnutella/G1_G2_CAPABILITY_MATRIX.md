@@ -1,8 +1,8 @@
 # Gnutella G1 / G2 capability matrix
 
 Status: active  
-Last updated: 2026-12-08  
-Related: #162, #453/#581, #496/#643, #639, #81, #91, #457  
+Last updated: 2026-12-10  
+Related: #162, #453/#581, #496/#643, #639, #647, #81, #91, #457  
 References: Gnutella 0.6 draft; gtk-gnutella (`devel` / `v1.3.2`); Shareaza-lineage G2; Envy code under `Envy/G1*`, `Envy/G2*`, `Envy/ShakeNeighbour.cpp`, `Envy/QueryHashTable.cpp`, `Envy/DownloadTransferHTTP.cpp`.
 
 ## Status legend
@@ -25,7 +25,8 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 | --- | --- |
 | Live 2026-10-11 (#162) | G1 ultrapeer links + keyword hits vs gtk-gnutella 1.3.1; G2 hub + QACK vs Shareaza 2.7.10.2; THEX speculative 400 → #453 |
 | PR #581 / #453 | THEX: no speculative `/gnutella/thex/v1`; optional refusal keeps source; PeerXmlTests policy + EnvyTests classifier; launch smoke PASS; gtk THEX download **NOT_RUN** |
-| PR #639 | QRP RESET size bound + GGEP `Read` clamp; unit + launch smoke PASS |
+| PR #639 (on `develop`) | QRP RESET size bound (`QhtResetTableSizeBits`) + GGEP `Read` clamp; unit + launch smoke PASS |
+| PR #647 (open) | QRP RESET validate-before-mutate; fixes reject path that could clear `m_pHash` before size check fails |
 | PR #643 / #496 | Hub dial budget + prefer known hubs; unit tests; live restart dial counts **NOT_RUN** |
 | Parser hardening | Historical #72/#109/#393 and later GGEP/QRP bounds remain required baseline |
 
@@ -38,7 +39,7 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 | Ping / Pong | — | yes | yes | yes | yes | TTL/hops | code path | Implemented but unverified |
 | Query / QueryHit | — | yes | yes | yes | yes | malformed reject | live keyword hits 2026-10-11 | Implemented but unverified |
 | GGEP | handshake | yes | yes | yes | partial | bounds (#639) | EnvyTests / CodeQL area | Partially implemented |
-| QRP | `X-Ultrapeer-Query-Routing` | yes | yes | yes | yes | RESET bound (#639) | unit + smoke | Implemented but unverified (RESET size > 2^24 still wraps before reject); routing quality unverified |
+| QRP | `X-Ultrapeer-Query-Routing` | yes | yes | yes | yes | RESET bound (#639) | unit + smoke | Implemented and verified (RESET size bound #639); invalid RESET may clear bitmap before reject (#647); routing quality unverified |
 | Vendor Messages | handshake | yes | yes | yes | partial | length checks | code path | Partially implemented |
 | Push | — | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | Push Proxy | headers / GGEP area | partial | partial | partial | partial | — | code path | Partially implemented |
@@ -71,7 +72,7 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 | QA | — | yes | yes | yes | yes | — | live QACK | Implemented but unverified |
 | QH2 | — | yes | yes | yes | yes | XML budgets (#393) | parser tests | Implemented but unverified |
 | QKR / QKA | — | yes | yes | yes | yes | — | `OnQueryKeyReq/Ans` | Implemented but unverified |
-| QHT | — | yes | yes | yes | yes | RESET bound (#639) | unit + smoke | Implemented but unverified (RESET size > 2^24 still wraps before reject) |
+| QHT | — | yes | yes | yes | yes | RESET bound (#639) | unit + smoke | Implemented and verified (RESET size bound #639); invalid RESET may clear bitmap before reject (#647) |
 | PUSH | — | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | TCP / UDP routing | — | yes | yes | yes | yes | datagram path | code path | Implemented but unverified |
 | SGP | — | partial | partial | partial | partial | — | code path | Partially implemented |
