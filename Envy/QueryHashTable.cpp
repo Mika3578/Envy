@@ -638,7 +638,7 @@ bool CQueryHashTable::OnReset(CPacket* pPacket)
 		return false;
 
 	// Parse into locals first. Do not mutate m_pHash / m_nHash / m_nBits /
-	// m_nInfinity or QueryHashMaster membership until the size is accepted —
+	// m_nInfinity or QueryHashMaster membership until the size is accepted -
 	// OnPacket failure closes the neighbour, but a premature delete left
 	// m_pHash NULL with stale m_nHash, and Remove-without-Add orphaned leaves.
 	DWORD nHashSize = 0;
