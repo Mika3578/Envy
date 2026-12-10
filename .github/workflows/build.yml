@@ -1,7 +1,7 @@
 name: Build
 
 # Validation only (session branch): run the agent hooks of PR #488 (head
-# fb98f6d) on a real Windows runner, with and without a usable Python, and
+# dff7914) on a real Windows runner, with and without a usable Python, and
 # the configured command string under PowerShell and cmd. Not for merge.
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: fb98f6de8e1b19c645f72b66f46f7dcdd55dd010
+          ref: dff7914b9137c995984f5df3dbc808b7fbed3d64
           fetch-depth: 4
           persist-credentials: false
 
@@ -41,8 +41,8 @@ jobs:
           cmd //c "where bash" || true
           python - <<'PY'
           import subprocess, shutil, importlib.util, sys
-          r = subprocess.run(["bash", "-c", "echo reached"], capture_output=True, text=True)
-          print("bare bash:", r.returncode, repr(r.stdout.strip()), repr(r.stderr.strip()[:300]))
+          r = subprocess.run(["bash", "-c", "echo reached"], capture_output=True)
+          print("bare bash:", r.returncode, r.stdout.strip(), r.stderr.decode("utf-16-le", "replace").strip()[:120])
           print("shutil.which:", shutil.which("bash"))
           spec = importlib.util.spec_from_file_location("mt", ".github/scripts/merge-train.py")
           mt = importlib.util.module_from_spec(spec); sys.modules["mt"] = mt; spec.loader.exec_module(mt)
@@ -59,6 +59,7 @@ jobs:
           python .github/scripts/check-md-links.selftest.py
 
       - name: Hook commands exactly as configured
+        if: always()
         shell: bash
         run: |
           #!/usr/bin/env bash
@@ -145,6 +146,7 @@ jobs:
           ((fail == 0))
 
       - name: Configured command under PowerShell and cmd (finding 4, informational)
+        if: always()
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
@@ -160,3 +162,19 @@ jobs:
             $out = $p[1] | cmd /d /c $cmd 2>&1; "INFO  cmd, $($p[0]): exit $LASTEXITCODE; $($out -join ' ')"
           }
           exit 0
+
+      - name: Every governance self-test (Windows Python and Git Bash)
+        if: always()
+        shell: bash
+        run: |
+          failed=()
+          for t in .github/scripts/*.selftest.py .github/scripts/*.selftest.sh; do
+            case "$t" in *.py) cmd=(python "$t") ;; *) cmd=(bash "$t") ;; esac
+            if "${cmd[@]}" > selftest.log 2>&1; then
+              echo "PASS  ${t##*/}: $(grep -E '^(Ran |OK|.*passed)' selftest.log | tr '\n' ' ')"
+            else
+              echo "FAIL  ${t##*/}"; sed 's/^/      /' selftest.log | tail -40; failed+=("${t##*/}")
+            fi
+          done
+          echo "failed: ${failed[*]:-none}"
+          [ ${#failed[@]} -eq 0 ]
