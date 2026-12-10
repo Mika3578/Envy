@@ -1497,6 +1497,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="UPnPFinder.h" />
     <ClInclude Include="UPnPNAT.h" />
     <ClInclude Include="VendorCache.h" />
+    <ClInclude Include="VersionCheckPolicy.h" />
     <ClInclude Include="VersionChecker.h" />
     <ClInclude Include="WindowManager.h" />
     <ClInclude Include="WebServices.h" />

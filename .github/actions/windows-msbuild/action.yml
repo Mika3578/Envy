@@ -241,6 +241,24 @@ runs:
         Copy-Item $setups[0].FullName -Destination artifacts/setup -Force
         Write-Host "Staged setup: $($setups[0].FullName)"
 
+    - name: Verify package contents (Release)
+      if: ${{ inputs.configuration == 'Release' }}
+      shell: pwsh
+      env:
+        CHECK_PLATFORM: ${{ inputs.platform }}
+      run: |
+        # Portable tree and installer (ISCC list in the MSBuild log): no
+        # non-redistributable file (#404) and the platform UnRAR DLL present.
+        ./scripts/release/verify-package-contents.selftest.ps1
+        if ($LASTEXITCODE -ne 0) {
+          Write-Error "verify-package-contents.selftest.ps1 failed with exit $LASTEXITCODE"
+          exit $LASTEXITCODE
+        }
+        ./scripts/release/verify-package-contents.ps1 -PortableDir artifacts/portable -Platform $env:CHECK_PLATFORM -BuildLog "build-$env:CHECK_PLATFORM-Release.log"
+        if ($LASTEXITCODE -ne 0) {
+          exit $LASTEXITCODE
+        }
+
     - name: Run EnvyTests
       if: ${{ inputs.run-tests == 'true' }}
       shell: cmd
