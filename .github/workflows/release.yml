@@ -52,6 +52,7 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57  # v3
@@ -294,6 +295,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -386,9 +389,11 @@ jobs:
       - name: Guard accidental manual publish
         if: github.event_name == 'workflow_dispatch' && (inputs.repair_release_id == '' || inputs.repair_release_id == null)
         shell: bash
+        env:
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
         run: |
           echo "workflow_dispatch dry-run: skipping GitHub Release (no repair_release_id)."
-          echo "Packaged Actions artifact release-${{ env.RELEASE_TAG }} is available for manual inspection."
+          echo "Packaged Actions artifact release-${RELEASE_TAG} is available for manual inspection."
 
       - name: Publish or repair draft release
         id: draft
