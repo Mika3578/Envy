@@ -309,9 +309,46 @@ function Get-MockExports {
 	return @($written)
 }
 
+function Get-EnvyProcessEntries {
+	if ($MockStatePath) {
+		$mock = Read-MockState
+		if (-not $mock.ContainsKey('processes') -or $null -eq $mock['processes']) { return @() }
+		return @($mock['processes'] | ForEach-Object {
+			[pscustomobject]@{ Id = [int]$_.Id; Path = [string]$_.Path }
+		})
+	}
+	if (-not (Test-IsWindowsHost)) { return @() }
+	$found = @()
+	try {
+		$found = @(Get-Process -Name Envy -ErrorAction Stop | ForEach-Object {
+			$path = ''
+			try { $path = [string]$_.Path } catch { throw "Cannot read Envy process $($_.Id): $($_.Exception.Message)" }
+			[pscustomobject]@{ Id = [int]$_.Id; Path = $path }
+		})
+	} catch {
+		if ($_.Exception.Message -match 'Cannot find a process|No process') { return @() }
+		if ($_.FullyQualifiedErrorId -like 'NoProcessFoundForGivenName*') { return @() }
+		throw "Cannot list Envy processes: $($_.Exception.Message)"
+	}
+	return @($found)
+}
+
+function Write-GuardResult([string] $Status, [int] $Code, [string] $Detail) {
+	if (-not $SnapshotDir) { return }
+	if (-not (Test-Path -LiteralPath $SnapshotDir -PathType Container)) { return }
+	[ordered]@{
+		status = $Status
+		exit_code = $Code
+		detail = $Detail
+		restored_automatically = $false
+		exports_sensitive = $true
+	} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $SnapshotDir 'guard-result.json') -Encoding UTF8
+}
+
 function Get-CurrentState {
 	$reg = if ($MockStatePath) { Get-RegistryEntriesMock } else { Get-RegistryEntriesLive }
 	$files = if ($MockStatePath) { Get-FileEntriesMock } else { Get-FileEntriesLive }
+	$processes = @(Get-EnvyProcessEntries)
 	return [pscustomobject]@{
 		CapturedUtc = (Get-Date).ToUniversalTime().ToString('o')
 		Machine     = [string]$env:COMPUTERNAME
@@ -320,6 +357,7 @@ function Get-CurrentState {
 		AllowHostRun = [bool]$AllowHostRun
 		Registry    = @($reg | Sort-Object View, Key, Name)
 		Files       = @($files | Sort-Object Path)
+		Processes   = @($processes | Sort-Object Id)
 		Exports     = @()
 	}
 }
@@ -395,9 +433,18 @@ function Assert-IsolationOrAllowed {
 function Invoke-Snapshot {
 	if (-not $SnapshotDir) { throw '-SnapshotDir is required for Snapshot' }
 	if (-not $MockStatePath -and -not (Test-IsWindowsHost)) { throw 'Snapshot reads the live registry and requires Windows (or -MockStatePath for tests).' }
-	if (-not (Assert-IsolationOrAllowed)) { exit $script:ExitBlocked }
+	if (-not (Assert-IsolationOrAllowed)) {
+		New-Item -ItemType Directory -Path $SnapshotDir -Force | Out-Null
+		Write-GuardResult 'BLOCKED' $script:ExitBlocked 'isolation is unproven'
+		exit $script:ExitBlocked
+	}
+	$resolved = [System.IO.Path]::GetFullPath($SnapshotDir)
+	if ($resolved -match '(?i)[\\/]artifacts([\\/]|$)') {
+		throw 'Snapshot directory must stay outside published artifacts because restore exports contain personal registry data.'
+	}
 
 	New-Item -ItemType Directory -Path $SnapshotDir -Force | Out-Null
+	Set-Content -LiteralPath (Join-Path $SnapshotDir 'SENSITIVE-DO-NOT-PUBLISH.txt') -Value 'Restore exports contain personal registry data. Do not upload this directory as a workflow artifact.' -Encoding UTF8
 	$snapFile = Join-Path $SnapshotDir 'snapshot.json'
 	if (Test-Path -LiteralPath $snapFile) { Remove-Item -LiteralPath $snapFile -Force }
 	try {
@@ -411,6 +458,7 @@ function Invoke-Snapshot {
 		throw
 	}
 	Write-Host ("Snapshot written to {0}: {1} registry entries, {2} file entries, {3} restore exports." -f $SnapshotDir, $state.Registry.Count, $state.Files.Count, @($state.Exports).Count)
+	Write-GuardResult 'PASS' $script:ExitPass 'snapshot captured'
 	exit $script:ExitPass
 }
 
@@ -441,6 +489,8 @@ function Invoke-Compare {
 	$snapFile = Join-Path $SnapshotDir 'snapshot.json'
 	if (-not (Test-Path -LiteralPath $snapFile)) {
 		Write-Host "FAIL: no snapshot at $snapFile. A live test without a pre-run snapshot cannot be trusted."
+		if ($SnapshotDir -and -not (Test-Path -LiteralPath $SnapshotDir)) { New-Item -ItemType Directory -Path $SnapshotDir -Force | Out-Null }
+		Write-GuardResult 'NOT_RUN' $script:ExitFail 'compare requested before a snapshot existed'
 		exit $script:ExitFail
 	}
 	if (-not $MockStatePath -and -not (Test-IsWindowsHost)) { throw 'Compare reads the live registry and requires Windows (or -MockStatePath for tests).' }
@@ -466,6 +516,15 @@ function Invoke-Compare {
 		if (Test-AdvisoryKey -Key $change.Key) { $advisory.Add($change) } else { $diffs.Add($change) }
 	}
 
+	if ($before.PSObject.Properties.Name -contains 'Processes') {
+		$bProc = @{}; foreach ($e in @($before.Processes)) { if ($null -ne $e) { $bProc["$($e.Id)|$($e.Path)"] = $e } }
+		$aProc = @{}; foreach ($e in @($after.Processes)) { if ($null -ne $e) { $aProc["$($e.Id)|$($e.Path)"] = $e } }
+		foreach ($id in @(@($bProc.Keys) + @($aProc.Keys) | Select-Object -Unique)) {
+			if (-not $bProc.ContainsKey($id)) { $diffs.Add([pscustomobject]@{ Kind = 'process-appeared'; Item = $id; Before = ''; After = $id; Key = ''; View = '' }) }
+			elseif (-not $aProc.ContainsKey($id)) { $diffs.Add([pscustomobject]@{ Kind = 'process-disappeared'; Item = $id; Before = $id; After = ''; Key = ''; View = '' }) }
+		}
+	}
+
 	# Filesystem diff keyed by Path.
 	$bFs = @{}; foreach ($e in @($before.Files)) { $bFs[[string]$e.Path] = $e }
 	$aFs = @{}; foreach ($e in @($after.Files))  { $aFs[[string]$e.Path] = $e }
@@ -486,6 +545,7 @@ function Invoke-Compare {
 		$lines.Add('PASS: guarded registry keys and data directories are unchanged.')
 		$lines | Set-Content -LiteralPath $report -Encoding UTF8
 		$lines | ForEach-Object { Write-Host $_ }
+		Write-GuardResult 'PASS' $script:ExitPass 'guarded state unchanged'
 		exit $script:ExitPass
 	}
 
@@ -517,6 +577,7 @@ function Invoke-Compare {
 	$lines | Set-Content -LiteralPath $report -Encoding UTF8
 	$lines | ForEach-Object { Write-Host $_ }
 	Write-Host "FAIL: live state changed during the test. Report: $report"
+	Write-GuardResult 'FAIL' $script:ExitFail 'guarded state changed'
 	exit $script:ExitFail
 }
 
@@ -532,12 +593,18 @@ if ($ProbeCanonical) {
 try {
 	switch ($Action) {
 		'CheckIsolation' {
-			if (Assert-IsolationOrAllowed) { exit $script:ExitPass } else { exit $script:ExitBlocked }
+			if (Assert-IsolationOrAllowed) {
+				Write-GuardResult 'PASS' $script:ExitPass 'isolation proven or host run allowed'
+				exit $script:ExitPass
+			}
+			Write-GuardResult 'BLOCKED' $script:ExitBlocked 'isolation is unproven'
+			exit $script:ExitBlocked
 		}
 		'Snapshot' { Invoke-Snapshot }
 		'Compare'  { Invoke-Compare }
 	}
 } catch {
 	Write-Host "FAIL: guard error: $($_.Exception.Message)"
+	Write-GuardResult 'FAIL' $script:ExitFail $_.Exception.Message
 	exit $script:ExitFail
 }

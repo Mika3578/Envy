@@ -19,8 +19,8 @@ $defaultExports = @(
 )
 
 function Write-State {
-	param([string]$Isolation, [object[]]$Registry, [object[]]$Files, [object[]]$Exports = $defaultExports, [switch]$ExportFail)
-	[pscustomobject]@{ isolation = $Isolation; registry = $Registry; files = $Files; exports = $Exports; exportFail = [bool]$ExportFail } |
+	param([string]$Isolation, [object[]]$Registry, [object[]]$Files, [object[]]$Exports = $defaultExports, [switch]$ExportFail, [object[]]$Processes = @())
+	[pscustomobject]@{ isolation = $Isolation; registry = $Registry; files = $Files; exports = $Exports; exportFail = [bool]$ExportFail; processes = $Processes } |
 		ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $mock -Encoding UTF8
 }
 
@@ -159,6 +159,24 @@ try {
 	Assert-Code 'Run value change fails' 1 $r
 	if ($r.Out -notmatch 'restore-HKCU_Software_Microsoft_Windows_CurrentVersion_Run-Registry64\.reg') { Write-Host "FAIL Run restore does not name the recorded Run export`n$($r.Out)"; $failures++ }
 	if ($r.Out -match 'HKCU\\Software\\Microsoft"') { Write-Host "FAIL Run restore targets Software\Microsoft`n$($r.Out)"; $failures++ }
+
+	# 15. An Envy process that appears after the snapshot fails compare.
+	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $baseFiles
+	$snapProc = Join-Path $tmp 'snap-proc'
+	Assert-Code 'snapshot before process appearance' 0 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $snapProc))
+	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $baseFiles -Processes @([pscustomobject]@{ Id = 4242; Path = 'C:\Temp\portable\Envy.exe' })
+	Assert-Code 'appeared Envy process fails' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snapProc))
+	$resultFile = Join-Path $snapProc 'guard-result.json'
+	if (-not (Test-Path -LiteralPath $resultFile)) { Write-Host 'FAIL process appearance did not write guard-result.json'; $failures++ }
+	elseif ((Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json).status -ne 'FAIL') { Write-Host 'FAIL process appearance status is not FAIL'; $failures++ }
+	else { Write-Host 'ok   process appearance records FAIL' }
+
+	$missing = Join-Path $tmp 'missing-status'
+	Assert-Code 'compare without snapshot stays failed' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $missing))
+	$missingResult = Join-Path $missing 'guard-result.json'
+	if (-not (Test-Path -LiteralPath $missingResult)) { Write-Host 'FAIL missing snapshot did not write guard-result.json'; $failures++ }
+	elseif ((Get-Content -LiteralPath $missingResult -Raw | ConvertFrom-Json).status -ne 'NOT_RUN') { Write-Host 'FAIL missing snapshot status is not NOT_RUN'; $failures++ }
+	else { Write-Host 'ok   missing snapshot records NOT_RUN' }
 } finally {
 	Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
