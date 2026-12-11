@@ -16,6 +16,10 @@ Windows UI without mutating the live user profile:
 
 When the switch is absent, startup path and registry behaviour is unchanged.
 
+Live-test operator rules and the registry guard script live in
+`docs/10_dev/live-test-safety.md` (PR #663). Product expectations for `/profile`
+are summarized under **Live-test guardrails** below.
+
 A missing or overlong profile path stops startup. Registration commands
 (`-regserver` and `-unregserver`) cannot be combined with `/profile`.
 When combined with `/profile`, `-noskin` resets settings in the isolated
@@ -66,6 +70,15 @@ First-run isolated sessions may lack optional plugins until the maintainer regis
 If a future change needs crash dumps or plugin installs fully confined as well,
 extend the switch in a dedicated PR rather than silently claiming a stronger
 sandbox here.
+
+## Live-test guardrails (ENVY-005 / PR #663)
+
+| Guardrail | Implementation on this branch |
+| --- | --- |
+| `CPlugins::Register` writes only under the isolated root or skips | **Skip** when `/profile` is active (`IsolatedProfileSkipsPluginDllRegistration`, `Plugins.cpp`, startup block in `Envy.cpp`). No `DllRegisterServer` / `/RegServer` runs. |
+| `DocReader.rgs` / GFL `SHSetValue` use the active registry root | **Not rewritten** in plugin sources (`.rgs` and `SHSetValue` still hardcode `Software\Envy\Envy` for non-isolated installs). Those paths run only inside plugin `DllRegisterServer`, which is **not called** while isolated. Redirecting `.rgs` or teaching plugins `CRegistry::GetRoot()` belongs in a follow-up if isolated *registration* is ever required. |
+| COM registration must not repoint installed `InprocServer32` | Satisfied by skipping plugin COM registration (no HKCR writes from plugins during isolated sessions). |
+| Refuse `/profile` when guarantees are missing | `IsolatedProfileMeetsLiveTestGuardrails` after hive retarget; startup aborts with a message if the isolated root or skip policy is wrong. |
 
 ## Tests
 

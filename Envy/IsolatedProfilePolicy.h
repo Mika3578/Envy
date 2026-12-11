@@ -37,6 +37,40 @@ inline bool IsolatedProfileSkipsPluginDllRegistration(bool bIsolatedProfileActiv
 	return bIsolatedProfileActive;
 }
 
+inline size_t IsolatedProfileRegistryPrefixCch()
+{
+	return sizeof(ISOLATED_PROFILE_REGISTRY_PREFIX) / sizeof(wchar_t) - 1;
+}
+
+// True when pszRoot is Software\Envy\Isolated\<id>, not the live Envy hive.
+inline bool IsolatedProfileRegistryRootIsIsolated(const wchar_t* pszRoot)
+{
+	if (!pszRoot || pszRoot[0] == 0)
+		return false;
+	if (_wcsicmp(pszRoot, ISOLATED_PROFILE_DEFAULT_REGISTRY_ROOT) == 0)
+		return false;
+	const size_t nPrefix = IsolatedProfileRegistryPrefixCch();
+	const size_t nLen = IsolatedProfileBoundedLength(pszRoot, ISOLATED_PROFILE_REGISTRY_MAX);
+	if (nLen < nPrefix + 1u)
+		return false;
+	if (_wcsnicmp(pszRoot, ISOLATED_PROFILE_REGISTRY_PREFIX, nPrefix) != 0)
+		return false;
+	return pszRoot[nPrefix] != 0;
+}
+
+// ENVY-005 / live-test guardrails: refuse /profile when COM plugin registration
+// could still reach the live hive or HKCR (see docs/10_dev/isolated-profile.md).
+inline bool IsolatedProfileMeetsLiveTestGuardrails(
+    bool bIsolatedProfileActive,
+    const wchar_t* pszRegistryRoot)
+{
+	if (!bIsolatedProfileActive)
+		return true;
+	if (!IsolatedProfileSkipsPluginDllRegistration(true))
+		return false;
+	return IsolatedProfileRegistryRootIsIsolated(pszRegistryRoot);
+}
+
 enum class IsolatedProfileStatus
 {
 	Inactive = 0,

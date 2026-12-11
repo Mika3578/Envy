@@ -141,6 +141,26 @@ static bool test_isolated_skips_plugin_dll_registration()
 	return true;
 }
 
+static bool test_isolated_live_test_guardrails_on_ready_profile()
+{
+	IsolatedProfileDecision decision;
+	ResetCreateProbe();
+	if (!IsolatedProfileResolve(true, L"C:\\Temp\\EnvyGuardrail", &decision, FakeCreateOk))
+		return false;
+	if (decision.status != IsolatedProfileStatus::Ready)
+		return false;
+	if (!IsolatedProfileRegistryRootIsIsolated(decision.registryRoot))
+		return false;
+	if (IsolatedProfileRegistryRootIsIsolated(ISOLATED_PROFILE_DEFAULT_REGISTRY_ROOT))
+		return false;
+	return IsolatedProfileMeetsLiveTestGuardrails(true, decision.registryRoot);
+}
+
+static bool test_non_isolated_guardrails_always_pass()
+{
+	return IsolatedProfileMeetsLiveTestGuardrails(false, ISOLATED_PROFILE_DEFAULT_REGISTRY_ROOT);
+}
+
 static bool test_profile_overlong_equals_path_errors()
 {
 	const std::wstring arg = L"profile=" + std::wstring( ISOLATED_PROFILE_PATH_MAX, L'x' );
@@ -165,6 +185,8 @@ void register_isolated_profile_policy_tests(TestSuite& suite)
 	suite.add_test( "isolated_profile_missing_path", test_profile_flag_missing_path_errors );
 	suite.add_test( "isolated_profile_flag_parse", test_profile_equals_flag_parser );
 	suite.add_test("isolated_profile_skip_plugin_register", test_isolated_skips_plugin_dll_registration);
+	suite.add_test("isolated_profile_live_test_guardrails", test_isolated_live_test_guardrails_on_ready_profile);
+	suite.add_test("isolated_profile_guardrails_inactive", test_non_isolated_guardrails_always_pass);
 	suite.add_test( "isolated_profile_overlong_equals_path", test_profile_overlong_equals_path_errors );
 }
 
