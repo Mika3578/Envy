@@ -466,6 +466,16 @@ review product while the PR is Draft and must not approve or merge.
 Privileged governance paths need an independent human `APPROVED` (`AGENTS.md`
 rule 12; skill Risk class).
 
+Authors declare **Risk level** (LOW/MEDIUM/HIGH) and SHA-bound
+**Behavioural evidence** (PASS/FAIL/NOT_RUN/N/A) in
+`.github/pull_request_template.md`, including named invariants,
+production-path tests, failure paths, and independent review of that HEAD.
+Declared risk may raise, but must not reduce, path-derived
+`classify-changes.sh` `risk_level`. The single review procedure lives only
+in `.github/skills/code-review/SKILL.md`. The historical catch map lives
+only in `docs/10_dev/pr-workflow.md`. Do not duplicate either here or in
+adapters. Approval rules above are unchanged.
+
 ### Mandatory preflight before editing
 
 Before modifying code, build files, CI, or committed project policy:
