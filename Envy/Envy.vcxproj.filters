@@ -2051,6 +2051,9 @@
     <ClInclude Include="Ed2kLowIdCallback.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Ed2kEndpointLabel.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Ed2kKadSettingsPolicy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
