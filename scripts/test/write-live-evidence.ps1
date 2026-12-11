@@ -85,6 +85,7 @@ $manifest = [ordered]@{
 	human_live_test = 'NOT_PERFORMED'
 	pr_number = $PrNumber
 	head_sha = $HeadSha
+	expected_sha = $HeadSha
 	base_sha = $BaseSha
 	built_sha = $BuiltSha
 	configuration = $Configuration
