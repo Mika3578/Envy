@@ -457,7 +457,7 @@ BOOL CEnvyApp::InitInstance()
 	// Test and (re)register plugins first
 
 	CComPtr< IUnknown > pTest( Plugins.GetPlugin( L"ImageService", L".png" ) );
-	if ( ! pTest || Settings.Live.FirstRun )
+	if (!m_bIsolatedProfile && (!pTest || Settings.Live.FirstRun))
 	{
 		pTest.Release();
 

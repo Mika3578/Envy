@@ -132,6 +132,15 @@ static bool test_profile_equals_flag_parser()
 		! IsolatedProfileIsProfileFlag( L"profiles" );
 }
 
+static bool test_isolated_skips_plugin_dll_registration()
+{
+	if (!IsolatedProfileSkipsPluginDllRegistration(true))
+		return false;
+	if (IsolatedProfileSkipsPluginDllRegistration(false))
+		return false;
+	return true;
+}
+
 static bool test_profile_overlong_equals_path_errors()
 {
 	const std::wstring arg = L"profile=" + std::wstring( ISOLATED_PROFILE_PATH_MAX, L'x' );
@@ -155,6 +164,7 @@ void register_isolated_profile_policy_tests(TestSuite& suite)
 	suite.add_test( "isolated_profile_create_fail", test_profile_present_create_failure );
 	suite.add_test( "isolated_profile_missing_path", test_profile_flag_missing_path_errors );
 	suite.add_test( "isolated_profile_flag_parse", test_profile_equals_flag_parser );
+	suite.add_test("isolated_profile_skip_plugin_register", test_isolated_skips_plugin_dll_registration);
 	suite.add_test( "isolated_profile_overlong_equals_path", test_profile_overlong_equals_path_errors );
 }
 
