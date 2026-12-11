@@ -69,9 +69,9 @@ static bool test_general_page_disables_control_and_ignores_saved_opt_in()
 	if (source.empty())
 		return false;
 
-	return source.find("EnableWindow( VersionCheckUpdateControlEnabled()") != std::string::npos &&
-	       source.find("VersionCheckUpdateControlChecked( Settings.VersionCheck.UpdateCheck )") != std::string::npos &&
-	       source.find("VersionCheckSavedUpdateCheck( m_bUpdateCheck != FALSE )") != std::string::npos &&
+	return source.find("EnableWindow(VersionCheckUpdateControlEnabled()") != std::string::npos &&
+	       source.find("VersionCheckUpdateControlChecked(Settings.VersionCheck.UpdateCheck)") != std::string::npos &&
+	       source.find("VersionCheckSavedUpdateCheck(m_bUpdateCheck != FALSE)") != std::string::npos &&
 	       source.find("Settings.VersionCheck.UpdateCheck	= m_bUpdateCheck != FALSE;") == std::string::npos;
 }
 
