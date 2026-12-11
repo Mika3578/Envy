@@ -14,6 +14,13 @@
 
 ## CI architecture (staged pull requests)
 
+The advisory startup smoke runs against the staged portable runtime from the
+Release build. The artifact manifest checks each report against the staged
+binary's SHA-256 and records the shutdown result alongside the scenario.
+A forced termination is a failure. An unavailable Win32 module list is
+reported as NOT_RUN for the DLL-origin check. The maintainer verifies the
+runtime evidence for the current PR head and base.
+
 Repository implementation and external service setup are separate. The
 subscription configuration below is a rollout specification, not evidence that
 Cursor has been configured or that runtime validation has occurred.
