@@ -432,7 +432,7 @@ runs:
         name: startup-smoke-evidence-${{ inputs.platform }}-${{ inputs.configuration }}
         path: |
           artifacts/artifact-provenance.json
-          artifacts/startup-smoke*.json
+          artifacts/startup-smoke*
         if-no-files-found: warn
         retention-days: ${{ github.event_name == 'pull_request' && 7 || 14 }}
 
