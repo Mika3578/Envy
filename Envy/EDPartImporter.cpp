@@ -234,8 +234,9 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		{
 			// The filename tag is untrusted metadata; drop BOM artifacts and
 			// path characters before the value becomes the display name.
-			strName = EDPartSanitizeFilename( pTag.m_sValue.GetString(),
-				static_cast< size_t >( pTag.m_sValue.GetLength() ) ).c_str();
+			strName = EDPartSanitizeFilename(pTag.m_sValue.GetString(),
+			                                 static_cast<size_t>(pTag.m_sValue.GetLength()))
+			              .c_str();
 		}
 		else if ( pTag.Check( ED2K_FT_PARTFILENAME, ED2K_TAG_STRING ) )
 		{
