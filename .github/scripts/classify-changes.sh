@@ -136,7 +136,7 @@ is_high_risk_path() {
 		return 0
 	fi
 	case "$f" in
-	*Packet*.cpp | *Packet*.h | *PacketLength*.h | \
+	*Packet*.cpp | *Packet*.h | \
 	*SecureRandom* | *RemotePassword* | *CryptLayer* | *Crypt*.cpp | *Crypt*.h)
 		return 0
 		;;
@@ -161,7 +161,7 @@ is_low_risk_path() {
 	local f="$1"
 	case "$f" in
 	*.md | *.markdown | *.rst | LICENSE | COPYING | ReadMe.txt | README* | \
-	.gitignore | .gitattributes | .editorconfig | CHANGELOG.md)
+	.gitignore | .gitattributes | .editorconfig)
 		return 0
 		;;
 	esac

@@ -116,7 +116,7 @@
     "ruleset_id": 16457466,
     "sonarcloud": "Keep SonarCloud Code Analysis in required_status_checks until a separately reviewed governance PR retires it. Live ruleset already requires it (integration_id 12526).",
     "code_quality_rule": "Keep the active GitHub Code Quality severity=all gate; retiring or weakening it needs a separately reviewed governance PR.",
-    "approvals": "Target keeps 1 approving review (D-022, D-025, D-026). The live ruleset drifted to 0; see docs/00_index/KNOWN_INCONSISTENCIES.md.",
+    "approvals": "Target keeps 0 required approving reviews, matching the live ruleset. A Sourcery automatic approval is not an independent review. This file is not applied automatically.",
     "live_alignment": "Dependency review and the CodeQL/Gitleaks thresholds (all/all) mirror the live ruleset as read on 2026-12-08.",
     "repository_settings": {
       "allow_auto_merge": false,

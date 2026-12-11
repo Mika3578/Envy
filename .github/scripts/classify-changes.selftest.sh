@@ -8,7 +8,7 @@ check() {
 	local key="$3"
 	local expect="$4"
 	local got
-	got=$(GITHUB_OUTPUT= CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh | awk -F= -v k="$key" '$1==k {v=$2} END {print v}')
+	got=$(GITHUB_OUTPUT='' CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh | awk -F= -v k="$key" '$1==k {v=$2} END {print v}')
 	if [[ "$got" != "$expect" ]]; then
 		echo "FAIL $name: $key got='$got' want='$expect'"
 		CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh
@@ -121,7 +121,7 @@ absent() {
 	local files="$2"
 	local key="$3"
 	local out
-	out="$(GITHUB_OUTPUT= CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh)"
+	out="$(GITHUB_OUTPUT='' CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh)"
 	if grep -q "^${key}=" <<<"$out"; then
 		echo "FAIL $name: unexpected output key $key"
 		fail=1
@@ -139,6 +139,6 @@ absent no-windows-diag "$F_CPP" run_windows_build
 absent no-csharp-diag "$F_CPP" run_csharp_analysis
 absent no-runtime-diag "$F_CPP" needs_runtime_test
 
-got=$(GITHUB_OUTPUT= CLASSIFY_EVENT=push bash .github/scripts/classify-changes.sh | awk -F= '$1=="run_remote_js"{v=$2} END{print v}')
+got=$(GITHUB_OUTPUT='' CLASSIFY_EVENT=push bash .github/scripts/classify-changes.sh | awk -F= '$1=="run_remote_js"{v=$2} END{print v}')
 if [[ "$got" != "true" ]]; then echo "FAIL push run_remote_js=$got"; fail=1; else echo "OK   push-full"; fi
 exit "$fail"
