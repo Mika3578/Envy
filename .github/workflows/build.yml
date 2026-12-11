@@ -115,6 +115,10 @@ jobs:
         shell: pwsh
         run: pwsh scripts/import-bugsplat-sdk.selftest.ps1
 
+      - name: Live-test safety guard self-test
+        shell: pwsh
+        run: pwsh scripts/live-test-safety-guard.selftest.ps1
+
       - name: BugSplat VC runtime copy self-test
         shell: pwsh
         run: pwsh scripts/copy-bugsplat-vc-runtime.selftest.ps1

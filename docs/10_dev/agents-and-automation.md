@@ -63,6 +63,11 @@ After any push or base update, reassess runtime evidence; repeat live testing
 when behavior or the tested binary changes. A Ready push alone is not a new
 runtime attestation. PR artifacts are untrusted executables until reviewed.
 
+Manual runtime tests that start the Envy GUI run inside Windows Sandbox or a
+VM checkpoint and use the snapshot/compare guard described in
+[live-test-safety.md](live-test-safety.md). A guard FAIL or BLOCKED result
+invalidates the runtime evidence for that run.
+
 CodeQL workflows do **not** depend on `classify-changes` (classifier failure
 must not recreate Code Scanning "configuration not found"). Format Check uses
 LLVM `clang-format-diff` on `base...head` hunks under `Envy/`, `TorrentEnvy/`,
