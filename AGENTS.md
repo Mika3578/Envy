@@ -619,7 +619,11 @@ rules.
 - Cursor reads root `AGENTS.md` automatically. `.cursor/rules/*.mdc` is
   reserved for **conditional, file-scoped guidance only** (C++, MFC,
   protocols, docs, etc.). Do not add another always-on project-context or
-  workflow rule there.
+  workflow rule there. Multi-step Cursor workflows belong in
+  `.cursor/commands/` and `.cursor/skills/` (see `.cursor/rules/README.md`);
+  deterministic shell gates live in `.cursor/hooks.json`. Keep this file
+  the always-loaded source of truth — prefer linking out over duplicating
+  long procedure text here.
 - `.cursorrules` is intentionally absent; it is legacy and must not be
   reintroduced.
 - `.github/copilot-instructions.md`, `CLAUDE.md`, `.clinerules`,
