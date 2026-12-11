@@ -37,8 +37,14 @@ reach the real user profile and must prove otherwise afterwards.
    `restore-*.reg` exports as evidence, and let the maintainer decide the
    restore. Inside a VM, revert the checkpoint instead of editing the
    registry. The guard never restores automatically.
-6. Record the guard result (PASS/FAIL/BLOCKED) together with the tested HEAD
-   and artifact hash in the PR runtime evidence.
+6. Record the comparison result together with the tested HEAD and artifact
+   hash in the PR runtime evidence. A successful snapshot leaves the
+   comparison status at NOT_RUN. Only a completed unchanged comparison
+   records PASS. Keep the snapshot directory and restore exports private.
+   Share only the sanitized `guard-result.json` when needed. It records
+   the action, status, exit code and a short verdict without profile paths.
+   If a snapshot predates process observation, capture a new one before the
+   next test.
 
 ## What the guard watches
 
@@ -55,6 +61,7 @@ reach the real user profile and must prove otherwise afterwards.
 - `%APPDATA%\Envy`, `%LOCALAPPDATA%\Envy`, `Documents\Envy Downloads`,
   `Downloads\Envy`, `Downloads\Envy Downloads`, plus any `-ExtraPath`
   (for example the install directory).
+- Envy process IDs and executable paths before and after the test.
 
 The self-test `scripts/live-test-safety-guard.selftest.ps1` runs on Linux
 with the mocked state path and replays the plugin-mapping rewrite pattern.
