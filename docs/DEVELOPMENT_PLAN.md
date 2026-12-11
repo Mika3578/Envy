@@ -1,6 +1,8 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-11
+
+- **Workflow recovery (#678):** The advisory planner reports candidate readiness for the exact PR head and develop base. Runtime evidence includes the built commit, and integration CI is verified after each manual squash. See [advisory merge train](10_dev/merge-train.md).
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 

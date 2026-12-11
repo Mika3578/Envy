@@ -1,7 +1,4 @@
-# Job name `Merge gate` is meant to become a required context of Protect
-# develop once the maintainer adds it (docs/10_dev/merge-train.md). It reads
-# pull request metadata and comments with a read-only token; it never runs PR
-# code with privileges.
+# Advisory runtime evidence check. GitHub rules and the maintainer govern merges.
 name: Merge gate
 
 on:

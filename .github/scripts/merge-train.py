@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
-"""Serial merge train for develop: verify every gate, update, wait, squash-merge.
+"""Inspect an ordered set of pull requests for manual squash merges.
 
-Procedure and policy: docs/10_dev/merge-train.md.
-
-Subcommands:
-  plan      read-only: evaluate the gates for the PRs given in --order
-  ready     read-only alias of plan: merge-readiness only, never merges
-  run       like plan, then update, wait and squash-merge one PR at a time;
-            writes nothing without --execute (maintainer-started only)
-  gate      CI (merge-gate.yml): advisory; fail when a tier M/H pull request
-            has no coherent runtime attestation for its current diff
-  attest    post a runtime attestation for the current diff of a PR
-  patch-id  print the diff fingerprint that attestations refer to
+  plan      report readiness for each PR in --order
+  ready     alias of plan
+  gate      check applicable runtime evidence in advisory CI
+  attest    print a runtime evidence comment for the maintainer to post
+  patch-id  print the fingerprint of the current pull request diff
 """
 
 from __future__ import annotations
@@ -23,16 +17,13 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CLASSIFIER = ROOT / ".github" / "scripts" / "classify-changes.sh"
-GATE_WORKFLOW = "merge-gate.yml"
 ATTEST_MARKER = "<!-- merge-train-attestation -->"
 ATTEST_LINE = re.compile(r"^Runtime-(validated|not-needed|failed):[ \t]*([0-9a-f]{40})[ \t]*$", re.MULTILINE)
-HEAD_LINE = re.compile(r"^Head:[ \t]*([0-9a-f]{40})[ \t]*$", re.MULTILINE)
 KIND_LINE = re.compile(r"^Evidence-kind:[ \t]*(human|automated)[ \t]*$", re.MULTILINE)
 MIN_GIT_FOR_VERBATIM = (2, 40, 0)
 WINDOWS_BUILD_CONTEXTS = ("Build x64 Release", "Build Win32 Release")
@@ -47,7 +38,7 @@ REPO_URL = f"https://github.com/{REPO}.git"
 BASE = "develop"
 SHA = re.compile(r"[0-9a-f]{40}")
 
-# Governance paths (AGENTS.md, "Governance paths"): never merged by the train.
+# Governance paths require the maintainer to review the final diff.
 GOVERNANCE_FILES = {
     "AGENTS.md", "CLAUDE.md", "MODERNIZATION.md", ".clinerules", ".windsurfrules",
     ".aider.conf.yml", ".coderabbit.yaml", ".cursorrules", ".github/settings.yml",
@@ -102,35 +93,24 @@ def parse_attestation(body: str) -> dict | None:
     if not kinds:
         return None
     verdict, patch_id = kinds[-1]
-    heads = HEAD_LINE.findall(body)
-    evidence_kinds = KIND_LINE.findall(body)
-    provenances = attestation_fields(body, "Provenance:")
-    evidences = attestation_fields(body, "Evidence:")
+    kinds_of_evidence = KIND_LINE.findall(body)
+    fields = {
+        label: attestation_fields(body, prefix)
+        for label, prefix in (
+            ("head", "Head:"), ("base", "Base:"), ("built", "Built:"),
+            ("provenance", "Provenance:"), ("evidence", "Evidence:"),
+        )
+    }
+    if len(kinds) != 1 or len(kinds_of_evidence) != 1:
+        return None
+    if any(len(values) > 1 for values in fields.values()):
+        return None
     return {
         "verdict": verdict,
         "patch_id": patch_id,
-        "head": heads[-1] if heads else None,
-        "evidence_kind": evidence_kinds[-1] if evidence_kinds else None,
-        "provenance": provenances[-1] if provenances else None,
-        "evidence": evidences[-1] if evidences else None,
+        "evidence_kind": kinds_of_evidence[0],
+        **{label: values[0] if values else "" for label, values in fields.items()},
     }
-
-
-def attestation_is_coherent(parsed: dict, patch_id: str, head: str) -> str | None:
-    """Return None when usable; otherwise a short rejection reason."""
-    if parsed["patch_id"] != patch_id:
-        return "stale-patch-id"
-    if not parsed["head"] or parsed["head"] != head:
-        return "head-mismatch"
-    if not parsed["evidence_kind"]:
-        return "missing-evidence-kind"
-    if not parsed["evidence"]:
-        return "missing-evidence"
-    if parsed["verdict"] == "validated" and not parsed["provenance"]:
-        return "missing-provenance"
-    if parsed["verdict"] == "not-needed" and parsed["evidence_kind"] not in ("human", "automated"):
-        return "invalid-not-needed"
-    return None
 
 
 def find_bash(windows: bool = os.name == "nt") -> str:
@@ -230,25 +210,22 @@ def parse_squash_summary(body: str | None) -> str:
 
 
 def attestation_state(comments: list[dict], patch_id: str, trusted: set[str],
-                      head: str | None = None, require_coherent: bool = False) -> str | None:
-    """Return the last trusted verdict for patch_id, or None.
-
-    Comments must be in creation order. A later 'failed' revokes an earlier
-    'validated' for the same diff. When require_coherent is true, incomplete or
-    head-mismatched comments are ignored (treated as absent).
-    """
+                      head: str, base: str) -> str | None:
+    """Return the last applicable verdict for the exact head, base and diff."""
     verdict = None
     for comment in comments:
         login = (comment.get("user") or {}).get("login", "")
-        body = comment.get("body") or ""
-        if login not in trusted or ATTEST_MARKER not in body:
+        if login not in trusted:
             continue
-        parsed = parse_attestation(body)
-        if not parsed or parsed["patch_id"] != patch_id:
+        parsed = parse_attestation(comment.get("body") or "")
+        if not parsed or (parsed["patch_id"], parsed["head"], parsed["base"]) != (patch_id, head, base):
             continue
-        if require_coherent:
-            if head is None or attestation_is_coherent(parsed, patch_id, head) is not None:
-                continue
+        if not parsed["evidence"]:
+            continue
+        if parsed["verdict"] == "validated" and (
+            not SHA.fullmatch(parsed["built"]) or not parsed["provenance"]
+        ):
+            continue
         verdict = parsed["verdict"]
     return verdict
 
@@ -257,6 +234,8 @@ def attestation_state(comments: list[dict], patch_id: str, trusted: set[str],
 class Facts:
     number: int
     title: str = ""
+    head: str = ""
+    base: str = ""
     state: str = "open"
     draft: bool = False
     base_ref: str = "develop"
@@ -275,7 +254,7 @@ class Facts:
 
 @dataclass
 class Verdict:
-    action: str  # merge, update, wait, skip, block
+    action: str  # candidate, update, wait, skip, block
     reasons: list[str]
 
 
@@ -294,6 +273,8 @@ def evaluate(f: Facts, base: str = "develop") -> Verdict:
     blockers = []
     if f.summary_error:
         blockers.append(f.summary_error)
+    if f.behind_by > 0:
+        return Verdict("update", [f"{f.behind_by} commit(s) behind {base}"])
     if f.tier in ("M", "H") and f.attestation not in ("validated", "not-needed"):
         state = f.attestation or "missing"
         blockers.append(f"runtime attestation for the current diff is {state} (tier {f.tier})")
@@ -301,8 +282,6 @@ def evaluate(f: Facts, base: str = "develop") -> Verdict:
         blockers.append(f"{f.unresolved_threads} unresolved review thread(s)")
     if blockers:
         return Verdict("block", blockers)
-    if f.behind_by > 0:
-        return Verdict("update", [f"{f.behind_by} commit(s) behind {base}"])
     pending = [c for c in f.required if f.checks.get(c, "missing") in ("pending", "missing")]
     failed = [f"{c}={f.checks[c]}" for c in f.required
               if f.checks.get(c, "missing") not in PASSING_CONCLUSIONS | {"pending", "missing"}
@@ -318,7 +297,7 @@ def evaluate(f: Facts, base: str = "develop") -> Verdict:
         return Verdict("block", ["non-required check failed: " + ", ".join(f.other_failures)])
     if f.mergeable_state not in MERGEABLE_STATES:
         return Verdict("block", [f"GitHub mergeable_state is {f.mergeable_state}"])
-    return Verdict("merge", ["all gates verified on the head"])
+    return Verdict("candidate", ["technical checks verified; maintainer review and native rules still apply"])
 
 
 # --------------------------------------------------------------------------
@@ -336,16 +315,13 @@ def object_id(value: object) -> str:
 class GitHub:
     repo = REPO
 
-    def api(self, path: str, method: str = "GET", body: dict | None = None) -> object:
+    def api(self, path: str) -> object:
         if path.startswith("-"):
             raise TrainError(f"refusing API path {path!r}")
-        cmd = ["gh", "api", "-X", method, "-H", "Accept: application/vnd.github+json", f"repos/{REPO}/{path}"]
-        if body is not None:
-            cmd += ["--input", "-"]
-        proc = subprocess.run(cmd, input=json.dumps(body) if body is not None else None,
-                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        cmd = ["gh", "api", "-X", "GET", "-H", "Accept: application/vnd.github+json", f"repos/{REPO}/{path}"]
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:
-            raise TrainError(f"gh api {method} {path} failed: {proc.stderr.strip() or proc.stdout.strip()}")
+            raise TrainError(f"gh api GET {path} failed: {proc.stderr.strip() or proc.stdout.strip()}")
         return json.loads(proc.stdout) if proc.stdout.strip() else None
 
     def paged(self, path: str, key: str | None = None) -> list:
@@ -383,7 +359,7 @@ class GitHub:
                 for c in rule["parameters"]["required_status_checks"]:
                     self.issuers.setdefault(c["context"], set()).add(c.get("integration_id"))
         if not self.issuers:
-            raise TrainError(f"no required status checks found for {BASE}; refusing to merge")
+            raise TrainError(f"no required status checks found for {BASE}")
         return sorted(self.issuers)
 
 
@@ -425,15 +401,16 @@ def fetch_source() -> str:
     return "origin" if normalized.endswith(("github.com/" + REPO.lower(), "github.com:" + REPO.lower())) else REPO_URL
 
 
-def pr_patch_id(number: int, head_sha: str) -> str:
-    number, head_sha = int(number), object_id(head_sha)
+def pr_patch_id(number: int, head_sha: str, base_sha: str) -> str:
+    number = int(number)
+    head_sha, base_sha = object_id(head_sha), object_id(base_sha)
     pr_ref, base_ref = f"refs/merge-train/pr-{number:d}", f"refs/merge-train/base-{number:d}"
     git("fetch", "-q", "--no-tags", fetch_source(), f"+refs/pull/{number:d}/head:{pr_ref}",
         f"+refs/heads/{BASE}:{base_ref}")
-    fetched = git("rev-parse", pr_ref).strip()
-    if fetched != head_sha:
-        raise TrainError(f"#{number} head moved while reading it ({fetched[:7]} != {head_sha[:7]}); retry")
-    return diff_patch_id(base_ref, pr_ref)
+    fetched_head, fetched_base = git("rev-parse", pr_ref, base_ref).splitlines()
+    if (fetched_head, fetched_base) != (head_sha, base_sha):
+        raise TrainError(f"#{number}: PR head or develop moved while reading the diff; rerun the check")
+    return diff_patch_id(base_sha, head_sha)
 
 
 # --------------------------------------------------------------------------
@@ -482,7 +459,7 @@ def check_states(gh: GitHub, sha: str, required: list[str]) -> tuple[dict, dict,
     return checks, windows, sorted(other)
 
 
-def gather(gh: GitHub, number: int, required: list[str], trusted: set[str]) -> tuple[Facts, dict]:
+def gather(gh: GitHub, number: int, required: list[str], trusted: set[str]) -> Facts:
     number = int(number)
     pr = gh.api(f"pulls/{number:d}")
     files = collect_change_paths(gh.paged(f"pulls/{number:d}/files"))
@@ -494,18 +471,26 @@ def gather(gh: GitHub, number: int, required: list[str], trusted: set[str]) -> t
         parse_squash_summary(pr.get("body"))
     except TrainError as exc:
         facts.summary_error = str(exc)
-    if facts.state != "open" or facts.tier == "G" or facts.base_ref != BASE:
-        return facts, pr
-    head = object_id(pr["head"]["sha"])
+    if facts.state != "open" or facts.tier == "G" or facts.base_ref != BASE or facts.draft:
+        return facts
+    facts.head = object_id(pr["head"]["sha"])
+    facts.base = object_id(pr["base"]["sha"])
+    facts.behind_by = gh.api(f"compare/{facts.base}...{facts.head}")["behind_by"]
+    if facts.behind_by:
+        return facts
     if facts.tier in ("M", "H"):
         comments = gh.paged(f"issues/{number:d}/comments")
         facts.attestation = attestation_state(
-            comments, pr_patch_id(number, head), trusted, head=head, require_coherent=True)
+            comments, pr_patch_id(number, facts.head, facts.base), trusted, facts.head, facts.base)
     facts.unresolved_threads = gh.unresolved_threads(number)
-    facts.behind_by = gh.api(f"compare/{BASE}...{head}")["behind_by"]
     facts.required = required
-    facts.checks, facts.windows_builds, facts.other_failures = check_states(gh, head, required)
-    return facts, pr
+    facts.checks, facts.windows_builds, facts.other_failures = check_states(gh, facts.head, required)
+    current = gh.api(f"pulls/{number:d}")
+    if (current["head"]["sha"], current["base"]["sha"], current["draft"], current["state"]) != (
+        facts.head, facts.base, facts.draft, facts.state
+    ):
+        raise TrainError(f"#{number}: PR changed while gathering checks; rerun the plan")
+    return facts
 
 
 # --------------------------------------------------------------------------
@@ -519,67 +504,9 @@ def trusted_authors(args) -> set[str]:
 
 
 def report(facts: Facts, verdict: Verdict) -> None:
+    identity = f" [head {facts.head}, base {facts.base}]" if facts.head else ""
     print(f"#{facts.number} tier {facts.tier} -> {verdict.action.upper()}: {'; '.join(verdict.reasons)}"
-          f"  [{facts.title}]")
-
-
-def wait_for_checks(gh, number, required, trusted, timeout, interval) -> tuple[Facts, Verdict, dict]:
-    deadline = time.monotonic() + timeout
-    while True:
-        facts, pr = gather(gh, number, required, trusted)
-        verdict = evaluate(facts, BASE)
-        if verdict.action != "wait":
-            return facts, verdict, pr
-        if time.monotonic() > deadline:
-            raise TrainError(f"#{number}: checks still pending after {timeout // 60} min")
-        print(f"#{number}: waiting ({'; '.join(verdict.reasons)})")
-        time.sleep(interval)
-
-
-def wait_for_develop(gh, sha, timeout, interval, settle=120) -> None:
-    """Wait until every push workflow on the merge commit completed without failure.
-
-    Runs are created a few seconds apart after a push, so a result is accepted
-    only after `settle` seconds.
-    """
-    sha = object_id(sha)
-    start = time.monotonic()
-    deadline = start + timeout
-    while True:
-        runs = gh.api(f"actions/runs?head_sha={sha}&event=push&per_page=100")["workflow_runs"]
-        # A cancelled push run proves nothing about the merge commit: stop too.
-        failed = [f"{r['name']}={r['conclusion']}" for r in runs if r["status"] == "completed"
-                  and r["conclusion"] in FAILED_CONCLUSIONS | {"cancelled"}]
-        if failed:
-            raise TrainError(f"{BASE} CI failed on {sha[:7]}: {', '.join(failed)}; train stopped")
-        if runs and all(r["status"] == "completed" for r in runs) and time.monotonic() - start >= settle:
-            print(f"{BASE} {sha[:7]}: {len(runs)} push workflow run(s) completed")
-            return
-        if time.monotonic() > deadline:
-            raise TrainError(f"{BASE} CI on {sha[:7]} not finished after {timeout // 60} min")
-        time.sleep(interval)
-
-
-def update_branch(gh: GitHub, number: int, head: str) -> None:
-    gh.api(f"pulls/{number:d}/update-branch", "PUT", {"expected_head_sha": head})
-    print(f"#{number}: merged {BASE} into the branch; waiting for the new head")
-    deadline = time.monotonic() + 600
-    while gh.api(f"pulls/{number:d}")["head"]["sha"] == head:
-        if time.monotonic() > deadline:
-            raise TrainError(f"#{number}: branch update did not produce a new head")
-        time.sleep(15)
-
-
-def squash_merge(gh: GitHub, number: int, pr: dict) -> str:
-    message = parse_squash_summary(pr.get("body"))
-    result = gh.api(f"pulls/{number:d}/merge", "PUT", {
-        "merge_method": "squash", "sha": object_id(pr["head"]["sha"]),
-        "commit_title": pr["title"], "commit_message": message})
-    if not (result or {}).get("merged"):
-        raise TrainError(f"#{number}: GitHub refused the merge: {result}")
-    sha = object_id(result["sha"])
-    print(f"#{number}: squash-merged as {sha[:7]}")
-    return sha
+          f"  [{facts.title}]{identity}")
 
 
 def cmd_train(args) -> int:
@@ -587,35 +514,9 @@ def cmd_train(args) -> int:
     trusted = trusted_authors(args)
     required = gh.required_contexts()
     print(f"Required contexts on {BASE}: {', '.join(required)}")
-    # ready/plan never merge. run merges only with --execute (maintainer-started).
-    execute = args.command == "run" and args.execute
-    merged = 0
-    for number in (int(n) for n in args.order):
-        if args.command == "run" and merged >= args.max:
-            print(f"Stopping: --max {args.max} merge(s) reached")
-            break
-        facts, pr = gather(gh, number, required, trusted)
-        verdict = evaluate(facts, BASE)
-        report(facts, verdict)
-        if not execute or verdict.action == "skip":
-            continue
-        if verdict.action == "update":
-            update_branch(gh, number, object_id(pr["head"]["sha"]))
-            verdict = Verdict("wait", [])
-        if verdict.action == "wait":
-            facts, verdict, pr = wait_for_checks(gh, number, required, trusted, args.timeout * 60, args.interval)
-            report(facts, verdict)
-        if verdict.action != "merge":
-            print(f"Train stopped at #{number}. Fix or escalate, then run it again.")
-            return 1
-        sha = squash_merge(gh, number, pr)
-        merged += 1
-        if not args.no_wait_develop:
-            wait_for_develop(gh, sha, args.develop_timeout * 60, args.interval)
-    if args.command == "ready":
-        print("Readiness only: no merge performed.")
-    elif args.command == "run" and not execute:
-        print("Dry run: add --execute to update and merge.")
+    for number in args.order:
+        facts = gather(gh, number, required, trusted)
+        report(facts, evaluate(facts, BASE))
     return 0
 
 
@@ -624,7 +525,7 @@ def cmd_gate(args) -> int:
     pr = event["pull_request"]
     number = int(pr["number"])
     if pr.get("draft"):
-        print("::notice::Draft PR: the merge gate is evaluated again when it becomes Ready.")
+        print("::notice::NOT_RUN: runtime evidence is evaluated again when the Draft becomes Ready.")
         return 0
     if os.environ.get("GITHUB_REPOSITORY") != REPO or pr["base"]["ref"] != BASE:
         print(f"::notice::Not a pull request to {REPO}:{BASE}; nothing to gate.")
@@ -639,55 +540,58 @@ def cmd_gate(args) -> int:
               + (" (docs/tooling: not-needed is justified in D-029)" if tier == "L" else ""))
         return 0
     head = object_id(pr["head"]["sha"])
-    patch_id = pr_patch_id(number, head)
+    base = object_id(pr["base"]["sha"])
+    patch_id = pr_patch_id(number, head, base)
     state = attestation_state(
         gh.paged(f"issues/{number:d}/comments"), patch_id, trusted_authors(args),
-        head=head, require_coherent=True)
+        head, base)
     if state in ("validated", "not-needed"):
-        print(f"Tier {tier}: runtime {state} for patch-id {patch_id} on head {head[:12]}.")
+        print(f"Tier {tier}: runtime {state} for patch-id {patch_id}, head {head}, base {base}.")
         return 0
     print(f"::error::Tier {tier}: no coherent runtime attestation for patch-id {patch_id} "
-          f"(state: {state or 'missing'}). Missing, stale, head-mismatched, or incomplete "
+          f"(state: {state or 'missing'}). Missing, stale, head/base-mismatched, or incomplete "
           f"evidence is rejected. After the runtime test: python3 .github/scripts/merge-train.py "
           f"attest --pr {number} --result validated --evidence-kind human "
+          f"--head {head} --base {base} --built '<built commit SHA>' "
           f"--provenance '<artifact or job URL>' --evidence '<what was run>'")
     return 1
 
 
 def cmd_attest(args) -> int:
-    gh = GitHub()
-    number = int(args.pr)
-    pr = gh.api(f"pulls/{number:d}")
-    head = object_id(pr["head"]["sha"])
-    patch_id = pr_patch_id(number, head)
-    if not (args.evidence or "").strip():
+    number = args.pr
+    pr = GitHub().api(f"pulls/{number:d}")
+    head, base = object_id(args.head), object_id(args.base)
+    built = object_id(args.built) if args.built else ""
+    if pr["state"] != "open" or pr["base"]["ref"] != BASE:
+        raise TrainError("runtime evidence applies to open pull requests targeting develop")
+    if (head, base) != (pr["head"]["sha"], pr["base"]["sha"]):
+        raise TrainError("tested head and base must match the current pull request")
+    fields = (args.provenance, args.evidence)
+    if any(len(value.splitlines()) > 1 or "\n" in value or "\r" in value for value in fields):
+        raise TrainError("provenance and evidence must each fit on one line")
+    if not args.evidence.strip():
         raise TrainError("evidence must describe what was run or why runtime is not needed")
-    if args.result == "validated" and not (args.provenance or "").strip():
-        raise TrainError("validated attestations require --provenance (artifact or job URL)")
-    if args.result == "not-needed" and not (args.evidence or "").strip():
-        raise TrainError("not-needed attestations require --evidence explaining D-029 class")
-    body = (
+    if args.result == "validated" and (not built or not args.provenance.strip()):
+        raise TrainError("validated evidence requires the built commit and an artifact or job reference")
+    patch_id = pr_patch_id(number, head, base)
+    print(
         f"{ATTEST_MARKER}\n"
         f"Runtime-{args.result}: {patch_id}\n\n"
         f"Head: {head}\n"
+        f"Base: {base}\n"
+        f"Built: {built}\n"
         f"Evidence-kind: {args.evidence_kind}\n"
-        f"Provenance: {args.provenance or 'none'}\n"
-        f"Evidence: {args.evidence}\n"
+        f"Provenance: {args.provenance}\n"
+        f"Evidence: {args.evidence}"
     )
-    if args.execute:
-        gh.api(f"issues/{number:d}/comments", "POST", {"body": body})
-        runs = gh.api(f"actions/workflows/{GATE_WORKFLOW}/runs?head_sha={head}&per_page=1")["workflow_runs"]
-        if runs:
-            gh.api(f"actions/runs/{int(runs[0]['id']):d}/rerun", "POST")
-        print(f"#{number}: attestation posted; " + ("merge gate run restarted" if runs else "no merge gate run yet"))
-    else:
-        print(body + "\nDry run: add --execute to post this attestation.")
     return 0
 
 
 def cmd_patch_id(args) -> int:
-    pr = GitHub().api(f"pulls/{int(args.pr):d}")
-    print(pr_patch_id(int(args.pr), pr["head"]["sha"]))
+    pr = GitHub().api(f"pulls/{args.pr:d}")
+    if pr["base"]["ref"] != BASE:
+        raise TrainError("patch-id applies to a pull request targeting develop")
+    print(pr_patch_id(args.pr, pr["head"]["sha"], pr["base"]["sha"]))
     return 0
 
 
@@ -696,33 +600,27 @@ def main(argv: list[str] | None = None) -> int:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--trusted", help="comma-separated logins allowed to attest (default: repo owner)")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("plan", "ready", "run"):
+    for name in ("plan", "ready"):
         p = sub.add_parser(name, parents=[common])
         p.add_argument("--order", required=True, type=lambda s: [int(x.strip().lstrip("#")) for x in s.split(",") if x.strip()],
                        help="PR numbers in merge order, e.g. 639,564,548")
-        p.add_argument("--max", type=int, default=1, help="maximum merges in this run (default 1)")
-        p.add_argument("--execute", action="store_true", help="really update and merge (run only)")
-        p.add_argument("--timeout", type=int, default=90, help="minutes to wait for a PR's checks")
-        p.add_argument("--develop-timeout", type=int, default=120, help="minutes to wait for develop CI")
-        p.add_argument("--no-wait-develop", action="store_true")
-        p.add_argument("--interval", type=int, default=60, help="seconds between polls")
     sub.add_parser("gate", parents=[common])
     p = sub.add_parser("attest", parents=[common])
     p.add_argument("--pr", type=int, required=True)
+    p.add_argument("--head", required=True, help="PR head SHA from the tested artifact")
+    p.add_argument("--base", required=True, help="base SHA from the tested artifact")
+    p.add_argument("--built", help="commit SHA actually built; required for a validated result")
     p.add_argument("--result", choices=("validated", "not-needed", "failed"), required=True)
     p.add_argument("--evidence-kind", choices=("human", "automated"), required=True,
                    help="human declaration versus automated proof")
     p.add_argument("--provenance", default="",
                    help="artifact, job, or commit URL that ties the proof to the tested head")
     p.add_argument("--evidence", required=True, help="what was run, on which build, and the outcome")
-    p.add_argument("--execute", action="store_true", help="post the attestation")
     p = sub.add_parser("patch-id", parents=[common])
     p.add_argument("--pr", type=int, required=True)
-    commands = {"plan": cmd_train, "ready": cmd_train, "run": cmd_train, "gate": cmd_gate,
+    commands = {"plan": cmd_train, "ready": cmd_train, "gate": cmd_gate,
                 "attest": cmd_attest, "patch-id": cmd_patch_id}
     argv = sys.argv[1:] if argv is None else list(argv)
-    # The agents' permission rules match "merge-train.py run" and "merge-train.py
-    # attest": an option or "--" before the command would hide it from them.
     if argv and argv[0] not in commands and argv[0] not in ("-h", "--help"):
         parser.error(f"the command comes first: merge-train.py {{{','.join(commands)}}} [options]")
     args = parser.parse_args(argv)

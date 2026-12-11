@@ -149,26 +149,35 @@ class TierTests(unittest.TestCase):
 
 
 class AttestationTests(unittest.TestCase):
+    HEAD = "c" * 40
+    BASE = "d" * 40
+    BUILT = "e" * 40
+
+    def entry(self, state="validated", *, login="owner", head=HEAD, base=BASE, built=BUILT,
+              pid=PID, provenance="https://example.test/job/1", marker=True):
+        return comment(login, f"Runtime-{state}: {pid}", f"Head: {head}", f"Base: {base}",
+                       f"Built: {built}", "Evidence-kind: human", f"Provenance: {provenance}",
+                       "Evidence: startup", marker=marker)
+
+    def state(self, *comments):
+        return MT.attestation_state(list(comments), PID, {"owner"}, self.HEAD, self.BASE)
+
     def test_trusted_validation_counts(self):
-        comments = [comment("owner", f"Runtime-validated: {PID}")]
-        self.assertEqual(MT.attestation_state(comments, PID, {"owner"}), "validated")
+        self.assertEqual(self.state(self.entry()), "validated")
 
     def test_untrusted_or_unmarked_comments_are_ignored(self):
-        comments = [comment("someone", f"Runtime-validated: {PID}"),
-                    comment("owner", f"Runtime-validated: {PID}", marker=False)]
-        self.assertIsNone(MT.attestation_state(comments, PID, {"owner"}))
+        self.assertIsNone(self.state(self.entry(login="someone"), self.entry(marker=False)))
 
     def test_other_diff_does_not_count(self):
-        comments = [comment("owner", f"Runtime-validated: {OTHER_PID}")]
-        self.assertIsNone(MT.attestation_state(comments, PID, {"owner"}))
+        self.assertIsNone(self.state(self.entry(pid=OTHER_PID)))
 
-    def test_later_failure_revokes_validation(self):
-        comments = [comment("owner", f"Runtime-validated: {PID}"), comment("owner", f"Runtime-failed: {PID}")]
-        self.assertEqual(MT.attestation_state(comments, PID, {"owner"}), "failed")
+    def test_later_failure_revokes_validation_only_for_the_applicable_base(self):
+        validated = self.entry()
+        self.assertEqual(self.state(validated, self.entry("failed")), "failed")
+        self.assertEqual(self.state(validated, self.entry("failed", base="f" * 40)), "validated")
 
-    def test_not_needed_counts(self):
-        comments = [comment("owner", f"Runtime-not-needed: {PID}")]
-        self.assertEqual(MT.attestation_state(comments, PID, {"owner"}), "not-needed")
+    def test_not_needed_counts_with_explanation(self):
+        self.assertEqual(self.state(self.entry("not-needed", built="", provenance="")), "not-needed")
 
     def test_collect_change_paths_includes_renames(self):
         paths = MT.collect_change_paths([
@@ -177,21 +186,18 @@ class AttestationTests(unittest.TestCase):
         ])
         self.assertEqual(paths, ["docs/a.md", "Envy/New.cpp", "Envy/QueryHashTable.cpp"])
 
-    def test_coherent_attestation_requires_head_and_evidence(self):
-        head = "a" * 40
-        body = (f"{MT.ATTEST_MARKER}\nRuntime-validated: {PID}\n\nHead: {head}\n"
-                f"Evidence-kind: human\nProvenance: https://example.test/job/1\n"
-                f"Evidence: launched Envy once\n")
-        comments = [{"user": {"login": "owner"}, "body": body}]
-        self.assertEqual(
-            MT.attestation_state(comments, PID, {"owner"}, head=head, require_coherent=True),
-            "validated")
-        self.assertIsNone(
-            MT.attestation_state(comments, PID, {"owner"}, head="b" * 40, require_coherent=True))
-        incomplete = [{"user": {"login": "owner"},
-                       "body": f"{MT.ATTEST_MARKER}\nRuntime-validated: {PID}\n"}]
-        self.assertIsNone(
-            MT.attestation_state(incomplete, PID, {"owner"}, head=head, require_coherent=True))
+    def test_attestation_from_previous_head_or_base_is_rejected(self):
+        for entry in (self.entry(head="f" * 40), self.entry(base="f" * 40), self.entry(base="")):
+            with self.subTest(entry=entry):
+                self.assertIsNone(self.state(entry))
+
+    def test_incomplete_or_ambiguous_evidence_is_rejected(self):
+        legacy = comment("owner", f"Runtime-validated: {PID}")
+        duplicate = self.entry()
+        duplicate["body"] += f"\nBase: {self.BASE}"
+        for entry in (legacy, duplicate, self.entry(built=""), self.entry(provenance="")):
+            with self.subTest(entry=entry):
+                self.assertIsNone(self.state(entry))
 
 
 class ObjectIdTests(unittest.TestCase):
@@ -212,11 +218,11 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(verdict.action, action, verdict.reasons)
         self.assertIn(reason, " ".join(verdict.reasons))
 
-    def test_verified_pr_merges(self):
-        self.assertAction(ready_facts(), "merge")
+    def test_verified_pr_is_candidate(self):
+        self.assertAction(ready_facts(), "candidate")
 
     def test_tier_l_needs_no_attestation(self):
-        self.assertAction(ready_facts(tier="L", attestation=None), "merge")
+        self.assertAction(ready_facts(tier="L", attestation=None), "candidate")
 
     def test_state_and_shape_blockers(self):
         self.assertAction(ready_facts(draft=True), "block", "Draft")
@@ -250,7 +256,7 @@ class EvaluateTests(unittest.TestCase):
     def test_skipped_required_check_passes_except_windows_builds(self):
         facts = ready_facts()
         facts.checks["SonarCloud Code Analysis"] = "skipped"
-        self.assertAction(facts, "merge")
+        self.assertAction(facts, "candidate")
         facts.checks["Build x64 Release"] = "skipped"
         self.assertAction(facts, "block", "Build x64 Release=skipped")
 
@@ -260,7 +266,7 @@ class EvaluateTests(unittest.TestCase):
     def test_non_required_failure_and_mergeable_state_block(self):
         self.assertAction(ready_facts(other_failures=["Remote JS Security Tests=failure"]), "block", "Remote JS")
         self.assertAction(ready_facts(mergeable_state="dirty"), "block", "dirty")
-        self.assertAction(ready_facts(mergeable_state="unstable"), "merge")
+        self.assertAction(ready_facts(mergeable_state="unstable"), "candidate")
 
 
 class PatchIdTests(unittest.TestCase):
@@ -505,84 +511,48 @@ class CheckIssuerTests(unittest.TestCase):
 
 
 class TrainLoopTests(unittest.TestCase):
-    """cmd_train: a dry run writes nothing; --execute stops at the first PR it cannot merge."""
-
-    PR = {"head": {"sha": "c" * 40}, "title": "fix(x): y", "body": ""}
-
-    def run_train(self, facts_by_number, argv, after_wait=None):
-        calls = []
-
-        def gather(gh, number, required, trusted):
-            calls.append(("gather", number))
-            return facts_by_number[number], self.PR
-
-        def wait(gh, number, *rest):
-            calls.append(("wait", number))
-            facts = after_wait[number]
-            return facts, MT.evaluate(facts), self.PR
-
-        def merge(gh, number, pr):
-            calls.append(("merge", number))
-            return "d" * 40
-
-        with patch.object(MT.GitHub, "required_contexts", return_value=[]), \
-                patch.object(MT, "gather", side_effect=gather), \
-                patch.object(MT, "wait_for_checks", side_effect=wait), \
-                patch.object(MT, "update_branch", side_effect=lambda gh, n, sha: calls.append(("update", n))), \
-                patch.object(MT, "squash_merge", side_effect=merge), \
-                patch.object(MT, "wait_for_develop", side_effect=lambda *a, **k: calls.append(("develop",))), \
-                contextlib.redirect_stdout(io.StringIO()):
-            code = MT.main(argv)
-        return code, calls
-
-    def test_dry_run_and_plan_write_nothing(self):
+    def test_plan_reports_each_pr_in_order(self):
         prs = {1: ready_facts(number=1, behind_by=2), 2: ready_facts(number=2)}
-        for argv in (["run", "--order", "1,2", "--max", "5"], ["plan", "--order", "1,2", "--execute"]):
-            code, calls = self.run_train(prs, argv)
-            self.assertEqual(code, 0)
-            self.assertEqual(calls, [("gather", 1), ("gather", 2)], argv)
+        output = io.StringIO()
+        with patch.object(MT.GitHub, "required_contexts", return_value=[]), \
+                patch.object(MT, "gather", side_effect=lambda gh, number, *args: prs[number]) as gather, \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(MT.main(["plan", "--order", "1,2"]), 0)
+        self.assertEqual([call.args[1] for call in gather.call_args_list], [1, 2])
+        self.assertIn("#1 tier M -> UPDATE", output.getvalue())
+        self.assertIn("#2 tier M -> CANDIDATE", output.getvalue())
 
-    def test_execute_stops_at_the_first_pr_it_cannot_merge(self):
-        prs = {1: ready_facts(number=1), 2: ready_facts(number=2, attestation=None), 3: ready_facts(number=3)}
-        code, calls = self.run_train(prs, ["run", "--order", "1,2,3", "--execute", "--max", "5", "--no-wait-develop"])
-        self.assertEqual(code, 1)
-        self.assertEqual(calls, [("gather", 1), ("merge", 1), ("gather", 2)])
+    def test_merge_execution_is_not_available(self):
+        with patch.object(MT.GitHub, "api", side_effect=AssertionError("API was called")), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
+            MT.main(["run", "--order", "1", "--execute"])
+        self.assertEqual(exc.exception.code, 2)
 
-    def test_execute_updates_waits_then_merges_and_waits_for_develop(self):
-        code, calls = self.run_train({1: ready_facts(number=1, behind_by=1)}, ["run", "--order", "1", "--execute"],
-                                     after_wait={1: ready_facts(number=1)})
-        self.assertEqual(code, 0)
-        self.assertEqual(calls, [("gather", 1), ("update", 1), ("wait", 1), ("merge", 1), ("develop",)])
+    def test_a_base_change_during_diff_fetch_aborts_the_report(self):
+        head, base = AttestationTests.HEAD, AttestationTests.BASE
+        with patch.object(MT, "fetch_source", return_value="origin"), \
+                patch.object(MT, "git", side_effect=["", f"{head}\n{'f' * 40}\n"]), \
+                self.assertRaisesRegex(MT.TrainError, "head or develop moved"):
+            MT.pr_patch_id(1, head, base)
 
-    def test_failed_checks_after_update_stop_the_train(self):
-        failed = ready_facts(number=1)
-        failed.checks["Build x64 Release"] = "failure"
-        code, calls = self.run_train({1: ready_facts(number=1, behind_by=1), 2: ready_facts(number=2)},
-                                     ["run", "--order", "1,2", "--execute", "--max", "5"], after_wait={1: failed})
-        self.assertEqual(code, 1)
-        self.assertEqual(calls, [("gather", 1), ("update", 1), ("wait", 1)])
+    def test_attest_uses_identity_from_tested_artifact(self):
+        head, base, built = AttestationTests.HEAD, AttestationTests.BASE, AttestationTests.BUILT
+        pr = {"state": "open", "head": {"sha": head}, "base": {"sha": base, "ref": "develop"}}
+        args = ["attest", "--pr", "1", "--head", head, "--base", base, "--built", built,
+                "--result", "validated", "--evidence-kind", "human",
+                "--provenance", "https://example.test/job/1", "--evidence", "startup"]
+        output = io.StringIO()
+        with patch.object(MT.GitHub, "api", return_value=pr) as api, \
+                patch.object(MT, "pr_patch_id", return_value=PID), contextlib.redirect_stdout(output):
+            self.assertEqual(MT.main(args), 0)
+        api.assert_called_once_with("pulls/1")
+        self.assertIn(f"Head: {head}\nBase: {base}\nBuilt: {built}", output.getvalue())
 
-    def test_governance_pr_is_skipped_without_stopping(self):
-        prs = {1: ready_facts(number=1, tier="G"), 2: ready_facts(number=2)}
-        code, calls = self.run_train(prs, ["run", "--order", "1,2", "--execute", "--no-wait-develop"])
-        self.assertEqual(code, 0)
-        self.assertEqual(calls, [("gather", 1), ("gather", 2), ("merge", 2)])
-
-
-class DevelopWaitTests(unittest.TestCase):
-    def runs(self, *conclusions):
-        class FakeGitHub:
-            def api(self, path):
-                return {"workflow_runs": [{"name": f"wf{i}", "status": "completed", "conclusion": c}
-                                          for i, c in enumerate(conclusions)]}
-        return FakeGitHub()
-
-    def test_cancelled_push_run_stops_the_train(self):
-        with self.assertRaisesRegex(MT.TrainError, "wf1=cancelled"):
-            MT.wait_for_develop(self.runs("success", "cancelled"), "a" * 40, timeout=60, interval=0, settle=0)
-
-    def test_completed_push_runs_pass(self):
-        MT.wait_for_develop(self.runs("success", "skipped"), "a" * 40, timeout=60, interval=0, settle=0)
+        pr["base"]["sha"] = "f" * 40
+        with patch.object(MT.GitHub, "api", return_value=pr), \
+                patch.object(MT, "pr_patch_id", side_effect=AssertionError("old evidence was accepted")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(MT.main(args), 2)
 
 
 class GateTests(unittest.TestCase):
