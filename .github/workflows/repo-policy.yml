@@ -1,0 +1,98 @@
+name: Repo policy
+
+# Deterministic repository-hygiene checks that need no Windows runner:
+# - PR policy: title, Squash Commit Summary, docs and changelog kept in step
+#   with the change (.github/scripts/check-pr-policy.py). The PR comes from
+#   the event payload, so editing the PR body re-runs it.
+# - Markdown links: every relative link and anchor resolves (offline).
+# - actionlint: workflow syntax, expressions and shellcheck on run: blocks,
+#   then check-workflow-permissions.py (top-level token permissions read-only).
+# - Script lint: ruff (ruff.toml) on first-party Python, shellcheck on
+#   tracked shell scripts. Tool pins: .github/scripts/install-lint-tools.sh.
+# Not yet a Protect develop required check: the maintainer promotes the job
+# names after a few green PRs (docs/10_dev/pr-workflow.md).
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-policy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  pr-policy:
+    name: PR policy
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Self-check the docs map
+        run: python3 .github/scripts/check-pr-policy.py --self-check
+      - name: Title, Squash Commit Summary, docs and changelog
+        run: python3 .github/scripts/check-pr-policy.py
+
+  markdown-links:
+    name: Markdown links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Relative links and anchors resolve
+        run: python3 .github/scripts/check-md-links.py
+
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned lint tools
+        run: |
+          bash .github/scripts/install-lint-tools.sh "${RUNNER_TEMP}/lint-tools"
+          echo "${RUNNER_TEMP}/lint-tools/bin" >> "$GITHUB_PATH"
+      - name: Lint workflows (shellcheck on run blocks)
+        run: actionlint -color
+      - name: Workflow token permissions (top level read-only)
+        run: |
+          if [[ -f .github/scripts/check-workflow-permissions.py ]]; then
+            python3 .github/scripts/check-workflow-permissions.py
+          else
+            echo "check-workflow-permissions.py is not on this revision; permission audit stays with the workflow-permissions change."
+          fi
+
+  script-lint:
+    name: Script lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned lint tools
+        run: |
+          bash .github/scripts/install-lint-tools.sh "${RUNNER_TEMP}/lint-tools"
+          echo "${RUNNER_TEMP}/lint-tools/bin" >> "$GITHUB_PATH"
+      - name: ruff (Python bugs and security smells, ruff.toml)
+        run: ruff check --output-format=github
+      - name: shellcheck (tracked shell scripts, vendored trees excluded)
+        run: git ls-files -z '*.sh' ':!:Services/**' | xargs -0 shellcheck --format=gcc

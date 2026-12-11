@@ -245,14 +245,14 @@ class CaptureLifecycleTests(unittest.TestCase):
                 manager = MagicMock()
                 manager.exit_snapshot.return_value = []
                 manager.owned_pids.return_value = []
-                manager.terminate_all.side_effect = lambda _: events.append("cleanup")
+                manager.terminate_all.side_effect = lambda _, events=events: events.append("cleanup")
 
-                def finalize(ctx, config):
+                def finalize(ctx, config, events=events, broken=broken):
                     events.append("finalize")
                     if broken:
                         raise RuntimeError("synthetic finalization failure")
 
-                def convert(ctx, config):
+                def convert(ctx, config, events=events):
                     events.append("convert")
 
                 with patch("envy_interop.runner.ProcessManager", return_value=manager), \

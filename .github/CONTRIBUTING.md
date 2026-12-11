@@ -17,7 +17,7 @@ distributed under those terms.
    - Components "MFC for v145", "ATL for v145", "C++ Spectre-mitigated libs (v145)"
    - "C++ CMake tools for Windows"
    - "Windows 10/11 SDK (latest)"
-2. Clone, bootstrap vcpkg **and restore the root manifest** (Crashpad):
+2. Clone, bootstrap vcpkg **and restore the root manifest**:
    ```
    git clone https://github.com/mika3578/envy.git
    cd envy
@@ -25,11 +25,8 @@ distributed under those terms.
    .\vcpkg\bootstrap-vcpkg.bat -disableMetrics
    .\scripts\bootstrap-vcpkg.cmd
    ```
-   `bootstrap-vcpkg.cmd` is the local equivalent of CI’s
-   `vcpkg install --triplet=…` step (default `x64-windows-static`). For Win32
-   use `-Triplet x86-windows-static`; for both platforms / `build_all.ps1` use
-   `-All`. Visual Studio does **not** restore `vcpkg_installed\` before
-   `PreBuildEvent`. See `docs/10_dev/build.md`.
+   `-Triplet x86-windows-static` targets Win32; `-All` covers both
+   platforms. See `docs/10_dev/build.md` for details and troubleshooting.
 3. Open `Visual Studio\Envy.sln` and build (Ctrl+Shift+B).
 
 If you migrated from VS 2017/2019: run `Visual Studio\SetVS2026.bat` once
@@ -41,56 +38,32 @@ to retarget every project to v145.
 - `develop` - integration branch (default).
 - `legacy` - frozen pre-modernization snapshot for historical builds.
 - Feature branches: `type/short-kebab-summary` only (`feat/`, `fix/`,
-  `docs/`, `ci/`, …). See `AGENTS.md` hard rule 11. **Never** tool/agent
+  `docs/`, `ci/`, …). See `AGENTS.md` (*Always*). **Never** tool/agent
   prefixes (`claude/`, `cursor/`, `copilot/`, …) — including AI/Cloud Agent
   runs.
 
 ## Git workflow (linear history)
 
-`develop` keeps a **linear history** with no merge commits. Keep local pulls
-fast-forward-only and rebase feature branches before opening or updating PRs.
+`develop` keeps a **linear history**: squash merge is the only merge method
+onto `develop` (Protect develop ruleset), merge commits and force pushes are
+blocked, and the squash title defaults to the PR title with a blank auto-fill
+body — the concise technical squash body is prepared in the PR's **Squash
+Commit Summary** section (see `.github/pull_request_template.md` and the
+`.agents/skills/envy-pr-workflow/SKILL.md` procedure). Rebase merge stays
+enabled globally for other branches.
 
-### Repository merge settings (GitHub)
-
-- Merge commits: **disabled**
-- Squash merge: **enabled** (required path onto `develop`)
-- Squash merge title default: **PR title** (live GitHub:
-  `squash_merge_commit_title: PR_TITLE`)
-- Squash merge message default: **blank auto-fill** (live GitHub:
-  `squash_merge_commit_message: BLANK`) — prevents GitHub from dumping the
-  full PR body or all branch commits into `develop`. **Policy still requires**
-  a concise technical squash body at merge time; copy it from the **Squash
-  Commit Summary** section of your PR (see `.github/pull_request_template.md`).
-  Canonical rules: `AGENTS.md` hard rule 16.
-- Rebase merge: **enabled globally**, but **prohibited** when merging into
-  `develop` by the Protect develop ruleset (squash-only)
-- Require linear history on `develop`: **enabled** via the active `Protect develop` ruleset
-- Force pushes and branch deletions on `develop`: **blocked**
-
-### Local settings
-
-Configure fast-forward-only pulls so a plain `git pull` never creates merge
-commits:
+Configure fast-forward-only pulls and sync with:
 
 ```bash
 git config pull.ff only
-```
-
-This configures fast-forward-only pulls for this local clone. To apply
-it globally across all your repositories instead, run
-`git config --global pull.ff only`.
-
-### Sync `develop` locally
-
-```bash
 git fetch origin
 git checkout develop
 git pull --ff-only origin develop
 ```
 
-If `git pull --ff-only` fails, your local `develop` has diverged. Reset it
-to the remote (**ensure your working tree is clean first — `git reset --hard`
-discards all uncommitted changes**; stash or commit any work in progress):
+If `git pull --ff-only` fails, your local `develop` has diverged: with a
+**clean working tree** (`git reset --hard` discards uncommitted changes),
+reset it to the remote:
 
 ```bash
 git fetch origin
@@ -115,7 +88,7 @@ Never commit directly on `develop`; always use a feature branch and PR.
 
 ## Authorship, privacy, and comments
 
-See `AGENTS.md` hard rule 16. In short: no assistant `Co-authored-by`, no
+See `AGENTS.md` (*Never*). In short: no assistant `Co-authored-by`, no
 `Generated with` signatures in commits or contributor PR text, no personal
 emails in repository content, technical PR titles (`type(scope): …`), and
 source comments that explain the software—not the review process. Bot
@@ -126,50 +99,41 @@ comments and auto-generated PR summaries on GitHub are fine.
 git config user.useConfigOnly true
 ```
 
-Review lifecycle / final Copilot orchestration is tracked separately (for
-example PR #349), not in authorship hygiene PRs.
-
 ### Feature branch workflow (before opening or updating a PR)
 
 ```bash
 git fetch origin
 git checkout your-feature-branch
-git rebase origin/develop
-git push --force-with-lease
+git merge origin/develop
+git push
 ```
 
-Use `--force-with-lease`, not `--force`, so you do not overwrite someone
-else's pushed work.
+Merge `develop` into the branch instead of rebasing it: the squash merge keeps
+`develop` linear, and a plain push never overwrites someone else's work.
+Force pushes are not part of the workflow.
 
 ### Protected branch policy (`Protect develop`)
 
 Before a pull request can merge into `develop`, **all** of the following must
-hold (enforced by the live GitHub ruleset, not by CI alone):
+hold. They are enforced by the live GitHub ruleset unless marked as project
+policy:
 
 1. The PR is **not a draft**.
-2. **At least one** GitHub review with state **APPROVED** from a reviewer other
-   than the PR author. In this solo-maintainer repository, GitHub Copilot Code
-   Review may satisfy this requirement only when repository settings allow
-   Copilot to approve **and** count toward merge requirements, the path
-   allowlist matches every changed file (privileged governance paths must
-   stay outside that allowlist), and GitHub records an actual `APPROVED`
-   review. Pull requests that change privileged governance paths require an
-   independent human approval — Copilot must not be the sole counted
-   reviewer (see `.github/skills/code-review/SKILL.md`). CodeRabbit/advisory
-   comments and Copilot's approval assessment alone do not satisfy the gate.
-   Request Copilot Code Review when the PR is **mergeable**; when Copilot
-   finds no blocking issues on that head **and** no privileged governance
-   path changed, it must submit **`APPROVED`**.
-3. That approval remains valid for the **current** head: stale approvals are
-   **dismissed on new pushes**. `Require approval of the most recent
-   reviewable push` is **off** (intentional for the solo-maintainer +
-   final-reviewer workflow).
+2. **Approving reviews:** one `APPROVED` review from a reviewer other than
+   the PR author (committed target; read the live value with
+   `gh api repos/Mika3578/Envy/rules/branches/develop`). Who can give it,
+   and the maintainer's review and squash merge as the human gate on
+   governance PRs: `docs/10_dev/pr-workflow.md` (*Who approves*). AI reviews
+   are advisory and requested on
+   demand (`.agents/skills/envy-review-requests/SKILL.md`); an approval
+   assessment or bot comment is never an approval.
+3. Stale approvals are **dismissed on new pushes**.
 4. **All review conversations / threads are resolved**.
 5. There is no outstanding **CHANGES_REQUESTED** review.
 6. All **required status checks** are green and the branch is **up to date**
    with `develop` (strict checks).
 7. Merge method on `develop` is **squash** only; history stays **linear**;
-   commits must be **signed**; force pushes are blocked.
+   force pushes are blocked. Branch commits are not required to be signed.
 8. **No bypass actors** — do not use admin merge, `--admin`, or a PAT to
    override the ruleset.
 
@@ -184,8 +148,10 @@ enabled for other branches; Protect develop still forces squash-only.
 - [ ] Builds Release x64 and Release Win32 with toolset v145.
 - [ ] No new compiler warnings (use the CI build log).
 - [ ] CodeQL passes without new HIGH/CRITICAL findings.
-- [ ] At least one GitHub **APPROVED** review from a reviewer other than the
-      PR author (Copilot may count when enabled); all review threads resolved.
+- [ ] Live Protect develop currently requires **0** approving reviews.
+      A Sourcery automatic approval is not an independent review. Governance
+      changes still need the maintainer's review of the final diff; all
+      review threads are resolved.
 - [ ] If you touched anything in `Services/` or `Plugins/`, ping a
       CODEOWNER for review.
 - [ ] If you bumped a vcpkg dependency, note the version delta in the
@@ -216,6 +182,9 @@ Use the bug report issue template. If ENVY created a crash report, copy the
 sanitized `.txt` from `%LOCALAPPDATA%\Envy\CrashReports\`. Attach the `.dmp`
 only if you choose to share it (minidumps can contain private memory).
 See `docs/50_user/crash-reports.md`.
+
+For which channel to use (issues vs Discussions vs security advisories),
+see [SUPPORT.md](./SUPPORT.md). Do not contact maintainers by personal email.
 
 ## Security
 

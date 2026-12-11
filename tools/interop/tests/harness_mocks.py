@@ -12,7 +12,7 @@ import contextlib
 import os
 import subprocess
 from types import SimpleNamespace
-from typing import Iterator, List, Optional, Sequence, Union
+from typing import Iterator, Optional, Sequence, Union
 from unittest.mock import MagicMock, patch
 
 BytesOrStr = Union[bytes, str]
@@ -46,7 +46,6 @@ def process_platform(os_name: str, *, environ: Optional[dict] = None) -> Iterato
     """Patch ``envy_interop.process`` platform bits for launch/teardown tests."""
     import envy_interop.process as process_mod
 
-    real_os = process_mod.os
     env = dict(os.environ if environ is None else environ)
     fake_os = SimpleNamespace(
         name=os_name,

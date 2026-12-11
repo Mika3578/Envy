@@ -101,7 +101,8 @@ class AuditRulesetTests(unittest.TestCase):
         live = desired_ruleset()
         for rule in live["rules"]:
             if rule["type"] == "pull_request":
-                rule["parameters"]["required_approving_review_count"] = 0
+                current = rule["parameters"]["required_approving_review_count"]
+                rule["parameters"]["required_approving_review_count"] = current + 1
         drift = AUDIT.compare(desired_ruleset(), live)
         self.assertTrue(any("required_approving_review_count" in line for line in drift))
 

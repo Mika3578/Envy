@@ -7,25 +7,38 @@
   (`stdcpp20` then trailing `stdcpp17`). Canonical wording:
   `docs/10_dev/standards.md`. Do not remove those overrides in a docs PR.
 
-- **Protect develop ruleset (re-verified 2026-09-20):** Live API now matches
-  the maintainer target for **1 required approval**, Code Quality severity
-  **All**, Copilot `review_on_push` **off**, and draft review **off**. Coverage
-  restriction remains **off** (no `Restrict code coverage` rule). Historical
-  2026-09-19 audit snapshots that recorded `required_approving_review_count: 0`
-  / Code Quality `notes` / `review_on_push: false` are retained as history —
-  do not treat them as current. Repository Copilot UI toggles that still
-  need manual verification are **Allow Copilot to approve pull requests**,
-  **Allow Copilot approvals to count toward merge requirements**, review
-  effort **Balanced**, and a **non-blank** path allowlist that excludes
-  privileged governance paths (`AGENTS.md`, `.github/**` policy/workflow/
-  skill/ruleset/settings paths — see `docs/10_dev/devsecops-envy.md`).
-  Do not leave the allowlist blank: that would let Copilot count on
-  self-modifying governance PRs.
-  Automatic Copilot review on each push is deliberately off in Protect
-  develop (`copilot_code_review` enabled, `review_on_push: false`);
-  it is not a remaining UI gap. An AI comment/assessment alone is not an
-  `APPROVED` review. See `docs/10_dev/CI_AUDIT_2026-09.md` and
-  `docs/10_dev/devsecops-envy.md`.
+- **Protect develop approvals (checked 2026-12-11):** the live ruleset
+  (16457466) requires **0** approving reviews. D-028 keeps that live count.
+  The committed target `.github/rulesets/protect-develop.desired.json` also
+  records **0** and is not applied automatically. `.github/settings.yml`
+  still declares classic-protection `required_approving_review_count: 1`;
+  that field is not the live merge gate, and the ruleset wins. The nine
+  required checks and Code Quality severity **All** match the target. The
+  live ruleset has no `copilot_code_review` rule (so no automatic Copilot
+  review), where the target declares one with push and draft reviews off.
+  Raising the live count is a maintainer ruleset operation. Until then the
+  maintainer's review of the final diff and manual squash merge is the human
+  gate. A Sourcery automatic approval is not an independent review. Detect
+  drift with `python3 .github/scripts/audit-ruleset.py` or
+  `gh api repos/Mika3578/Envy/rulesets/16457466 | python3
+  .github/scripts/check-agent-config.py --live-ruleset -`. Approver policy
+  (D-028): `docs/10_dev/pr-workflow.md` (*Who approves*); Copilot setup:
+  `docs/10_dev/devsecops-envy.md`. Copilot UI toggles still to verify by
+  hand: *Allow Copilot to approve pull requests*, *Allow Copilot approvals
+  to count toward merge requirements*, and a non-blank path allowlist that
+  excludes governance paths.
+
+- **Squash commit defaults (checked 2026-12-09):** the repository uses
+  `squash_merge_commit_title=COMMIT_OR_PR_TITLE` and
+  `squash_merge_commit_message=COMMIT_MESSAGES`; the PR workflow expects
+  `PR_TITLE` and a `BLANK` body that the maintainer replaces with the Squash
+  Commit Summary. Until the setting changes, paste the summary over the
+  generated body at merge time.
+
+- **`needs-human` label (checked 2026-12-09):** declared in
+  `.github/settings.yml` and used by `AGENTS.md` for escalation, but absent
+  from the repository until the maintainer creates it (or the settings app
+  syncs).
 
 - **ED2K/Kad scope:** `ED2K_KAD_GAP_ANALYSIS` is a historical snapshot (routing-table items annotated 2026-09-19 after `KadRoutingTable.h`). `kad2-compatibility-report` covers opcode/format matching plus local routing maintenance. Neither is live interop. Canonical high-level status is `docs/10_dev/status.md`. The gap-analysis `FIREWALLED_REQ`/`RES` TagList/TargetID framing is outdated; eMule/aMule use exact 2-byte port / 4-byte IPv4 (`docs/30_protocols/kad/kad2-compatibility-report.md`).
 
@@ -35,7 +48,7 @@
 
 - **Missing index targets:** `docs/00_index/MASTER_PLAN.md` and `docs/30_protocols/ed2k/ED2K_SEARCH_DIAGNOSTICS.md` were linked but absent; links were removed from the index/ED2K README rather than inventing stub files.
 
-- **Historical `.github/` docs:** Former live copies of roadmap / upgrade summary / modern C++ guide under `.github/` contradicted `docs/10_dev/status.md` (e.g. IPv6 “complete”). They are now pointers; archives live under `docs/10_dev/archive/`. AI-rule thin-adapter consolidation is this PR (#293): `AGENTS.md` is canonical; Copilot/Claude/Cline/Windsurf/Continue files are pointers.
+- **Historical `.github/` docs:** Former live copies of roadmap / upgrade summary / modern C++ guide under `.github/` contradicted `docs/10_dev/status.md` (e.g. IPv6 “complete”). The pointer stubs were removed; roadmap and upgrade summary archives live under `docs/10_dev/archive/`, and the modern C++ guide is canonical at `docs/10_dev/modern-cpp-guide.md`. The thin-adapter consolidation made `AGENTS.md` canonical; Copilot/Claude/Cline/Windsurf/Continue instructions defer to it, with tool-specific guidance where needed.
 
 - **EDClient.h comments:** Member `m_bEmSupportsSourceEx2` is commented "Not supported" but SourceEx2 (REQUESTSOURCES2/ANSWERSOURCES2) is implemented in `EDClient.cpp` and advertised; consider updating the comment to "Source Exchange v2".
 

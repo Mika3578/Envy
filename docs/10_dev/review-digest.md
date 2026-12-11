@@ -1,18 +1,16 @@
 # Review digest
 
 Status: active
-Last updated: 2026-10-18
+Last updated: 2026-12-11
 Scope: The comment that lists a pull request's unresolved review threads.
 Source of truth: `.github/scripts/review-digest.py`, `.github/workflows/review-digest.yml`
 
 ## What it does
 
-The **Review digest** workflow keeps one comment per pull request that lists
-the unresolved review threads on the current head, grouped as *To treat*,
-*Nits* and *Outdated*, with counts and links. Agents and the maintainer read
-that comment, or print it locally, instead of paging through the whole
-conversation. It refreshes on pushes, submitted or dismissed reviews, and new
-review comments; `workflow_dispatch` refreshes one PR on demand.
+GitHub's pull request is the source for unresolved review threads. The
+**Review digest** workflow can refresh a compact comment for one PR on
+demand. It groups the threads as *To treat*, *Nits* and *Outdated*. Use
+`--print` to read the live state locally without posting a comment.
 
 ```bash
 python3 .github/scripts/review-digest.py --pr <N> --print
@@ -30,12 +28,10 @@ writes nothing; it needs a token from
 - Thread text is rendered as inert code spans, and mentions and leading slash
   commands get a word joiner, so links, mentions and reviewer commands in
   findings act neither in the rendered digest nor in its raw text.
-- Resolving or unresolving a thread does not refresh the digest: GitHub Actions
-  has no trigger for thread state. The next push, review, review comment or
-  manual dispatch refreshes it, and `--print` always shows live state.
+- A posted digest is a snapshot. Refresh it before relying on its contents,
+  or read the current threads directly on GitHub.
 - Only comments by `github-actions[bot]` or the repository owner are treated
   as the digest; a pasted marker is ignored.
-- The workflow runs the default-branch script and never checks out PR code.
-  Automatic events skip fork PRs, whose token is read-only; a maintainer's
-  `workflow_dispatch` can still refresh one. A local `--print` runs the script
-  in your own checkout.
+- The workflow runs the default-branch script. The dispatch token reads
+  pull request threads and writes the digest comment through the issue
+  comments API. A local `--print` runs the script in your own checkout.

@@ -4,13 +4,13 @@ This document defines the coding standards and best practices for the Envy proje
 
 ## 📋 Table of Contents
 
-- [Language Standards](#language-standards)
-- [Naming Conventions](#naming-conventions)
-- [Code Organization](#code-organization)
-- [Error Handling](#error-handling)
-- [Performance Guidelines](#performance-guidelines)
-- [Documentation Standards](#documentation-standards)
-- [Tools and Automation](#tools-and-automation)
+- [Language Standards](#-language-standards)
+- [Naming Conventions](#-naming-conventions)
+- [Code Organization](#-code-organization)
+- [Error Handling](#-error-handling)
+- [Performance Guidelines](#-performance-guidelines)
+- [Documentation Standards](#-documentation-standards)
+- [Tools and Automation](#-tools-and-automation)
 
 ## 🎯 Language Standards
 

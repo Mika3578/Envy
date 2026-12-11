@@ -18,7 +18,6 @@ from envy_interop.config import ConfigError, HarnessConfig, merge_config, valida
 from envy_interop.isolation import (
     IsolationError,
     IsolationRoot,
-    is_relative_to,
     parts_are_well_known_temp_root,
     safe_rmtree,
 )

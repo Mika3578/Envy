@@ -33,7 +33,7 @@ repository:
   # Live GitHub squash defaults (verify in Settings → General → Pull Requests):
   #   squash_merge_commit_title: PR_TITLE
   #   squash_merge_commit_message: BLANK  (no auto PR-body dump; maintainer
-  #   still supplies a concise squash body at merge — see AGENTS.md rule 16)
+  #   still supplies a concise squash body at merge — see AGENTS.md "Authorship, privacy and notices")
   allow_rebase_merge: true
   delete_branch_on_merge: true
   enable_automated_security_fixes: true
@@ -102,10 +102,13 @@ labels:
     color: "1D76DB"
     description: "Later / nice-to-have"
 
-  # PR lifecycle (maintainer-applied)
+  # PR lifecycle (see AGENTS.md, Pull requests)
   - name: "stage:live-test"
     color: "97F826"
-    description: "Request full Windows validation in Build (maintainer-only; see AGENTS.md PR workflow)"
+    description: "Full Windows validation and maintainer runtime-test queue (see AGENTS.md)"
+  - name: "needs-human"
+    color: "d93f0b"
+    description: "An agent stopped and escalated; maintainer decision required"
 
   # File/area labels (applied by .github/labeler.yml)
   - name: "area: build"
@@ -226,6 +229,8 @@ branches:
     protection:
       required_linear_history: true
       required_pull_request_reviews:
+        # Classic-protection declaration only. Live Protect develop requires 0
+        # approving reviews (D-028). The ruleset wins; this file does not apply it.
         required_approving_review_count: 1
         dismiss_stale_reviews: true
         require_code_owner_reviews: false

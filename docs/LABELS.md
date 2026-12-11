@@ -1,6 +1,6 @@
 # Repository Labels
 
-Automation-relevant labels and their consumers (verified 2026-11-26).
+Automation-relevant labels and their consumers (verified 2026-12-09).
 The full live inventory (including issue-triage and contribution labels) is
 declared in `.github/settings.yml` (`labels:`), which mirrors the Labels API
 so a Probot Settings apply is a no-op. Do not add labels here that settings
@@ -22,11 +22,24 @@ labeler-applied): `bug`, `enhancement`, `question`, `duplicate`, `invalid`,
 `wontfix`, `triage`, `area: build`, `area: ci/cd`, `javascript`, `major`,
 `good first issue`, `help wanted`.
 
-## PR lifecycle: `stage:live-test`
+## PR lifecycle: `stage:live-test` and `needs-human`
 
-Maintainer-only. Agents must not apply it (PR workflow in `AGENTS.md`);
-it is the switch the maintainer uses to run real Windows validation on a
-stabilized PR before marking it Ready.
+Labels route work; they never replace a required check, the `Merge gate`
+attestation or the ruleset.
+
+| Label | Add when | Remove when |
+| --- | --- | --- |
+| `stage:live-test` | a non-governance PR is Ready, every technical item is verified on the head, and its class needs a manual runtime test (D-029); the maintainer may also add it to a Draft to run full Windows validation early | the PR is merged or closed, a runtime attestation covers the current diff once the advisory merge train is present, or the class does not need a runtime test (docs, tooling, governance) |
+| `needs-human` | an agent stops and escalates (`AGENTS.md`, *Pull requests*), with a comment saying what is needed | the maintainer answered and the agent resumed |
+
+While a PR carries `stage:live-test`, every push to it runs the full x64 and
+Win32 Release builds and EnvyTests, also as a Draft: keep it off PRs that
+only change docs, tooling or governance paths.
+
+`stage:live-tested` and `stage:merge-ready` are not used. Once the advisory
+merge train is present, its attestation comment is the durable record of a
+runtime test for one diff, and that record is void when the diff changes. A
+label would not be voided when the diff changes.
 
 ## Not currently defined
 

@@ -1,6 +1,6 @@
 # Dependency Automation
 
-**Last Updated:** 2026-09-29
+**Last Updated:** 2026-12-09
 
 Envy uses automated dependency updates to shorten the time between a newly
 published advisory and a reviewed remediation PR. This does not mean dependency
@@ -82,11 +82,22 @@ request.
 
 OSV-Scanner is a good candidate for an independent dependency scanner because
 the official GitHub Action supports PR, scheduled, and manual scanning with
-SARIF output. zizmor is a good candidate for GitHub Actions workflow static
-analysis. OpenSSF Scorecard overlaps with several existing checks and can be
-noisy for a small Windows-first repository, so it should be evaluated after
-zizmor rather than enabled by default.
+SARIF output.
 
-Any workflow that adds OSV-Scanner, vcpkg SBOM scanning, zizmor, or Scorecard
-must use current official documentation, minimal permissions, bounded runtime,
-and immutable GitHub Action references.
+**OpenSSF Scorecard (advisory):** introduced by the advisory surveillance
+change. It runs the SHA-pinned `ossf/scorecard-action` weekly and on
+`develop` pushes with read-only permissions plus `security-events: write`,
+and uploads SARIF under the `Scorecard` tool. It is not a required check and
+the code scanning rule does not gate it; triage its alerts like zizmor's and
+promote nothing without a governance PR. The workflow is not part of this
+governance core.
+
+**zizmor (advisory):** introduced by the same surveillance change. It runs
+pinned `zizmor` on `.github/workflows/**` and `.github/actions/**` changes,
+uploads SARIF, and uses `--no-exit-codes` so findings never fail the job. It
+is **not** a Protect develop required status check; promoting it needs a
+separate governance/ruleset PR after measured noise.
+
+Any workflow that adds OSV-Scanner, vcpkg SBOM scanning, Scorecard, or that
+promotes zizmor to a required gate must use current official documentation,
+minimal permissions, bounded runtime, and immutable GitHub Action references.

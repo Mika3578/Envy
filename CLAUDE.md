@@ -1,9 +1,12 @@
-# Claude Code - Envy repository
+@AGENTS.md
 
-Root [`AGENTS.md`](./AGENTS.md) is the canonical repository-wide rule set.
-Read and follow it before acting. Do not maintain a second copy of repository
-workflow, toolchain, style, quality, protocol, or documentation rules here.
+## Claude Code
 
-Use the canonical project/status/protocol documents linked from `AGENTS.md`
-for task-specific context. Tool-specific behavior may be added here only when
-it is genuinely Claude-specific.
+- `.claude/skills/` holds pointer stubs to the canonical `.agents/skills/`
+  (Claude Code discovers skills only there). Keep both in sync.
+- `.claude/rules/` is generated from `.cursor/rules/*.mdc`; edit the `.mdc`
+  source and run `python3 .github/scripts/check-agent-config.py --write`.
+- `.claude/settings.json` hooks block forbidden git/gh commands and check the
+  encoding of every edited file (Cursor loads the same hooks; Codex runs them
+  from `.codex/hooks.json`). A block is a repository rule: report it, do not
+  work around it.

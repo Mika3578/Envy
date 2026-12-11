@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
 
-from .hello import HelloParseError, normalize_hello_for_commit, parse_hello_tcp
+from .hello import normalize_hello_for_commit, parse_hello_tcp
 
 
 class GoldenError(ValueError):

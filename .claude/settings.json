@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "permissions": {
+    "ask": [
+      "Bash(gh pr merge *)",
+      "PowerShell(gh pr merge *)",
+      "Bash(gh api *pulls/*/merge*)",
+      "PowerShell(gh api *pulls/*/merge*)",
+      "Bash(*merge-train.py run*--execute*)",
+      "PowerShell(*merge-train.py run*--execute*)",
+      "Bash(*merge-train.py attest*)",
+      "PowerShell(*merge-train.py attest*)"
+    ],
+    "deny": [
+      "Bash(gh pr merge *--admin*)",
+      "PowerShell(gh pr merge *--admin*)",
+      "Bash(gh pr merge *--auto*)",
+      "PowerShell(gh pr merge *--auto*)",
+      "Bash(gh pr review *--approve*)",
+      "PowerShell(gh pr review *--approve*)",
+      "Bash(gh api *auto_merge*)",
+      "PowerShell(gh api *auto_merge*)",
+      "Bash(gh api *merge_method=merge*)",
+      "PowerShell(gh api *merge_method=merge*)",
+      "Bash(gh api *merge_method=rebase*)",
+      "PowerShell(gh api *merge_method=rebase*)",
+      "Bash(gh api *-X *rulesets*)",
+      "PowerShell(gh api *-X *rulesets*)",
+      "Bash(gh api *rulesets*-X *)",
+      "PowerShell(gh api *rulesets*-X *)",
+      "Bash(gh api *--method*rulesets*)",
+      "PowerShell(gh api *--method*rulesets*)",
+      "Bash(gh api *rulesets*--method*)",
+      "PowerShell(gh api *rulesets*--method*)",
+      "Bash(gh api *rulesets*--input*)",
+      "PowerShell(gh api *rulesets*--input*)",
+      "Bash(gh api *rulesets* -f *)",
+      "PowerShell(gh api *rulesets* -f *)",
+      "Bash(gh api *rulesets* -F *)",
+      "PowerShell(gh api *rulesets* -F *)",
+      "Bash(gh api *rulesets*--field*)",
+      "PowerShell(gh api *rulesets*--field*)",
+      "Bash(gh api *rulesets*--raw-field*)",
+      "PowerShell(gh api *rulesets*--raw-field*)",
+      "Bash(gh api *branches/*/protection*)",
+      "PowerShell(gh api *branches/*/protection*)",
+      "Bash(gh repo edit *)",
+      "PowerShell(gh repo edit *)",
+      "Bash(gh secret *)",
+      "PowerShell(gh secret *)",
+      "Bash(git push *--force*)",
+      "PowerShell(git push *--force*)",
+      "Bash(git push *-f *)",
+      "PowerShell(git push *-f *)",
+      "Bash(git push *-f)",
+      "PowerShell(git push *-f)",
+      "Bash(git push *upstream*)",
+      "PowerShell(git push *upstream*)",
+      "Bash(git push *--no-verify*)",
+      "PowerShell(git push *--no-verify*)",
+      "Bash(git commit *--no-verify*)",
+      "PowerShell(git commit *--no-verify*)",
+      "Bash(git commit *--no-gpg-sign*)",
+      "PowerShell(git commit *--no-gpg-sign*)",
+      "Edit(/Services/zlib/**)",
+      "Edit(/Services/SQLite/**)",
+      "Edit(/Services/Bzlib/**)",
+      "Edit(/Services/UnRAR/**)",
+      "Edit(/Services/MiniUPnP/**)",
+      "Edit(/Services/GeoIP/**)",
+      "Edit(/Services/LibUTP/**)",
+      "Edit(/Plugins/RatDVDPlugin/**)",
+      "Edit(/Plugins/SWFPlugin/**)",
+      "Edit(/Plugins/PluginWizard/**/*.vcxproj*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Shell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.github/scripts/agent-hook.sh\" agent-guard.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.github/scripts/agent-hook.sh\" agent-edit-check.py",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

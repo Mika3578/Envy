@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "deny": [
+      "Shell(gh:pr merge*)",
+      "Shell(gh:api *pulls/*/merge*)",
+      "Shell(gh:api *auto_merge*)",
+      "Shell(python3:*merge-train.py run*--execute*)",
+      "Shell(python3:*merge-train.py attest*)",
+      "Shell(python:*merge-train.py run*--execute*)",
+      "Shell(python:*merge-train.py attest*)",
+      "Shell(py:*merge-train.py run*--execute*)",
+      "Shell(py:*merge-train.py attest*)",
+      "Shell(git:push*--force*)",
+      "Shell(git:push*-f)",
+      "Shell(git:push*-f *)",
+      "Shell(git:push*upstream*)",
+      "Shell(git:push*--no-verify*)",
+      "Shell(git:commit*--no-verify*)",
+      "Shell(git:commit*-n)",
+      "Shell(git:commit*-n *)",
+      "Read(.env*)",
+      "Write(**/.env*)",
+      "Shell(gh:pr review*--approve*)",
+      "Shell(git:commit*--no-gpg-sign*)",
+      "Shell(gh:repo edit*)",
+      "Shell(gh:secret*)"
+    ]
+  }
+}

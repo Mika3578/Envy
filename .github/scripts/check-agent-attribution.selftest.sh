@@ -370,6 +370,7 @@ printf '// Generated with Cursor\nvoid spoof() {}\n' >Envy/spoof.cpp
 git add Envy/spoof.cpp
 git commit -q -m "fix: add discouraged signature"
 SPOOF_ADD=$(git rev-parse HEAD)
+expect_warn "discouraged signature added in the range warns" --from "$FAKECHECKER" --to "$SPOOF_ADD" --diff
 printf 'void spoof() {}\n' >Envy/spoof.cpp
 git add Envy/spoof.cpp
 git commit -q -m "fix: remove discouraged signature from tree"

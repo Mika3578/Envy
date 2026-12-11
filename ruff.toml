@@ -1,0 +1,12 @@
+# ruff for first-party Python: repository scripts, tests and tools/interop.
+# Bugs and security smells only, not style. CI: "Script lint" in
+# .github/workflows/repo-policy.yml; locally: ruff check
+target-version = "py310"
+line-length = 120
+extend-exclude = ["Services/LibUTP"]
+
+[lint]
+# pyflakes, bugbear, pylint errors, syntax errors, and the bandit checks
+# that matter for repository scripts (exec/eval, unsafe YAML, shell=True,
+# weak hashes, requests without timeout).
+select = ["E9", "F", "B", "PLE", "S102", "S113", "S307", "S324", "S506", "S602", "S604", "S605"]

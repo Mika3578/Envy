@@ -206,9 +206,9 @@ Success rate: 100%
 
 ## Related Documentation
 
-- **[PROTOCOL_TESTING_SCHEDULE.md](../testing/PROTOCOL_TESTING_SCHEDULE.md)** - Official testing timeline
+- **[docs/TESTING.md](../docs/TESTING.md)** - Testing overview
 - **[docs/DEVELOPMENT_PLAN.md](../docs/DEVELOPMENT_PLAN.md)** / **[docs/10_dev/status.md](../docs/10_dev/status.md)** - Strategic plan and status matrix
-- **[ARCHITECTURE.md](architecture.md)** - System design details
+- **[docs/20_arch/architecture.md](../docs/20_arch/architecture.md)** - System design details
 
 ---
 
