@@ -69,6 +69,32 @@ inline bool TigerKnownLengthBodyFullyConsumed(ULONGLONG nRemainingLength) noexce
 	return nRemainingLength == 0;
 }
 
+
+// Optional THEX refusal statuses (ReadResponseLine when m_bTigerFetch).
+// These are metadata-only failures: the source stays usable and the ordinary
+// file GET continues after the error body is drained or the socket reconnects.
+// HTTP 503 is included here; the production call site only evaluates this
+// helper on THEX fetches, so ordinary busy/range 503 handling stays separate.
+inline bool IsOptionalThexRefusalStatus(const wchar_t* pszCode) noexcept
+{
+	if (!pszCode || !*pszCode)
+		return false;
+	return wcscmp(pszCode, L"400") == 0 ||
+	       wcscmp(pszCode, L"403") == 0 ||
+	       wcscmp(pszCode, L"404") == 0 ||
+	       wcscmp(pszCode, L"410") == 0 ||
+	       wcscmp(pszCode, L"501") == 0 ||
+	       wcscmp(pszCode, L"503") == 0;
+}
+
+// Unsupported Content-Encoding during an optional THEX refusal must keep
+// the file source (Close TRI_TRUE). Successful THEX responses still drop it.
+inline bool KeepSourceOnUnsupportedEncodingDuringOptionalThex(
+    bool bTigerFetch, bool bTigerFault) noexcept
+{
+	return bTigerFetch && bTigerFault;
+}
+
 // One socket event can span headers and body. Each read applies the current
 // phase's cap; repeat only while the socket queue shrinks, so bandwidth limits
 // or a full partial-frame buffer cannot create a busy loop.
