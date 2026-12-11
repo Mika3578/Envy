@@ -46,8 +46,10 @@ reach the real user profile and must prove otherwise afterwards.
   `Software\Envy\Envy\Plugins` mappings).
 - `HKCU\Software\Classes`, `HKCU\Software\Classes\VirtualStore`,
   `HKLM\Software\Classes` entries that mention Envy, Shareaza, or a bundled
-  plugin DLL; `HKLM\Software\Classes\CLSID` and the WOW6432Node view for
-  plugin `InprocServer32` paths.
+  plugin DLL; `HKCU\Software\Classes\CLSID`, `HKLM\Software\Classes\CLSID`,
+  and the WOW6432Node view for plugin `InprocServer32` paths. Both the
+  32-bit and 64-bit registry views are captured, independently of the
+  bitness of the PowerShell process.
 - `HKLM\Software\Envy`, `HKLM\Software\WOW6432Node\Envy`, and the per-user
   and per-machine `Run` values that mention Envy.
 - `%APPDATA%\Envy`, `%LOCALAPPDATA%\Envy`, `Documents\Envy Downloads`,
