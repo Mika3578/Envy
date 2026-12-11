@@ -515,7 +515,7 @@ public:
 
 	// The probe request could not be sent (client never connected, helper
 	// became busy, send failure): release the slot so another client can be
-	// asked. eMule counts this as cancelled — no finished result.
+	// asked. eMule counts this as cancelled - no finished result.
 	void CancelProbeRequest(DWORD ipHost)
 	{
 		KadUdpFwUsedClient* slot = FindUsed(ipHost);
