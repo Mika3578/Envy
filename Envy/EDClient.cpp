@@ -3153,9 +3153,9 @@ BOOL CEDClient::OnSourceRequest(CEDPacket* pPacket)
 				// SX1 version. Version >= 3 uses hybrid HighIDs. Push-only
 				// sources store a LowID number, which stays unswapped.
 				DWORD nClientID = pSource->m_pAddress.S_un.S_addr;
-				if ( ! pSource->m_bPushOnly )
-					nClientID = Ed2kSourceEx2ClientIdToWire( nClientID, (BYTE)ED2K_VERSION_SOURCEEXCHANGE );
-				pReply->WriteLongLE( nClientID );
+				if (!pSource->m_bPushOnly)
+					nClientID = Ed2kSourceEx2ClientIdToWire(nClientID, (BYTE)ED2K_VERSION_SOURCEEXCHANGE);
+				pReply->WriteLongLE(nClientID);
 				pReply->WriteShortLE( pSource->m_nPort );
 				pReply->WriteLongLE( pSource->m_pServerAddress.S_un.S_addr );
 				pReply->WriteShortLE( (WORD)pSource->m_nServerPort );
@@ -3221,7 +3221,7 @@ BOOL CEDClient::OnSourceAnswer(CEDPacket* pPacket)
 		{
 			// Peers encode SX1 answers from the requester's advertised SX1
 			// version. Version >= 3 therefore arrives as hybrid HighIDs.
-			DWORD nClientID		= Ed2kSourceEx2ClientIdFromWire( pPacket->ReadLongLE(), (BYTE)ED2K_VERSION_SOURCEEXCHANGE );
+			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(pPacket->ReadLongLE(), (BYTE)ED2K_VERSION_SOURCEEXCHANGE);
 			WORD nClientPort	= pPacket->ReadShortLE();
 			DWORD nServerIP		= pPacket->ReadLongLE();
 			WORD nServerPort	= pPacket->ReadShortLE();
