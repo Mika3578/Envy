@@ -279,7 +279,8 @@ function Get-FileEntriesLive {
 			$entries.Add([pscustomobject]@{ Path = $file.FullName; Size = [int64]$file.Length; Sha256 = $hash })
 		}
 	}
-	return @($entries)
+	# Wrapping List[object] with @() throws "Argument types do not match".
+	return @($entries.ToArray())
 }
 
 function Get-FileEntriesMock {
