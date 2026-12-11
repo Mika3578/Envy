@@ -358,6 +358,7 @@ Policy: specification first, interoperability implementation second. See D-008 i
 - C++ modernization across legacy modules.
 - Incremental protocol compatibility and robustness improvements.
 - **P0 ED2K/Kad interoperability baseline** against eMule Community and aMule (live interop unverified; harness exists — `tools/interop/README.md`; see `docs/10_dev/status.md`).
+- **P0 reachability / connectivity modernization (#625)** — Phase A: PR #621 on `develop`; still open (#619, #583, #590, #606, #604). Phases B/C gated on #89 / #536 / #231 / #627.
 - **Bootstrap catalogues** — shipped `DefaultServices.dat` / `DefaultServers.dat` refreshed 2026-09-18. Remaining: importer hardening (P0 potential); last-known-good remote catalogue (`docs/30_protocols/bootstrap-sources.md`). Validated HTTPS Kad `nodes.dat` cold-start fallback and local `ImportNodes` v1/v2/v3 are implemented; Kad2 interop remains partial. Do not restore C++ DHT DNS constants when the catalogue is missing (D-012).
 - Transfer settings UX: first slice (labels + validation + mapping) in `docs/50_user/transfer-settings.md`; no fake capabilities.
 - **Modern Transfer Capacity / Broadband 2026** (#341–#345, #332, #111): #341 correctness foundation (multigig-safe conversions + upload headroom) in flight; #342 capacity vs user limits UX; #343 connection-speed presets; #344 elastic ED2K/HTTP slots; #345 BitTorrent choking; measure (#111) before raising concurrency (#113/#114).
@@ -382,17 +383,27 @@ Kad2: bootstrap, routing table, node ID, UDP, HELLO / HELLO_RES, PING / PONG, FI
 
 Do not advertise an eMule capability that Envy does not implement.
 
+### P0 — Reachability / connectivity modernization (#625)
+
+Sequencing for firewalled and modern reachability work. Full checklist: issue **#625**. VPN with UPnP disabled is a valid deployment; do not “fix” it by forcing port mapping.
+
+1. **Phase A — stock firewalled parity** (land first): LowID display (#324 / PR #619); LowID attach fail-fast (#626 / PR #621, on `develop`); inbound Kad UDP deobfuscation (#431 / PR #583); Kad buddy callback (#516 / PR #590); optional UPnP-before-login (#602 / PR #606); Kad UDP FW-check stalls (#601 / PR #604); firewalled routing (#86); live interop evidence (#160).
+2. **Phase B — modern reachability** (after Phase A): core IPv6 dual-stack (#89); NAT-PMP / PCP (#536); TCP CryptLayer (#540); SecureIdent after baseline (#539); Kad2 tracker (#513); remaining ED2K gaps (#87). See `docs/ipv6/PLAN.md`. Do not start experimental next-overlay work before dual-stack + NAT foundations.
+3. **Phase C — multi-network edge**: hash-proven multi-source (#231); prefer alternate networks when ED2K sources are LowID-only (#627); capability honesty (#451 / #87).
+
+Prefer finishing the open Phase A PRs before opening parallel reachability code PRs (soft development-PR budget).
+
 ### P0/P1 — Real RSA SecureIdent
 
 Only after a reliable ED2K baseline without SecureIdent. **Not implemented today** (`ED2K_VERSION_SECUREID = 0`, #75). Primary reference: eMule Community; secondary: aMule. Details in the SecureIdent section below.
 
 ### P1 — IPv6 / reachability
 
-References: eMule AI, eMule Qt, eMule eSE, aria2-next where relevant. Start with a clean dual-stack architecture (address type, sockets, DNS A/AAAA, connect/listen, source exchange, host cache, bans, dedup, UI/logging, UPnP / NAT-PMP / PCP, CGNAT). **Do not start Kad6** before this foundation. See `docs/ipv6/PLAN.md`.
+Part of #625 Phase B. Start with a clean dual-stack architecture (address type, sockets, DNS A/AAAA, connect/listen, source exchange, host cache, bans, dedup, UI/logging, UPnP / NAT-PMP / PCP, CGNAT). **Do not start Kad6** before this foundation. See `docs/ipv6/PLAN.md`.
 
 ### P1 — Incremental core / UI separation
 
-Inspired by eMule Qt, aMule, and aria2-next. Long-term shape:
+Inspired by maintained multi-network / headless peer architectures. Long-term shape:
 
 ```text
 EnvyCore (protocols / transfers / library-search)
