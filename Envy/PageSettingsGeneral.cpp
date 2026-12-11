@@ -19,6 +19,7 @@
 #include "StdAfx.h"
 #include "Settings.h"
 #include "Envy.h"
+#include "VersionCheckPolicy.h"
 #include "PageSettingsGeneral.h"
 #include "DlgHelp.h"
 #include "Schema.h"
@@ -103,7 +104,7 @@ BOOL CGeneralSettingsPage::OnInitDialog()
 	m_bStartup				= Settings.CheckStartup();
 	m_bAutoConnect			= Settings.Connection.AutoConnect;
 	m_bPromptURLs			= ! Settings.General.AlwaysOpenURLs;
-	m_bUpdateCheck			= Settings.VersionCheck.UpdateCheck;
+	m_bUpdateCheck = VersionCheckUpdateControlChecked(Settings.VersionCheck.UpdateCheck) ? TRUE : FALSE;
 	m_bExpandDownloads		= Settings.Downloads.AutoExpand;
 	m_bSimpleBar			= Settings.Downloads.SimpleBar;
 	m_bExpandMatches		= Settings.Search.ExpandMatches;
@@ -157,6 +158,9 @@ BOOL CGeneralSettingsPage::OnInitDialog()
 
 	UpdateData( FALSE );
 
+	if (CWnd* pUpdateCheck = GetDlgItem(IDC_UPDATE_CHECK))
+		pUpdateCheck->EnableWindow(VersionCheckUpdateControlEnabled() ? TRUE : FALSE);
+
 	return TRUE;
 }
 
@@ -191,7 +195,7 @@ void CGeneralSettingsPage::OnOK()
 	Settings.SetStartup( m_bStartup );
 	Settings.Connection.AutoConnect		= m_bAutoConnect != FALSE;
 	Settings.General.AlwaysOpenURLs		= ! m_bPromptURLs;
-	Settings.VersionCheck.UpdateCheck	= m_bUpdateCheck != FALSE;
+	Settings.VersionCheck.UpdateCheck = VersionCheckSavedUpdateCheck(m_bUpdateCheck != FALSE);
 	Settings.Downloads.AutoExpand		= m_bExpandDownloads != FALSE;
 	Settings.Downloads.SimpleBar		= m_bSimpleBar != FALSE;
 	Settings.Search.ExpandMatches		= m_bExpandMatches != FALSE;
