@@ -3,7 +3,7 @@
 This directory holds an advisory prototype. It is not wired into a workflow,
 not a required Protect develop context, and not a merge decision.
 
-`evaluate_quality_gate.py` reads a JSON snapshot:
+`evaluate_quality_gate.py` reads one regular `.json` snapshot named on the command line. The path is resolved first; symlinks, non-files, and files larger than 8 MiB are rejected. The snapshot contains:
 
 - `expected_sha`: the commit under evaluation
 - `required`: check names that must be accounted for

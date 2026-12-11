@@ -12,8 +12,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import stat
 import sys
+from pathlib import Path
 from typing import Any
+
+MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 
 PASS = "PASS"
 FAIL = "FAIL"
@@ -121,13 +126,34 @@ def evaluate(snapshot: dict[str, Any]) -> dict[str, Any]:
     return {"aggregate": aggregate, "expected_sha": expected, "checks": rows}
 
 
+def load_snapshot(raw_path: str) -> dict[str, Any]:
+    """Read one regular JSON file named by the caller.
+
+    The path is resolved before opening. Symlinks, non-files, non-.json
+    names, and files larger than MAX_SNAPSHOT_BYTES are rejected.
+    """
+    path = Path(raw_path).expanduser()
+    if path.suffix.lower() != ".json":
+        raise OSError("snapshot path must end with .json")
+    info = os.lstat(path)
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise OSError("snapshot path must be a regular file")
+    if info.st_size > MAX_SNAPSHOT_BYTES:
+        raise OSError("snapshot file is larger than the accepted limit")
+    resolved = path.resolve(strict=True)
+    with open(resolved, encoding="utf-8") as handle:
+        loaded = json.load(handle)
+    if not isinstance(loaded, dict):
+        raise json.JSONDecodeError("snapshot root must be an object", "", 0)
+    return loaded
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", help="JSON file with expected_sha, required, and checks")
     args = parser.parse_args(argv)
     try:
-        with open(args.snapshot, encoding="utf-8") as handle:
-            snapshot = json.load(handle)
+        snapshot = load_snapshot(args.snapshot)
     except (OSError, json.JSONDecodeError) as exc:
         print(json.dumps({"aggregate": INFRASTRUCTURE_ERROR, "reason": str(exc)}))
         return EXIT[INFRASTRUCTURE_ERROR]

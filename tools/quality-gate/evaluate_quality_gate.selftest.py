@@ -159,6 +159,31 @@ class QualityGateTests(unittest.TestCase):
         result = gate.evaluate({"expected_sha": "abc", "required": ["Lint build files"], "checks": []})
         self.assertEqual(result["aggregate"], gate.INFRASTRUCTURE_ERROR)
 
+    def test_cli_rejects_non_json_and_symlink(self):
+        script = Path(__file__).resolve().parent / "evaluate_quality_gate.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            text_path = Path(tmp) / "snap.txt"
+            text_path.write_text("{}", encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(script), str(text_path)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 3)
+            real = Path(tmp) / "real.json"
+            real.write_text(json.dumps(snapshot([
+                check("Build x64 Release"),
+                check("Lint build files"),
+            ])), encoding="utf-8")
+            link = Path(tmp) / "link.json"
+            link.symlink_to(real)
+            proc = subprocess.run(
+                [sys.executable, str(script), str(link)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 3)
+
     def test_cli_exit_codes(self):
         script = Path(__file__).resolve().parent / "evaluate_quality_gate.py"
         with tempfile.TemporaryDirectory() as tmp:
