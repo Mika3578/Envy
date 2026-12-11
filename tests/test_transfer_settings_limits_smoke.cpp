@@ -526,7 +526,7 @@ static bool test_capacity_parse_rejects_nan()
 static bool test_capacity_parse_garbage_not_gigabit()
 {
 	const auto o = TransferConnectionCapacityParseKilobitsText(L"100 garbage");
-	return o.eStatus == TransferConnectionCapacityParseStatus::Ok && o.nKilobitsPerSecond == 100ull;
+	return o.eStatus == TransferConnectionCapacityParseStatus::Malformed;
 }
 
 static bool test_bandwidth_share_bytes_10g_no_wrap()
