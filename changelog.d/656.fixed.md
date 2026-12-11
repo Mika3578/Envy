@@ -1,0 +1,1 @@
+**BitTorrent MSE initiator PadB resync** — After sending `crypto_provide`, the initiator finds `ENCRYPT(VC)` by scanning at most 512 bytes of plaintext PadB (MSE specification / libtorrent `read_pe_syncvc`), then decrypts `crypto_select` from there. Rejects the handshake when the verification constant is not found within that bound.

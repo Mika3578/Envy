@@ -62,8 +62,8 @@ public:
 	CBuffer(const CBuffer&) = delete;
 	CBuffer& operator=(const CBuffer&) = delete;
 
-	// Capacity exceeds any handshake flight (608 bytes at most); excess input
-	// is dropped, which the byte comparisons then report.
+	// Capacity covers PadB (512) plus the step-4 flight and spare; excess
+	// input is dropped, which the byte comparisons then report.
 	void Add(const void* pData, size_t nLength)
 	{
 		if (nLength > sizeof(m_abStorage) - m_nLength)
@@ -98,7 +98,7 @@ public:
 	void Clear() { m_nLength = 0; }
 
 private:
-	BYTE m_abStorage[1024] = {};
+	BYTE m_abStorage[2048] = {};
 };
 
 enum
@@ -409,6 +409,100 @@ bool test_initiator_rejects_host_order_crypto_select()
 	return !oCrypto.ProcessHandshake(&oInput, &oOutput) && oCrypto.GetState() == MSE_FAILED;
 }
 
+// PadB is plaintext ahead of ENCRYPT(VC). The fixed step-4 flight already
+// begins with ENCRYPT(VC); prepend a pad of the requested length.
+bool InitiatorCompletesWithPadB(size_t nPadBLen)
+{
+	CBTCrypto oCrypto;
+	CBuffer oInput, oOutput;
+	if (!InitiatorSendsStep3(oCrypto, oInput, oOutput))
+		return false;
+
+	oOutput.Clear();
+	if (nPadBLen > 0)
+	{
+		BYTE abPad[MSE_PAD_MAX_LEN];
+		memset(abPad, 0xAB, sizeof(abPad));
+		oInput.Add(abPad, nPadBLen);
+	}
+	oInput.Add(VEC_B_FLIGHT_SELECT_RC4, sizeof(VEC_B_FLIGHT_SELECT_RC4));
+	return oCrypto.ProcessHandshake(&oInput, &oOutput) &&
+	       oCrypto.IsActive() &&
+	       oCrypto.GetCryptoMethod() == MSE_CRYPTO_RC4 &&
+	       oInput.m_nLength == 0 &&
+	       EncryptsNext(oCrypto, VEC_A_STREAM_AFTER_FLIGHT) &&
+	       DecryptsNext(oCrypto, VEC_B_STREAM_AFTER_FLIGHT);
+}
+
+bool test_initiator_skips_padb_0()
+{
+	return InitiatorCompletesWithPadB(0);
+}
+
+bool test_initiator_skips_padb_1()
+{
+	return InitiatorCompletesWithPadB(1);
+}
+
+bool test_initiator_skips_padb_511()
+{
+	return InitiatorCompletesWithPadB(511);
+}
+
+bool test_initiator_skips_padb_512()
+{
+	return InitiatorCompletesWithPadB(512);
+}
+
+// More than MSE_PAD_MAX_LEN plaintext bytes without ENCRYPT(VC) must fail.
+bool test_initiator_rejects_padb_over_bound()
+{
+	CBTCrypto oCrypto;
+	CBuffer oInput, oOutput;
+	if (!InitiatorSendsStep3(oCrypto, oInput, oOutput))
+		return false;
+
+	oOutput.Clear();
+	BYTE abPad[MSE_PAD_MAX_LEN + 8];
+	memset(abPad, 0xCD, sizeof(abPad));
+	oInput.Add(abPad, sizeof(abPad));
+	return !oCrypto.ProcessHandshake(&oInput, &oOutput) && oCrypto.GetState() == MSE_FAILED;
+}
+
+// PadB and ENCRYPT(VC) may arrive across several reads; the scan must keep a
+// VC-sized overlap window and finish once the flight is complete.
+bool test_initiator_padb_resync_across_partial_reads()
+{
+	CBTCrypto oCrypto;
+	CBuffer oInput, oOutput;
+	if (!InitiatorSendsStep3(oCrypto, oInput, oOutput))
+		return false;
+
+	oOutput.Clear();
+	BYTE abPad[200];
+	memset(abPad, 0xEF, sizeof(abPad));
+
+	oInput.Add(abPad, 50);
+	if (!oCrypto.ProcessHandshake(&oInput, &oOutput) || !oCrypto.IsHandshaking())
+		return false;
+
+	oInput.Add(abPad + 50, 150);
+	if (!oCrypto.ProcessHandshake(&oInput, &oOutput) || !oCrypto.IsHandshaking())
+		return false;
+
+	oInput.Add(VEC_B_FLIGHT_SELECT_RC4, 3);
+	if (!oCrypto.ProcessHandshake(&oInput, &oOutput) || !oCrypto.IsHandshaking())
+		return false;
+
+	oInput.Add(VEC_B_FLIGHT_SELECT_RC4 + 3, sizeof(VEC_B_FLIGHT_SELECT_RC4) - 3);
+	return oCrypto.ProcessHandshake(&oInput, &oOutput) &&
+	       oCrypto.IsActive() &&
+	       oCrypto.GetCryptoMethod() == MSE_CRYPTO_RC4 &&
+	       oInput.m_nLength == 0 &&
+	       EncryptsNext(oCrypto, VEC_A_STREAM_AFTER_FLIGHT) &&
+	       DecryptsNext(oCrypto, VEC_B_STREAM_AFTER_FLIGHT);
+}
+
 bool test_responder_selects_rc4_wire_bytes()
 {
 	CBTCrypto oCrypto;
@@ -464,6 +558,12 @@ void register_bt_mse_handshake_tests(TestSuite& suite)
 	suite.add_test("bt_mse_initiator_reads_crypto_select_rc4", test_initiator_reads_crypto_select_rc4);
 	suite.add_test("bt_mse_initiator_reads_crypto_select_plaintext", test_initiator_reads_crypto_select_plaintext);
 	suite.add_test("bt_mse_initiator_rejects_host_order_crypto_select", test_initiator_rejects_host_order_crypto_select);
+	suite.add_test("bt_mse_initiator_skips_padb_0", test_initiator_skips_padb_0);
+	suite.add_test("bt_mse_initiator_skips_padb_1", test_initiator_skips_padb_1);
+	suite.add_test("bt_mse_initiator_skips_padb_511", test_initiator_skips_padb_511);
+	suite.add_test("bt_mse_initiator_skips_padb_512", test_initiator_skips_padb_512);
+	suite.add_test("bt_mse_initiator_rejects_padb_over_bound", test_initiator_rejects_padb_over_bound);
+	suite.add_test("bt_mse_initiator_padb_resync_across_partial_reads", test_initiator_padb_resync_across_partial_reads);
 	suite.add_test("bt_mse_responder_selects_rc4_wire_bytes", test_responder_selects_rc4_wire_bytes);
 	suite.add_test("bt_mse_responder_selects_plaintext_wire_bytes", test_responder_selects_plaintext_wire_bytes);
 	suite.add_test("bt_mse_responder_rejects_host_order_crypto_provide", test_responder_rejects_host_order_crypto_provide);

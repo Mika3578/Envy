@@ -254,10 +254,13 @@ CBTCrypto::CBTCrypto()
     , m_bHasInfoHash(false)
     , m_nPadALen(0)
     , m_nPendingIaLen(0)
+    , m_nPendingPadDLen(0)
+    , m_nSyncBytesRead(0)
 {
 	memset(m_privateKey, 0, sizeof(m_privateKey));
 	memset(m_publicKey, 0, sizeof(m_publicKey));
 	memset(m_sharedSecret, 0, sizeof(m_sharedSecret));
+	memset(m_abEncryptedVc, 0, sizeof(m_abEncryptedVc));
 }
 
 CBTCrypto::~CBTCrypto() {
@@ -361,6 +364,16 @@ void CBTCrypto::DeriveRC4Keys() {
 	m_rc4Encrypt.Process(discard, 1024);
 	memset(discard, 0, sizeof(discard));
 	m_rc4Decrypt.Process(discard, 1024);
+
+	// Initiator resynchronises on ENCRYPT(VC) after unknown PadB. Precompute
+	// that ciphertext now (advances the decrypt stream by MSE_VC_LEN) so the
+	// search can memcmp the wire without trial-decrypting every offset.
+	if (m_bInitiator)
+	{
+		memcpy(m_abEncryptedVc, MSE_VC, MSE_VC_LEN);
+		m_rc4Decrypt.Process(m_abEncryptedVc, MSE_VC_LEN);
+		m_nSyncBytesRead = 0;
+	}
 
 	SecureZeroMemory(keyA, sizeof(keyA));
 	SecureZeroMemory(keyB, sizeof(keyB));
@@ -476,62 +489,120 @@ bool CBTCrypto::ProcessHandshake(CBuffer* pInput, CBuffer* pOutput) {
 	}
 
 	case MSE_SENT_CRYPTO:
-	case MSE_AWAITING_CRYPTO:
 	{
-		// Initiator: waiting for responder's VC + crypto_select + Pad_D
-		if (pInput->m_nLength < MSE_VC_LEN + 4 + 2)
-			return true;  // Need more data
-
-		// Read and decrypt VC
-		BYTE vc[MSE_VC_LEN];
-		if (!pInput->Read(vc, MSE_VC_LEN)) return true;
-		m_rc4Decrypt.Process(vc, MSE_VC_LEN);
-
-		// Verify VC is all zeros
-		if (memcmp(vc, MSE_VC, MSE_VC_LEN) != 0) {
-			theApp.Message(MSG_WARNING, L"[BT-MSE] Verification constant mismatch");
-			m_nState = MSE_FAILED;
-			return false;
-		}
-
-		// Read crypto_select
-		BYTE selectBuf[4];
-		if (!pInput->Read(selectBuf, 4)) return true;
-		m_rc4Decrypt.Process(selectBuf, 4);
-		m_nCryptoMethod = BtMseBeDwordFromWire(selectBuf);
-
-		// Read len(Pad_D)
-		BYTE padDLenBuf[2];
-		if (!pInput->Read(padDLenBuf, 2)) return true;
-		m_rc4Decrypt.Process(padDLenBuf, 2);
-		const WORD padDLen = BtMseBeWordFromWire(padDLenBuf);
-
-		if (!BtMsePadLengthOk(padDLen))
-		{
-			theApp.Message(MSG_WARNING, L"[BT-MSE] Pad_D length exceeds MSE_PAD_MAX_LEN");
-			m_nState = MSE_FAILED;
-			return false;
-		}
-
-		// Skip Pad_D
-		if (pInput->m_nLength < padDLen)
+		// Initiator: PadB (0..512 plaintext) then ENCRYPT(VC). Resynchronise
+		// on the precomputed ENCRYPT(VC) pattern; do not decrypt PadB.
+		if (pInput->m_nLength < MSE_VC_LEN)
 			return true;
 
-		if (padDLen > 0) {
-			BYTE* padD = new BYTE[padDLen];
-			if (!pInput->Read(padD, padDLen)) { delete[] padD; return true; }
-			m_rc4Decrypt.Process(padD, padDLen);
-			delete[] padD;
+		int nSyncOffset = -1;
+		const size_t nSearchLimit = pInput->m_nLength - MSE_VC_LEN + 1;
+		for (size_t nOffset = 0; nOffset < nSearchLimit; nOffset++)
+		{
+			if (memcmp(pInput->m_pBuffer + nOffset, m_abEncryptedVc, MSE_VC_LEN) == 0)
+			{
+				nSyncOffset = static_cast<int>(nOffset);
+				break;
+			}
 		}
 
-		// Handshake complete
-		if (m_nCryptoMethod & MSE_CRYPTO_RC4) {
+		if (nSyncOffset < 0)
+		{
+			// Keep the last VC-sized window for a match that straddles reads
+			// (same approach as libtorrent read_pe_syncvc).
+			const size_t nBytesProcessed = pInput->m_nLength - MSE_VC_LEN;
+			m_nSyncBytesRead += nBytesProcessed;
+			if (m_nSyncBytesRead >= MSE_PAD_MAX_LEN)
+			{
+				theApp.Message(MSG_WARNING, L"[BT-MSE] ENCRYPT(VC) not found within PadB bound");
+				m_nState = MSE_FAILED;
+				return false;
+			}
+			pInput->Remove(nBytesProcessed);
+
+			const size_t nMaxKeep = (MSE_PAD_MAX_LEN - m_nSyncBytesRead) + MSE_VC_LEN;
+			if (pInput->m_nLength > nMaxKeep)
+			{
+				theApp.Message(MSG_WARNING, L"[BT-MSE] ENCRYPT(VC) not found within PadB bound");
+				m_nState = MSE_FAILED;
+				return false;
+			}
+			return true;
+		}
+
+		if (m_nSyncBytesRead + static_cast<size_t>(nSyncOffset) > MSE_PAD_MAX_LEN)
+		{
+			theApp.Message(MSG_WARNING, L"[BT-MSE] ENCRYPT(VC) not found within PadB bound");
+			m_nState = MSE_FAILED;
+			return false;
+		}
+
+		// Discard PadB and the already-accounted ENCRYPT(VC) ciphertext.
+		pInput->Remove(static_cast<size_t>(nSyncOffset) + MSE_VC_LEN);
+		m_nState = MSE_AWAITING_CRYPTO;
+		// Fall through to crypto_select / Pad_D.
+	}
+	[[fallthrough]];
+
+	case MSE_AWAITING_CRYPTO:
+	{
+		// Initiator: VC already matched; decrypt crypto_select + len(Pad_D) + Pad_D.
+		// Pad_D may arrive later; remember the remaining length so RC4 stays aligned.
+		if (m_nPendingPadDLen == 0)
+		{
+			if (pInput->m_nLength < 4 + 2)
+				return true;
+
+			BYTE selectBuf[4];
+			if (!pInput->Read(selectBuf, 4))
+				return true;
+			m_rc4Decrypt.Process(selectBuf, 4);
+			m_nCryptoMethod = BtMseBeDwordFromWire(selectBuf);
+
+			BYTE padDLenBuf[2];
+			if (!pInput->Read(padDLenBuf, 2))
+				return true;
+			m_rc4Decrypt.Process(padDLenBuf, 2);
+			const WORD padDLen = BtMseBeWordFromWire(padDLenBuf);
+
+			if (!BtMsePadLengthOk(padDLen))
+			{
+				theApp.Message(MSG_WARNING, L"[BT-MSE] Pad_D length exceeds MSE_PAD_MAX_LEN");
+				m_nState = MSE_FAILED;
+				return false;
+			}
+
+			m_nPendingPadDLen = padDLen;
+		}
+
+		if (pInput->m_nLength < m_nPendingPadDLen)
+			return true;
+
+		if (m_nPendingPadDLen > 0)
+		{
+			BYTE* padD = new BYTE[m_nPendingPadDLen];
+			if (!pInput->Read(padD, m_nPendingPadDLen))
+			{
+				delete[] padD;
+				return true;
+			}
+			m_rc4Decrypt.Process(padD, m_nPendingPadDLen);
+			delete[] padD;
+			m_nPendingPadDLen = 0;
+		}
+
+		if (m_nCryptoMethod & MSE_CRYPTO_RC4)
+		{
 			m_nState = MSE_ACTIVE;
 			theApp.Message(MSG_DEBUG, L"[BT-MSE] Handshake complete (RC4 encryption)");
-		} else if (m_nCryptoMethod & MSE_CRYPTO_PLAIN) {
+		}
+		else if (m_nCryptoMethod & MSE_CRYPTO_PLAIN)
+		{
 			m_nState = MSE_PLAINTEXT;
 			theApp.Message(MSG_DEBUG, L"[BT-MSE] Handshake complete (plaintext)");
-		} else {
+		}
+		else
+		{
 			theApp.Message(MSG_WARNING, L"[BT-MSE] No acceptable crypto method");
 			m_nState = MSE_FAILED;
 			return false;
