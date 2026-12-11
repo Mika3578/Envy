@@ -110,6 +110,9 @@ Before judging the hunk alone, inspect enough surrounding context:
    vs free-before-validate).
 5. **Tests vs production types** — helper-only coverage does not prove
    object invariants (see PR template *Behavioural evidence*).
+6. **Named invariants** on success and on reject (state, membership,
+   lock order, wire encoding, identity form). A missing invariant on a
+   MEDIUM/HIGH stateful change is missing evidence.
 
 ## Behavioural evidence states
 
@@ -118,25 +121,51 @@ Require the PR body's behavioural table (or equivalent) to name the
 **NOT_RUN** / **N/A** with a reason for NOT_RUN/N/A. Do not accept PASS
 inferred from a green required context, Draft deferral, skip, neutral
 bot result, or helper-only smoke when a production object owns state.
+Evidence from a prior tip, a test-merge SHA, or a squash preview does
+not cover the reviewed HEAD. After a new push, previous SHA-bound rows
+are stale until re-recorded.
+
+**Production-path** PASS requires the test to execute the production
+function or type (or a seam that calls that same body). Helper
+predicates and copied models are not production-path evidence.
+
+The historical classes each control is intended to surface are listed
+once in `docs/10_dev/pr-workflow.md` (*Control catch map*). Do not copy
+that table into adapters.
 
 ## Independent reviewer vs AI advisory
 
-- **Independent reviewer:** a non-author human `APPROVED`, or Copilot
+- **Independent review** is a review of the **exact HEAD SHA** by
+  someone who did not author that change. Record the reviewed SHA.
+  A review of an earlier SHA does not cover a later push.
+- **Independent reviewer** for a counted approval remains the rule in
+  `AGENTS.md` rule 12: a non-author human `APPROVED`, or Copilot
   `APPROVED` only when repository settings allow approve+count **and**
-  no privileged governance path is in the diff (`AGENTS.md` rule 12).
+  no privileged governance path is in the diff. This skill does not
+  change who may approve.
+- Privileged governance paths still require an independent human
+  (non-Copilot) `APPROVED`. Independent review of behaviour is not
+  itself that approval.
 - **AI advisory** (CodeRabbit, Cubic, Sourcery, Copilot summary /
   comment-only, approval *assessment*): useful findings only — **never**
-  a counted human approval and never a substitute for required CI.
+  a counted human approval, never the independent-review row, and never
+  a substitute for required CI.
 - Copilot `APPROVED` is still **not** proof of behavioural correctness.
+- HIGH (and privileged governance) changes need the independent review
+  row filled for that HEAD, or an explicit NOT_RUN reason. Advisory
+  comments do not satisfy it.
 
 ## Adversarial validator (HIGH only)
 
 For author/classifier **HIGH** (or privileged governance) PRs, a separate
 contradictory pass is required before Ready / squash: maintainer or a
 **different** agent conversation with an explicit “try to break” charter.
-Checklist: ownership on failure, state after reject, production-object
-tests, wire-format / crypto claims, classifier vs template risk match.
-Do **not** run this pass on every LOW/MEDIUM PR (cost control).
+Checklist: named invariants, ownership on failure, state after reject,
+production-path tests, lock order where locks nest, wire-format / crypto
+/ identity encoding, classifier vs template risk match, evidence bound
+to this HEAD. Do **not** run this pass on every LOW/MEDIUM PR (cost
+control). The contradictory pass is not an approval and does not replace
+independent human approval on privileged paths.
 
 ## Finding taxonomy
 
@@ -153,11 +182,13 @@ Label each finding in comments:
 
 - **Protocol / packet parse / networking:** a regression or protocol
   comparison, **or** `Wire-format impact: none` when the change cannot
-  affect the wire. Prefer production-object / failure-path tests over
-  helper-only smokes when mutable state is involved.
+  affect the wire. Prefer production-path / failure-path tests over
+  helper-only smokes when mutable state is involved. Wire encoding and
+  identity-form invariants belong in the named-invariant row.
 - **Crypto, authentication, threading, locking, memory lifetime:**
-  targeted tests or an explicit validation of that risk.
-  `Wire-format impact: none` is **not** enough.
+  targeted tests or an explicit validation of that risk, including lock
+  order when acquisitions nest. `Wire-format impact: none` is **not**
+  enough.
 - **Workflows / `.github/settings.yml` / installer / other code/infra:**
   targeted CI or security validation (required checks green; no secrets,
   permissions, or protection weakening). Wire-format text is not enough.
@@ -186,6 +217,10 @@ Label each finding in comments:
   (or an explicit maintainer note records the contradictory pass).
 - Behavioural evidence names the reviewed HEAD SHA and uses PASS / FAIL /
   NOT_RUN / N/A honestly (no PASS inferred from green-but-deferred checks).
+- MEDIUM/HIGH stateful code names the invariants and records production-path
+  and failure-path rows, or a justified N/A.
+- HIGH evidence includes the independent-review row for this HEAD, or an
+  explicit NOT_RUN reason. Advisory bot output does not fill that row.
 - Declared risk is not lower than calculated `risk_level` when known.
 - Do not treat CodeRabbit, Amazon Q, Sourcery, Cubic, or an approval
   *assessment* as an approval. AI review is **never** a human approval.
@@ -200,8 +235,11 @@ Label each finding in comments:
   `Wire-format impact: none`.
 - Crypto/auth/threading/locking/memory change lacks targeted validation.
 - MEDIUM/HIGH code change claims helper-only tests as behavioural PASS for
-  production-object state, or omits SHA-bound PASS/FAIL/NOT_RUN/N/A rows
-  without justification.
+  production-path or production-object state, or omits SHA-bound
+  PASS/FAIL/NOT_RUN/N/A rows without justification.
+- MEDIUM/HIGH stateful change omits named invariants, or binds evidence to
+  a SHA other than the reviewed HEAD.
+- HIGH change treats advisory review as the independent review of this HEAD.
 - Declared risk is lower than the calculated path-derived `risk_level`.
 - Workflow/infra/settings.yml or other unclassified code/infra change
   lacks targeted CI/security validation.

@@ -34,14 +34,24 @@ required check, skip, neutral conclusion, helper-only unit test, or review
 summary. Required for MEDIUM/HIGH **code** changes; docs-only / pure
 CI-config / mechanical PRs use N/A with a one-line reason.
 
+Production-path means the test executes the production function or type
+that owns the state (or a seam that calls that same body). A helper,
+predicate, or copied model is not production-path evidence.
+
 Candidate HEAD SHA:
 
 | Control | State | Evidence (command, log, artifact) or reason |
 | --- | --- | --- |
-| Production-object test (real type/state, not helper-only) | PASS / FAIL / NOT_RUN / N/A | |
+| Invariants named (success and reject: pointers, sizes, membership, lock order, wire encoding, identity form) | PASS / FAIL / NOT_RUN / N/A | |
+| Production-path test (real type/state, not helper-only) | PASS / FAIL / NOT_RUN / N/A | |
 | Failure-path / state-sequence (reject, early-return, teardown) | PASS / FAIL / NOT_RUN / N/A | |
-| Callers / ownership reviewed (free/close/group membership) | PASS / FAIL / NOT_RUN / N/A | |
+| Callers / ownership / lock order reviewed | PASS / FAIL / NOT_RUN / N/A | |
+| Independent review of this HEAD (non-author; advisory bots do not fill this row) | PASS / FAIL / NOT_RUN / N/A | |
 | Security fix: how CI/review could have caught this earlier | PASS / FAIL / NOT_RUN / N/A | |
+
+Historical regressions these rows are meant to surface are listed in
+`docs/10_dev/pr-workflow.md` (*Control catch map*). Cite the matching row
+when a change touches the same class of defect.
 
 ## Validation
 List exact commands/checks run and outcomes. Prefer the same PASS / FAIL /
