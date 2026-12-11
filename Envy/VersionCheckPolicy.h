@@ -42,3 +42,22 @@ void DisableLegacyVersionCheck(Profile& profile)
 	profile.UpdateCheck = false;
 	ClearLegacyUpgrade(profile);
 }
+
+// The General settings monthly-update checkbox stays unavailable while the
+// legacy network update channel is closed. A checked box must not write
+// UpdateCheck=true, because that would store an update opt-in until the
+// next SmartUpgrade clears it.
+constexpr bool VersionCheckUpdateControlEnabled() noexcept
+{
+	return VersionCheckNetworkRequestsAllowed();
+}
+
+constexpr bool VersionCheckUpdateControlChecked(bool storedUpdateCheck) noexcept
+{
+	return VersionCheckNetworkRequestsAllowed() && storedUpdateCheck;
+}
+
+constexpr bool VersionCheckSavedUpdateCheck(bool checkboxChecked) noexcept
+{
+	return VersionCheckNetworkRequestsAllowed() && checkboxChecked;
+}
