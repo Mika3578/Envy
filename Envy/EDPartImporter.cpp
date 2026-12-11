@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "EDPartImporter.h"
+#include "EDPartFilename.h"
 #include "EDPacket.h"
 #include "Transfers.h"
 #include "Download.h"
@@ -231,7 +232,10 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 		if ( pTag.Check( ED2K_FT_FILENAME, ED2K_TAG_STRING ) )
 		{
-			strName = pTag.m_sValue;
+			// The filename tag is untrusted metadata; drop BOM artifacts and
+			// path characters before the value becomes the display name.
+			strName = EDPartSanitizeFilename( pTag.m_sValue.GetString(),
+				static_cast< size_t >( pTag.m_sValue.GetLength() ) ).c_str();
 		}
 		else if ( pTag.Check( ED2K_FT_PARTFILENAME, ED2K_TAG_STRING ) )
 		{
