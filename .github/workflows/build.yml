@@ -115,6 +115,10 @@ jobs:
         shell: pwsh
         run: pwsh scripts/import-bugsplat-sdk.selftest.ps1
 
+      - name: Live-test safety guard self-test
+        shell: pwsh
+        run: pwsh scripts/live-test-safety-guard.selftest.ps1
+
       - name: BugSplat VC runtime copy self-test
         shell: pwsh
         run: pwsh scripts/copy-bugsplat-vc-runtime.selftest.ps1
@@ -191,6 +195,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 1
+
+      - name: Live-test safety guard on the Windows runner
+        if: >
+          needs.changes.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'stage:live-test'))
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/live-test-safety-guard.windows-live.ps1
 
       - name: Build x64 Release
         if: >

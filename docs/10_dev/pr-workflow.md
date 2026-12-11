@@ -9,7 +9,9 @@ applying settings.
 Branch from the latest `origin/develop`, open Draft, run cheap deterministic
 checks, and batch technical corrections. **Only the maintainer** applies
 `stage:live-test`, records runtime evidence, marks the PR Ready, and performs
-the manual squash merge. Correction/stabilizer agents may inspect, correct,
+the manual squash merge. GUI runtime evidence requires the isolation and
+snapshot/compare guard in [live-test-safety.md](live-test-safety.md).
+Correction/stabilizer agents may inspect, correct,
 test, commit, push the feature branch, reply, resolve treated threads, and
 watch CI. They must **not** apply `stage:live-test`, mark Ready, approve,
 merge, enable auto-merge, or change rulesets/settings. Ready/live-test run
