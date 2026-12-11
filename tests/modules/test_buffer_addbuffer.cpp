@@ -4,8 +4,10 @@
 // Regression coverage for CBuffer::Add allocation failure and
 // CBuffer::AddBuffer source preservation (#408).
 //
-// Compiles the production Buffer.cpp methods. EnvyTests does not link MFC,
-// so this module supplies the small set of symbols those methods reference.
+// Compiles the production CBuffer methods extracted from Buffer.cpp.
+// EnvyTests does not link MFC, so this module supplies the small set of
+// symbols those methods reference. The class is renamed in this translation
+// unit so its constructor does not collide with the query-hash CBuffer stub.
 // Allocation failure is injected by replacing realloc for this translation unit.
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -117,11 +119,12 @@ static void* BufferTestRealloc(void* pBlock, size_t nSize)
 }
 
 #define realloc BufferTestRealloc
-#define ENVY_BUFFER_UNIT_TEST
-#include "../../Envy/Buffer.cpp"
+#define CBuffer CBufferAddBufferUnderTest
+#include "../../Envy/Buffer.h"
+#include "buffer_addbuffer_methods.inc"
 #undef realloc
 
-static bool bytes_equal(const CBuffer& buffer, const char* expected, DWORD length)
+static bool bytes_equal(const CBufferAddBufferUnderTest& buffer, const char* expected, DWORD length)
 {
 	if (buffer.GetCount() != length)
 		return false;
@@ -132,8 +135,8 @@ static bool bytes_equal(const CBuffer& buffer, const char* expected, DWORD lengt
 
 static bool test_addbuffer_success_consumes_source()
 {
-	CBuffer dest;
-	CBuffer source;
+	CBufferAddBufferUnderTest dest;
+	CBufferAddBufferUnderTest source;
 	if (!dest.Add("AB", 2))
 		return false;
 	if (!source.Add("CDEF", 4))
@@ -145,8 +148,8 @@ static bool test_addbuffer_success_consumes_source()
 
 static bool test_addbuffer_partial_request_consumes_prefix()
 {
-	CBuffer dest;
-	CBuffer source;
+	CBufferAddBufferUnderTest dest;
+	CBufferAddBufferUnderTest source;
 	if (!source.Add("CDEF", 4))
 		return false;
 
@@ -156,8 +159,8 @@ static bool test_addbuffer_partial_request_consumes_prefix()
 
 static bool test_addbuffer_short_source_keeps_bytes()
 {
-	CBuffer dest;
-	CBuffer source;
+	CBufferAddBufferUnderTest dest;
+	CBufferAddBufferUnderTest source;
 	if (!dest.Add("AB", 2))
 		return false;
 	if (!source.Add("CDEF", 4))
@@ -169,7 +172,7 @@ static bool test_addbuffer_short_source_keeps_bytes()
 }
 
 // Fill the destination so the next append must grow the allocation.
-static bool fill_to_capacity(CBuffer& dest, char* expected, DWORD length)
+static bool fill_to_capacity(CBufferAddBufferUnderTest& dest, char* expected, DWORD length)
 {
 	memset(expected, 'A', length);
 	return dest.Add(expected, length) && dest.GetCount() == length;
@@ -177,8 +180,8 @@ static bool fill_to_capacity(CBuffer& dest, char* expected, DWORD length)
 
 static bool test_addbuffer_allocation_failure_keeps_source()
 {
-	CBuffer dest;
-	CBuffer source;
+	CBufferAddBufferUnderTest dest;
+	CBufferAddBufferUnderTest source;
 	char expected[1024];
 	if (!fill_to_capacity(dest, expected, 1024))
 		return false;
@@ -194,7 +197,7 @@ static bool test_addbuffer_allocation_failure_keeps_source()
 
 static bool test_add_reports_allocation_failure()
 {
-	CBuffer dest;
+	CBufferAddBufferUnderTest dest;
 	char expected[1024];
 	if (!fill_to_capacity(dest, expected, 1024))
 		return false;
@@ -208,7 +211,7 @@ static bool test_add_reports_allocation_failure()
 
 static bool test_addbuffer_rejects_null_and_self()
 {
-	CBuffer dest;
+	CBufferAddBufferUnderTest dest;
 	if (!dest.Add("AB", 2))
 		return false;
 	// The one-argument overload reads pBuffer->m_nLength, so the null check uses the length form.
