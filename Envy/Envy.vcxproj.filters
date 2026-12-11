@@ -1748,6 +1748,9 @@
     <ClInclude Include="DownloadGroup.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="DownloadGroupClassification.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="DownloadGroups.h">
       <Filter>Header Files</Filter>
     </ClInclude>
