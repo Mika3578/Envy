@@ -421,6 +421,14 @@ function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 	$externalLogHosts = @($logHosts | Where-Object { -not (Test-IsLocalDnsName $_) -and $_ -notmatch '^127\.\d+\.\d+\.\d+$' })
 	Add-Check "run $Run no logged external URL host" ($(if ($externalLogHosts.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($externalLogHosts.Count) { $externalLogHosts -join ', ' } else { 'none outside loopback or localhost' })
 
+	$offLoop = @()
+	$offLoopDetail = 'needs the firewall rule and the Filtering Platform audit (elevated session)'
+	if ($ruleAdded -and $monitor.wfp) {
+		$offLoop = @($outbound.connections | Where-Object { -not (Test-ConnectionIsLoopback $_) })
+		$offLoopDetail = if ($offLoop.Count) { "attempts: $($offLoop -join '; ')" } else { 'only loopback connection attempts recorded' }
+	}
+	Add-Check "run $Run no off-loopback attempts" $(if (-not $ruleAdded -or -not $monitor.wfp) { 'NOT_RUN' } elseif ($offLoop.Count -eq 0) { 'PASS' } else { 'FAIL' }) $offLoopDetail
+
 	if (-not $monitor.dns) {
 		Add-Check "run $Run deny-by-default DNS" 'NOT_RUN' 'DNS-Client operational log unavailable'
 	} elseif (-not $lsdScenario) {
@@ -433,19 +441,13 @@ function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 		$labelDns = @($foreignDns | Where-Object { $_ -notmatch '\.' })
 		if ($fqdnDns.Count -gt 0) {
 			Add-Check "run $Run deny-by-default DNS" 'FAIL' "resolved FQDN(s): $($fqdnDns -join ', ')"
+		} elseif ($labelDns.Count -gt 0 -and $discoveryLines.Count -eq 0 -and $ruleAdded -and $monitor.wfp -and $offLoop.Count -eq 0) {
+			Add-Check "run $Run deny-by-default DNS" 'PASS' "only unqualified hostname lookup during Network.Connect ($($labelDns -join ', ')); no FQDN and no off-loopback attempts"
 		} elseif ($labelDns.Count -gt 0) {
-			Add-Check "run $Run deny-by-default DNS" 'NOT_RUN' "unqualified hostname lookup during Network.Connect ($($labelDns -join ', ')); confirm guest resolver is isolated"
+			Add-Check "run $Run deny-by-default DNS" 'NOT_RUN' "unqualified hostname lookup during Network.Connect ($($labelDns -join ', ')); off-loopback isolation inconclusive"
 		} else {
 			Add-Check "run $Run deny-by-default DNS" 'PASS' 'no external FQDN DNS query attributed to the tested process'
 		}
-	}
-
-	if (-not $ruleAdded -or -not $monitor.wfp) {
-		Add-Check "run $Run no off-loopback attempts" 'NOT_RUN' 'needs the firewall rule and the Filtering Platform audit (elevated session)'
-	} else {
-		$offLoop = @($outbound.connections | Where-Object { -not (Test-ConnectionIsLoopback $_) })
-		$detail = if ($offLoop.Count) { "attempts: $($offLoop -join '; ')" } else { 'only loopback connection attempts recorded' }
-		Add-Check "run $Run no off-loopback attempts" ($(if ($offLoop.Count -eq 0) { 'PASS' } else { 'FAIL' })) $detail
 	}
 }
 

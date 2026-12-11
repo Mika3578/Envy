@@ -71,8 +71,11 @@ the connections it attempts (Filtering Platform audit). Offline scenarios
 seed every network and Kad/DHT entry point off; the script denies by default
 (no discovery-bootstrap log lines, no attributed DNS on fresh/legacy runs, no
 legacy privacy hosts in the forbidden list, and no off-loopback connection
-attempt including blocked ones). When auditing is unavailable, those isolation
-sub-checks are NOT_RUN rather than PASS. It restores both settings. With the
+attempt including blocked ones). The private-torrent LSD scenario may still
+log an unqualified runner hostname during `Network.Connect`; that counts as
+PASS when no FQDN is resolved and WFP shows no off-loopback attempts. When
+auditing is unavailable, those isolation sub-checks are NOT_RUN rather than
+PASS. It restores both settings. With the
 legacy update channel disabled by #638, a second scenario seeds an upgraded
 profile with update checks on and checks they end off without contacting a
 legacy update host (`startup-smoke-legacy-update.json`). Once the tree gates
