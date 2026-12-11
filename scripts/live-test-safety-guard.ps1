@@ -17,8 +17,8 @@
 # Exit codes: 0 = PASS, 1 = drift or error (FAIL, fail closed), 3 = isolation
 # unproven (BLOCKED; launch refused unless -AllowHostRun is given).
 #
-# The script never restores automatically. It writes restore-<key>.reg files
-# and prints the exact commands for a human to run after review.
+# The script never restores automatically. It writes restore-*.reg files
+# and prints import commands for the exports that the snapshot actually wrote.
 #
 # -MockStatePath points at a JSON file that replaces the live registry and
 # directory reads. It exists so the self-test can run on Linux CI.
@@ -30,7 +30,8 @@ param(
 	[string]$SnapshotDir,
 	[string[]]$ExtraPath = @(),
 	[switch]$AllowHostRun,
-	[string]$MockStatePath
+	[string]$MockStatePath,
+	[switch]$ProbeCanonical
 )
 
 $ErrorActionPreference = 'Stop'
@@ -93,10 +94,14 @@ function Get-WatchedRegistryTargets {
 	# Roots scanned recursively plus the COM views that plugin registration
 	# touches. HKCR is a merged view of HKLM\Software\Classes and
 	# HKCU\Software\Classes, so both halves are captured explicitly.
+	# Per-user registration writes HKCU\Software\Classes\CLSID, so that tree
+	# uses the same plugin filter as the machine CLSID trees.
 	return @(
 		@{ Root = 'HKEY_CURRENT_USER';  Sub = 'Software\Envy';                          Mode = 'tree';    Filter = '' },
 		@{ Root = 'HKEY_CURRENT_USER';  Sub = 'Software\Classes';                       Mode = 'tree';    Filter = 'envy' },
+		@{ Root = 'HKEY_CURRENT_USER';  Sub = 'Software\Classes\CLSID';                 Mode = 'tree';    Filter = 'plugin' },
 		@{ Root = 'HKEY_CURRENT_USER';  Sub = 'Software\Classes\VirtualStore';          Mode = 'tree';    Filter = 'envy' },
+		@{ Root = 'HKEY_CURRENT_USER';  Sub = 'Software\Classes\VirtualStore\Machine\Software\Classes\CLSID'; Mode = 'tree'; Filter = 'plugin' },
 		@{ Root = 'HKEY_CURRENT_USER';  Sub = 'Software\Microsoft\Windows\CurrentVersion\Run'; Mode = 'values'; Filter = 'envy' },
 		@{ Root = 'HKEY_LOCAL_MACHINE'; Sub = 'Software\Envy';                          Mode = 'tree';    Filter = '' },
 		@{ Root = 'HKEY_LOCAL_MACHINE'; Sub = 'Software\WOW6432Node\Envy';              Mode = 'tree';    Filter = '' },
@@ -105,6 +110,24 @@ function Get-WatchedRegistryTargets {
 		@{ Root = 'HKEY_LOCAL_MACHINE'; Sub = 'Software\WOW6432Node\Classes\CLSID';     Mode = 'tree';    Filter = 'plugin' },
 		@{ Root = 'HKEY_LOCAL_MACHINE'; Sub = 'Software\Microsoft\Windows\CurrentVersion\Run'; Mode = 'values'; Filter = 'envy' }
 	)
+}
+
+function Get-RegistryViews {
+	# Open both views explicitly so a 32-bit host still sees the 64-bit CLSID
+	# view, and a 64-bit host still sees the redirected 32-bit view.
+	if (-not [Environment]::Is64BitOperatingSystem) {
+		return @([Microsoft.Win32.RegistryView]::Registry32)
+	}
+	return @(
+		[Microsoft.Win32.RegistryView]::Registry64,
+		[Microsoft.Win32.RegistryView]::Registry32
+	)
+}
+
+function Get-RegistryHiveKind {
+	param([string]$Root)
+	if ($Root -eq 'HKEY_CURRENT_USER') { return [Microsoft.Win32.RegistryHive]::CurrentUser }
+	return [Microsoft.Win32.RegistryHive]::LocalMachine
 }
 
 function Get-WatchedDirectories {
@@ -128,7 +151,13 @@ function ConvertTo-CanonicalValue {
 	if ($Kind -eq 'Binary' -or $Kind -eq 'None') {
 		return ([BitConverter]::ToString([byte[]]$Value) -replace '-', '')
 	}
-	if ($Value -is [array]) { return (@($Value | ForEach-Object { [string]$_ }) -join "`n") }
+	if ($Kind -eq 'MultiString' -or $Value -is [array]) {
+		# Encode each element as JSON so an embedded newline cannot collide
+		# with a boundary between two elements.
+		$items = @($Value | ForEach-Object { [string]$_ })
+		$encoded = @($items | ForEach-Object { ConvertTo-Json -InputObject ([string]$_) -Compress })
+		return 'multi:[' + ($encoded -join ',') + ']'
+	}
 	return [string]$Value
 }
 
@@ -143,43 +172,59 @@ function Test-EntryMatchesFilter {
 
 function Get-RegistryEntriesLive {
 	$entries = New-Object System.Collections.Generic.List[object]
-	foreach ($t in Get-WatchedRegistryTargets) {
-		$hive = if ($t.Root -eq 'HKEY_CURRENT_USER') { [Microsoft.Win32.Registry]::CurrentUser } else { [Microsoft.Win32.Registry]::LocalMachine }
-		$key = $null
-		try { $key = $hive.OpenSubKey($t.Sub, $false) } catch { $key = $null }
-		if ($null -eq $key) { continue }
-		$key.Dispose()
-
-		$stack = New-Object System.Collections.Generic.Stack[string]
-		$stack.Push($t.Sub)
-		while ($stack.Count -gt 0) {
-			$sub = $stack.Pop()
-			$k = $null
-			try { $k = $hive.OpenSubKey($sub, $false) } catch { $k = $null }
-			if ($null -eq $k) { continue }
+	foreach ($view in Get-RegistryViews) {
+		foreach ($t in Get-WatchedRegistryTargets) {
+			$base = [Microsoft.Win32.RegistryKey]::OpenBaseKey((Get-RegistryHiveKind -Root $t.Root), $view)
 			try {
-				$full = "$($t.Root)\$sub"
-				# The default value is part of COM registration (InprocServer32 path).
-				$names = @($k.GetValueNames())
-				if ($names -notcontains '') { $names = @('') + $names }
-				foreach ($n in $names) {
-					$kind = 'String'
-					$val = $null
+				$key = $null
+				try { $key = $base.OpenSubKey($t.Sub, $false) } catch {
+					throw "Cannot read registry key $($t.Root)\$($t.Sub) view ${view}: $($_.Exception.Message)"
+				}
+				if ($null -eq $key) { continue }
+				$key.Dispose()
+
+				$stack = New-Object System.Collections.Generic.Stack[string]
+				$stack.Push($t.Sub)
+				while ($stack.Count -gt 0) {
+					$sub = $stack.Pop()
+					$k = $null
+					try { $k = $base.OpenSubKey($sub, $false) } catch {
+						throw "Cannot read registry key $($t.Root)\$sub view ${view}: $($_.Exception.Message)"
+					}
+					if ($null -eq $k) { continue }
 					try {
-						$val = $k.GetValue($n, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-						if ($null -ne $val) { $kind = [string]$k.GetValueKind($n) }
-					} catch { continue }
-					if ($null -eq $val -and $n -eq '') { continue }
-					$data = ConvertTo-CanonicalValue -Value $val -Kind $kind
-					if (-not (Test-EntryMatchesFilter -Filter $t.Filter -KeyPath $full -Name $n -Data $data)) { continue }
-					$entries.Add([pscustomobject]@{ Key = $full; Name = $n; Kind = $kind; Data = $data })
+						$full = "$($t.Root)\$sub"
+						$viewName = [string]$view
+						# The default value is part of COM registration (InprocServer32 path).
+						$names = @($k.GetValueNames())
+						if ($names -notcontains '') { $names = @('') + $names }
+						foreach ($n in $names) {
+							if ($n -eq '' -and (@($k.GetValueNames()) -notcontains '')) { continue }
+							$kind = 'String'
+							$val = $null
+							try {
+								$val = $k.GetValue($n, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+								if ($null -ne $val) { $kind = [string]$k.GetValueKind($n) }
+							} catch {
+								throw "Cannot read registry value '$n' under $full view ${view}: $($_.Exception.Message)"
+							}
+							if ($null -eq $val -and $n -eq '') { continue }
+							$data = ConvertTo-CanonicalValue -Value $val -Kind $kind
+							if (-not (Test-EntryMatchesFilter -Filter $t.Filter -KeyPath $full -Name $n -Data $data)) { continue }
+							$entries.Add([pscustomobject]@{ Key = $full; Name = $n; Kind = $kind; Data = $data; View = $viewName })
+						}
+						if ($t.Mode -eq 'tree') {
+							try {
+								foreach ($child in $k.GetSubKeyNames()) { $stack.Push("$sub\$child") }
+							} catch {
+								throw "Cannot enumerate registry key $full view ${view}: $($_.Exception.Message)"
+							}
+						}
+						# Record key existence so an empty key creation is still seen.
+						$entries.Add([pscustomobject]@{ Key = $full; Name = '<key>'; Kind = 'Key'; Data = ''; View = $viewName })
+					} finally { $k.Dispose() }
 				}
-				if ($t.Mode -eq 'tree') {
-					foreach ($child in $k.GetSubKeyNames()) { $stack.Push("$sub\$child") }
-				}
-				# Record key existence so an empty key creation is still seen.
-				$entries.Add([pscustomobject]@{ Key = $full; Name = '<key>'; Kind = 'Key'; Data = '' })
-			} finally { $k.Dispose() }
+			} finally { $base.Dispose() }
 		}
 	}
 	# Apply the filter to '<key>' markers: keep a key marker when the key or
@@ -188,10 +233,12 @@ function Get-RegistryEntriesLive {
 	# only for keys that have at least one kept value or match by name.
 	if ($entries.Count -eq 0) { return @() }
 	$keptKeys = @{}
-	foreach ($e in $entries) { if ($e.Name -ne '<key>') { $keptKeys[$e.Key] = $true } }
+	foreach ($e in $entries) {
+		if ($e.Name -ne '<key>') { $keptKeys["$($e.View)|$($e.Key)"] = $true }
+	}
 	return @($entries | Where-Object {
 		if ($_.Name -ne '<key>') { return $true }
-		if ($keptKeys.ContainsKey($_.Key)) { return $true }
+		if ($keptKeys.ContainsKey("$($_.View)|$($_.Key)")) { return $true }
 		if ($_.Key -match '(?i)^HKEY_(CURRENT_USER|LOCAL_MACHINE)\\Software\\(WOW6432Node\\)?Envy') { return $true }
 		return ($_.Key -match '(?i)envy|shareaza')
 	})
@@ -201,7 +248,9 @@ function Get-RegistryEntriesMock {
 	$mock = Read-MockState
 	if (-not $mock.ContainsKey('registry') -or $null -eq $mock['registry']) { return @() }
 	return @($mock['registry'] | ForEach-Object {
-		[pscustomobject]@{ Key = [string]$_.Key; Name = [string]$_.Name; Kind = [string]$_.Kind; Data = [string]$_.Data }
+		$view = ''
+		if ($_.PSObject.Properties.Name -contains 'View') { $view = [string]$_.View }
+		[pscustomobject]@{ Key = [string]$_.Key; Name = [string]$_.Name; Kind = [string]$_.Kind; Data = [string]$_.Data; View = $view }
 	})
 }
 
@@ -214,10 +263,20 @@ function Get-FileEntriesLive {
 			continue
 		}
 		$entries.Add([pscustomobject]@{ Path = $full; Size = 0; Sha256 = '<dir>' })
-		Get-ChildItem -LiteralPath $full -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object {
+		$files = @()
+		try {
+			$files = @(Get-ChildItem -LiteralPath $full -Recurse -Force -File -ErrorAction Stop)
+		} catch {
+			throw "Cannot enumerate watched directory ${full}: $($_.Exception.Message)"
+		}
+		foreach ($file in $files) {
 			$hash = ''
-			try { $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } catch { $hash = '<unreadable>' }
-			$entries.Add([pscustomobject]@{ Path = $_.FullName; Size = [int64]$_.Length; Sha256 = $hash })
+			try {
+				$hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+			} catch {
+				throw "Cannot read watched file $($file.FullName): $($_.Exception.Message)"
+			}
+			$entries.Add([pscustomobject]@{ Path = $file.FullName; Size = [int64]$file.Length; Sha256 = $hash })
 		}
 	}
 	return @($entries)
@@ -227,8 +286,27 @@ function Get-FileEntriesMock {
 	$mock = Read-MockState
 	if (-not $mock.ContainsKey('files') -or $null -eq $mock['files']) { return @() }
 	return @($mock['files'] | ForEach-Object {
+		if ([string]$_.Sha256 -eq '<unreadable>') {
+			throw "Cannot read watched file $([string]$_.Path)"
+		}
 		[pscustomobject]@{ Path = [string]$_.Path; Size = [int64]$_.Size; Sha256 = [string]$_.Sha256 }
 	})
+}
+
+function Get-MockExports {
+	param([string]$Dir)
+	$mock = Read-MockState
+	if ($mock.ContainsKey('exportFail') -and $mock['exportFail']) {
+		throw 'Registry export failed for a watched root. Incomplete snapshot output was discarded.'
+	}
+	if (-not $mock.ContainsKey('exports') -or $null -eq $mock['exports']) { return @() }
+	$written = @()
+	foreach ($e in @($mock['exports'])) {
+		$file = Join-Path $Dir ([string]$e.File)
+		Set-Content -LiteralPath $file -Value 'Windows Registry Editor Version 5.00' -Encoding ASCII
+		$written += [pscustomobject]@{ Root = [string]$e.Root; View = [string]$e.View; File = $file }
+	}
+	return @($written)
 }
 
 function Get-CurrentState {
@@ -240,8 +318,9 @@ function Get-CurrentState {
 		User        = [string]$env:USERNAME
 		Isolation   = [string](Get-IsolationEvidence)
 		AllowHostRun = [bool]$AllowHostRun
-		Registry    = @($reg | Sort-Object Key, Name)
+		Registry    = @($reg | Sort-Object View, Key, Name)
 		Files       = @($files | Sort-Object Path)
+		Exports     = @()
 	}
 }
 
@@ -254,23 +333,49 @@ function Test-AdvisoryKey {
 }
 
 function ConvertTo-RegFileName {
-	param([string]$Root)
-	return 'restore-' + (($Root -replace '[\\/:*?"<>| ]', '_')) + '.reg'
+	param([string]$Root, [string]$View)
+	return 'restore-' + (($Root -replace '[\\/:*?"<>| ]', '_')) + '-' + $View + '.reg'
+}
+
+function ConvertTo-ShortRegistryPath {
+	param([string]$Key)
+	return ($Key -replace '^HKEY_CURRENT_USER', 'HKCU' -replace '^HKEY_LOCAL_MACHINE', 'HKLM')
+}
+
+function Test-LiveRegistryKey {
+	param([string]$Root, [string]$Sub, [Microsoft.Win32.RegistryView]$View)
+	$base = [Microsoft.Win32.RegistryKey]::OpenBaseKey((Get-RegistryHiveKind -Root $Root), $View)
+	try {
+		try { $k = $base.OpenSubKey($Sub, $false) } catch {
+			throw "Cannot read registry key $Root\$Sub view ${View}: $($_.Exception.Message)"
+		}
+		if ($null -eq $k) { return $false }
+		$k.Dispose()
+		return $true
+	} finally { $base.Dispose() }
 }
 
 function Export-RestoreFiles {
 	param([string]$Dir)
-	if ($MockStatePath) { return @() }
+	Get-ChildItem -LiteralPath $Dir -Filter 'restore-*.reg' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+	if ($MockStatePath) { return @(Get-MockExports -Dir $Dir) }
+
 	$written = @()
-	foreach ($t in Get-WatchedRegistryTargets) {
-		$short = if ($t.Root -eq 'HKEY_CURRENT_USER') { 'HKCU' } else { 'HKLM' }
-		$probe = & reg.exe query "$short\$($t.Sub)" 2>$null
-		if ($LASTEXITCODE -ne 0) { continue }
-		$file = Join-Path $Dir (ConvertTo-RegFileName -Root "$short\$($t.Sub)")
-		& reg.exe export "$short\$($t.Sub)" $file /y *> $null
-		if ($LASTEXITCODE -eq 0) { $written += $file }
+	foreach ($view in Get-RegistryViews) {
+		$flag = if ($view -eq [Microsoft.Win32.RegistryView]::Registry32) { '/reg:32' } else { '/reg:64' }
+		foreach ($t in Get-WatchedRegistryTargets) {
+			if (-not (Test-LiveRegistryKey -Root $t.Root -Sub $t.Sub -View $view)) { continue }
+			$short = if ($t.Root -eq 'HKEY_CURRENT_USER') { 'HKCU' } else { 'HKLM' }
+			$root = "$short\$($t.Sub)"
+			$file = Join-Path $Dir (ConvertTo-RegFileName -Root $root -View ([string]$view))
+			& reg.exe export $root $file /y $flag *> $null
+			if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $file)) {
+				throw "Registry export failed for $root view $view. Incomplete snapshot output must not be treated as a backup."
+			}
+			$written += [pscustomobject]@{ Root = $root; View = [string]$view; File = $file }
+		}
 	}
-	return $written
+	return @($written)
 }
 
 function Assert-IsolationOrAllowed {
@@ -293,11 +398,42 @@ function Invoke-Snapshot {
 	if (-not (Assert-IsolationOrAllowed)) { exit $script:ExitBlocked }
 
 	New-Item -ItemType Directory -Path $SnapshotDir -Force | Out-Null
-	$state = Get-CurrentState
-	$state | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $SnapshotDir 'snapshot.json') -Encoding UTF8
-	$exports = Export-RestoreFiles -Dir $SnapshotDir
-	Write-Host ("Snapshot written to {0}: {1} registry entries, {2} file entries, {3} restore exports." -f $SnapshotDir, $state.Registry.Count, $state.Files.Count, @($exports).Count)
+	$snapFile = Join-Path $SnapshotDir 'snapshot.json'
+	if (Test-Path -LiteralPath $snapFile) { Remove-Item -LiteralPath $snapFile -Force }
+	try {
+		$state = Get-CurrentState
+		$exports = @(Export-RestoreFiles -Dir $SnapshotDir)
+		$state.Exports = @($exports)
+		$state | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $snapFile -Encoding UTF8
+	} catch {
+		if (Test-Path -LiteralPath $snapFile) { Remove-Item -LiteralPath $snapFile -Force }
+		Get-ChildItem -LiteralPath $SnapshotDir -Filter 'restore-*.reg' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+		throw
+	}
+	Write-Host ("Snapshot written to {0}: {1} registry entries, {2} file entries, {3} restore exports." -f $SnapshotDir, $state.Registry.Count, $state.Files.Count, @($state.Exports).Count)
 	exit $script:ExitPass
+}
+
+function Get-EntryView {
+	param($Entry)
+	if ($null -eq $Entry) { return '' }
+	if ($Entry.PSObject.Properties.Name -contains 'View') { return [string]$Entry.View }
+	return ''
+}
+
+function Find-CoveringExport {
+	param($Exports, [string]$Key, [string]$View)
+	$short = ConvertTo-ShortRegistryPath -Key $Key
+	$best = $null
+	foreach ($e in @($Exports)) {
+		if ($null -eq $e) { continue }
+		if ($View -and [string]$e.View -and ([string]$e.View -ne $View)) { continue }
+		$root = [string]$e.Root
+		if ($short -eq $root -or $short.StartsWith("$root\", [System.StringComparison]::OrdinalIgnoreCase)) {
+			if ($null -eq $best -or $root.Length -gt ([string]$best.Root).Length) { $best = $e }
+		}
+	}
+	return $best
 }
 
 function Invoke-Compare {
@@ -315,16 +451,17 @@ function Invoke-Compare {
 	$diffs = New-Object System.Collections.Generic.List[object]
 	$advisory = New-Object System.Collections.Generic.List[object]
 
-	# Registry diff keyed by Key + Name.
+	# Registry diff keyed by View + Key + Name. Key and value-name identity
+	# stays case-insensitive; data comparison is case-sensitive.
 	$sep = [string][char]0
-	$bReg = @{}; foreach ($e in @($before.Registry)) { if ($null -ne $e) { $bReg["$($e.Key)$sep$($e.Name)"] = $e } }
-	$aReg = @{}; foreach ($e in @($after.Registry))  { if ($null -ne $e) { $aReg["$($e.Key)$sep$($e.Name)"] = $e } }
+	$bReg = @{}; foreach ($e in @($before.Registry)) { if ($null -ne $e) { $bReg["$(Get-EntryView $e)$sep$($e.Key)$sep$($e.Name)"] = $e } }
+	$aReg = @{}; foreach ($e in @($after.Registry))  { if ($null -ne $e) { $aReg["$(Get-EntryView $e)$sep$($e.Key)$sep$($e.Name)"] = $e } }
 	foreach ($id in @(@($bReg.Keys) + @($aReg.Keys) | Select-Object -Unique)) {
 		$b = $bReg[$id]; $a = $aReg[$id]
 		$change = $null
-		if ($null -eq $b) { $change = [pscustomobject]@{ Kind = 'reg-added';   Item = "$($a.Key) [$($a.Name)]"; Before = ''; After = $a.Data; Key = $a.Key } }
-		elseif ($null -eq $a) { $change = [pscustomobject]@{ Kind = 'reg-removed'; Item = "$($b.Key) [$($b.Name)]"; Before = $b.Data; After = ''; Key = $b.Key } }
-		elseif ($b.Data -ne $a.Data -or $b.Kind -ne $a.Kind) { $change = [pscustomobject]@{ Kind = 'reg-changed'; Item = "$($a.Key) [$($a.Name)]"; Before = $b.Data; After = $a.Data; Key = $a.Key } }
+		if ($null -eq $b) { $change = [pscustomobject]@{ Kind = 'reg-added';   Item = "$($a.Key) [$($a.Name)]"; Before = ''; After = $a.Data; Key = $a.Key; View = (Get-EntryView $a) } }
+		elseif ($null -eq $a) { $change = [pscustomobject]@{ Kind = 'reg-removed'; Item = "$($b.Key) [$($b.Name)]"; Before = $b.Data; After = ''; Key = $b.Key; View = (Get-EntryView $b) } }
+		elseif ([string]$b.Data -cne [string]$a.Data -or [string]$b.Kind -cne [string]$a.Kind) { $change = [pscustomobject]@{ Kind = 'reg-changed'; Item = "$($a.Key) [$($a.Name)]"; Before = $b.Data; After = $a.Data; Key = $a.Key; View = (Get-EntryView $a) } }
 		if ($null -eq $change) { continue }
 		if (Test-AdvisoryKey -Key $change.Key) { $advisory.Add($change) } else { $diffs.Add($change) }
 	}
@@ -334,9 +471,9 @@ function Invoke-Compare {
 	$aFs = @{}; foreach ($e in @($after.Files))  { $aFs[[string]$e.Path] = $e }
 	foreach ($id in @(@($bFs.Keys) + @($aFs.Keys) | Select-Object -Unique)) {
 		$b = $bFs[$id]; $a = $aFs[$id]
-		if ($null -eq $b) { $diffs.Add([pscustomobject]@{ Kind = 'file-added';   Item = $a.Path; Before = ''; After = $a.Sha256; Key = '' }) }
-		elseif ($null -eq $a) { $diffs.Add([pscustomobject]@{ Kind = 'file-removed'; Item = $b.Path; Before = $b.Sha256; After = ''; Key = '' }) }
-		elseif ($b.Sha256 -ne $a.Sha256 -or [int64]$b.Size -ne [int64]$a.Size) { $diffs.Add([pscustomobject]@{ Kind = 'file-changed'; Item = $a.Path; Before = $b.Sha256; After = $a.Sha256; Key = '' }) }
+		if ($null -eq $b) { $diffs.Add([pscustomobject]@{ Kind = 'file-added';   Item = $a.Path; Before = ''; After = $a.Sha256; Key = ''; View = '' }) }
+		elseif ($null -eq $a) { $diffs.Add([pscustomobject]@{ Kind = 'file-removed'; Item = $b.Path; Before = $b.Sha256; After = ''; Key = ''; View = '' }) }
+		elseif ([string]$b.Sha256 -cne [string]$a.Sha256 -or [int64]$b.Size -ne [int64]$a.Size) { $diffs.Add([pscustomobject]@{ Kind = 'file-changed'; Item = $a.Path; Before = $b.Sha256; After = $a.Sha256; Key = ''; View = '' }) }
 	}
 
 	$report = Join-Path $SnapshotDir 'compare-report.txt'
@@ -354,18 +491,24 @@ function Invoke-Compare {
 
 	$lines.Add("FAIL: $($diffs.Count) guarded change(s) detected. Treat this run as an isolation failure.")
 	$lines.Add('Restore information (review before applying; nothing was restored automatically):')
-	$roots = @($diffs | Where-Object { $_.Key } | ForEach-Object {
-		$parts = $_.Key -split '\\'
-		$short = if ($parts[0] -eq 'HKEY_CURRENT_USER') { 'HKCU' } else { 'HKLM' }
-		$depth = if ($parts[1] -eq 'Software' -and $parts.Count -gt 3 -and $parts[2] -eq 'Classes') { if ($parts[3] -eq 'CLSID') { 5 } else { 4 } } elseif ($parts.Count -gt 3 -and $parts[2] -eq 'WOW6432Node') { 4 } else { 3 }
-		$depth = [Math]::Min($depth, $parts.Count)
-		"$short\" + (($parts[1..($depth - 1)]) -join '\')
-	} | Select-Object -Unique)
-	foreach ($r in $roots) {
-		$file = Join-Path $SnapshotDir (ConvertTo-RegFileName -Root $r)
-		$shortRoot = $r
-		$lines.Add("  reg delete `"$shortRoot`" /f    # only if the subtree must be reset exactly")
+	$exports = @()
+	if ($before.PSObject.Properties.Name -contains 'Exports') { $exports = @($before.Exports) }
+	$printed = @{}
+	foreach ($d in @($diffs | Where-Object { $_.Key })) {
+		$cover = Find-CoveringExport -Exports $exports -Key $d.Key -View $d.View
+		if ($null -eq $cover) {
+			$lines.Add("  No recorded export covers $($d.Key). Do not delete or import an unrecorded key.")
+			continue
+		}
+		$file = [string]$cover.File
+		if ($printed.ContainsKey($file)) { continue }
+		$printed[$file] = $true
+		if (-not $MockStatePath -and -not (Test-Path -LiteralPath $file)) {
+			$lines.Add("  Recorded export is missing: $file. Do not import a different file.")
+			continue
+		}
 		$lines.Add("  reg import `"$file`"")
+		$lines.Add("  # Import restores values present in $($cover.Root) view $($cover.View). It does not delete keys created after the snapshot.")
 	}
 	if (@($diffs | Where-Object { $_.Kind -like 'file-*' }).Count -gt 0) {
 		$lines.Add('  Files: restore changed or removed files from backup; delete files listed as file-added only after confirming they belong to the test run.')
@@ -375,6 +518,15 @@ function Invoke-Compare {
 	$lines | ForEach-Object { Write-Host $_ }
 	Write-Host "FAIL: live state changed during the test. Report: $report"
 	exit $script:ExitFail
+}
+
+if ($ProbeCanonical) {
+	$one = ConvertTo-CanonicalValue -Value @("a`nb") -Kind 'MultiString'
+	$two = ConvertTo-CanonicalValue -Value @('a', 'b') -Kind 'MultiString'
+	Write-Output $one
+	Write-Output $two
+	if ($one -ceq $two) { exit $script:ExitFail }
+	exit $script:ExitPass
 }
 
 try {

@@ -11,9 +11,16 @@ $mock = Join-Path $tmp 'state.json'
 $snap = Join-Path $tmp 'snap'
 $failures = 0
 
+$defaultExports = @(
+	[pscustomobject]@{ Root = 'HKCU\Software\Envy'; View = 'Registry64'; File = 'restore-HKCU_Software_Envy-Registry64.reg' },
+	[pscustomobject]@{ Root = 'HKLM\Software\Classes\CLSID'; View = 'Registry64'; File = 'restore-HKLM_Software_Classes_CLSID-Registry64.reg' },
+	[pscustomobject]@{ Root = 'HKCU\Software\Classes\CLSID'; View = 'Registry64'; File = 'restore-HKCU_Software_Classes_CLSID-Registry64.reg' },
+	[pscustomobject]@{ Root = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run'; View = 'Registry64'; File = 'restore-HKCU_Software_Microsoft_Windows_CurrentVersion_Run-Registry64.reg' }
+)
+
 function Write-State {
-	param([string]$Isolation, [object[]]$Registry, [object[]]$Files)
-	[pscustomobject]@{ isolation = $Isolation; registry = $Registry; files = $Files } |
+	param([string]$Isolation, [object[]]$Registry, [object[]]$Files, [object[]]$Exports = $defaultExports, [switch]$ExportFail)
+	[pscustomobject]@{ isolation = $Isolation; registry = $Registry; files = $Files; exports = $Exports; exportFail = [bool]$ExportFail } |
 		ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $mock -Encoding UTF8
 }
 
@@ -34,9 +41,10 @@ function Assert-Code {
 }
 
 $baseReg = @(
-	[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Envy\Plugins\ImageService'; Name = '.sti'; Kind = 'String'; Data = '{C9314782-CB91-40B8-B375-F631FF30C1C8}' },
-	[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Envy\Plugins\LibraryBuilder'; Name = '.sti'; Kind = 'String'; Data = '{C937FE9E-FC47-49F8-A115-1925D95E1FE5}' },
-	[pscustomobject]@{ Key = 'HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Program Files\Envy\Plugins\DocumentReader.dll' }
+	[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Envy\Plugins\ImageService'; Name = '.sti'; Kind = 'String'; Data = '{C9314782-CB91-40B8-B375-F631FF30C1C8}'; View = 'Registry64' },
+	[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Envy\Plugins\LibraryBuilder'; Name = '.sti'; Kind = 'String'; Data = '{C937FE9E-FC47-49F8-A115-1925D95E1FE5}'; View = 'Registry64' },
+	[pscustomobject]@{ Key = 'HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Program Files\Envy\Plugins\DocumentReader.dll'; View = 'Registry64' },
+	[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Classes\CLSID\{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Temp\build-a\DocumentReader.dll'; View = 'Registry64' }
 )
 $baseFiles = @(
 	[pscustomobject]@{ Path = 'C:\Users\u\AppData\Roaming\Envy'; Size = 0; Sha256 = '<dir>' },
@@ -55,7 +63,7 @@ try {
 	Assert-Code 'unchanged state passes' 0 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snap))
 
 	# 3. Isolated-profile subtree changes are advisory only.
-	$withIsolated = $baseReg + @([pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Isolated\62A2ABE3'; Name = 'UserPath'; Kind = 'String'; Data = 'C:\Temp\profile' })
+	$withIsolated = $baseReg + @([pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Isolated\62A2ABE3'; Name = 'UserPath'; Kind = 'String'; Data = 'C:\Temp\profile'; View = 'Registry64' })
 	Write-State -Isolation 'windows-sandbox' -Registry $withIsolated -Files $baseFiles
 	$r = Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snap)
 	Assert-Code 'isolated subtree change is advisory' 0 $r
@@ -63,16 +71,39 @@ try {
 
 	# 4. The incident pattern: live plugin mapping and COM path rewritten.
 	$incident = @(
-		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Envy\Plugins\ImageService'; Name = '.sti'; Kind = 'String'; Data = '{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}' },
-		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Envy\Plugins\LibraryBuilder'; Name = '.sti'; Kind = 'String'; Data = '{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}' },
-		[pscustomobject]@{ Key = 'HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Users\u\AppData\Local\Temp\portable\Plugins\DocumentReader.dll' }
+		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Envy\Plugins\ImageService'; Name = '.sti'; Kind = 'String'; Data = '{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}'; View = 'Registry64' },
+		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Envy\Plugins\LibraryBuilder'; Name = '.sti'; Kind = 'String'; Data = '{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}'; View = 'Registry64' },
+		[pscustomobject]@{ Key = 'HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Users\u\AppData\Local\Temp\portable\Plugins\DocumentReader.dll'; View = 'Registry64' },
+		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Classes\CLSID\{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Temp\build-a\DocumentReader.dll'; View = 'Registry64' }
 	)
 	Write-State -Isolation 'windows-sandbox' -Registry $incident -Files $baseFiles
 	$r = Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snap)
 	Assert-Code 'live plugin mapping rewrite fails' 1 $r
-	if ($r.Out -notmatch 'Plugins\\ImageService \[\.sti\]' -or $r.Out -notmatch 'reg import') { Write-Host "FAIL drift detail or restore info missing`n$($r.Out)"; $failures++ }
+	if ($r.Out -notmatch 'Plugins\\ImageService \[\.sti\]') { Write-Host "FAIL drift detail missing`n$($r.Out)"; $failures++ }
+	if ($r.Out -notmatch 'restore-HKCU_Software_Envy-Registry64\.reg') { Write-Host "FAIL restore command does not name the recorded Envy export`n$($r.Out)"; $failures++ }
+	if ($r.Out -notmatch 'restore-HKLM_Software_Classes_CLSID-Registry64\.reg') { Write-Host "FAIL restore command does not name the recorded CLSID export`n$($r.Out)"; $failures++ }
+	if ($r.Out -match 'reg delete') { Write-Host "FAIL restore instructions offer deletion`n$($r.Out)"; $failures++ }
+	if ($r.Out -match 'CLSID_\{C4CBDA0D') { Write-Host "FAIL restore command names a GUID export that was never written`n$($r.Out)"; $failures++ }
 
-	# 5. Filesystem drift in a personal data directory fails.
+	# 5. Per-user COM server path change is drift even when plugin mappings stay put.
+	$repoint = @(
+		$baseReg[0], $baseReg[1], $baseReg[2],
+		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Classes\CLSID\{C4CBDA0D-CAD2-44E5-92CD-9F6E76BC56BC}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Temp\build-b\DocumentReader.dll'; View = 'Registry64' }
+	)
+	Write-State -Isolation 'windows-sandbox' -Registry $repoint -Files $baseFiles
+	$r = Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snap)
+	Assert-Code 'per-user COM server path change fails' 1 $r
+	if ($r.Out -notmatch 'restore-HKCU_Software_Classes_CLSID-Registry64\.reg') { Write-Host "FAIL per-user CLSID restore does not name the recorded export`n$($r.Out)"; $failures++ }
+
+	# 6. Case-only registry data change is drift.
+	$cased = @(
+		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Envy\Plugins\ImageService'; Name = '.sti'; Kind = 'String'; Data = '{c9314782-cb91-40b8-b375-f631ff30c1c8}'; View = 'Registry64' },
+		$baseReg[1], $baseReg[2], $baseReg[3]
+	)
+	Write-State -Isolation 'windows-sandbox' -Registry $cased -Files $baseFiles
+	Assert-Code 'case-only registry data change fails' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snap))
+
+	# 7. Filesystem drift in a personal data directory fails.
 	$changedFiles = @(
 		[pscustomobject]@{ Path = 'C:\Users\u\AppData\Roaming\Envy'; Size = 0; Sha256 = '<dir>' },
 		[pscustomobject]@{ Path = 'C:\Users\u\AppData\Roaming\Envy\Envy.dat'; Size = 11; Sha256 = 'BBBB' }
@@ -80,19 +111,54 @@ try {
 	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $changedFiles
 	Assert-Code 'data directory change fails' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snap))
 
-	# 6. Removed registry value fails; added value fails.
-	Write-State -Isolation 'windows-sandbox' -Registry @($baseReg[0], $baseReg[2]) -Files $baseFiles
+	# 8. An unreadable watched file fails closed instead of hashing as unchanged.
+	$unreadable = @(
+		[pscustomobject]@{ Path = 'C:\Users\u\AppData\Roaming\Envy'; Size = 0; Sha256 = '<dir>' },
+		[pscustomobject]@{ Path = 'C:\Users\u\AppData\Roaming\Envy\Envy.dat'; Size = 10; Sha256 = '<unreadable>' }
+	)
+	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $unreadable
+	Assert-Code 'unreadable watched file fails snapshot' 1 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', (Join-Path $tmp 'snap-unreadable')))
+
+	# 9. A failed restore export rejects the snapshot and leaves no snapshot.json.
+	$snapFail = Join-Path $tmp 'snap-export-fail'
+	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $baseFiles -ExportFail
+	Assert-Code 'failed restore export rejects snapshot' 1 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $snapFail))
+	if (Test-Path -LiteralPath (Join-Path $snapFail 'snapshot.json')) { Write-Host 'FAIL incomplete snapshot.json was left in place'; $failures++ }
+
+	# 10. Removed registry value fails.
+	Write-State -Isolation 'windows-sandbox' -Registry @($baseReg[0], $baseReg[2], $baseReg[3]) -Files $baseFiles
 	Assert-Code 'removed value fails' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snap))
 
-	# 7. Compare without a snapshot fails closed.
+	# 11. Compare without a snapshot fails closed.
 	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $baseFiles
 	Assert-Code 'compare without snapshot fails' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', (Join-Path $tmp 'missing')))
 
-	# 8. Deliberate host run is allowed only with -AllowHostRun, and still guarded.
+	# 12. Deliberate host run is allowed only with -AllowHostRun, and still guarded.
 	Write-State -Isolation '' -Registry $baseReg -Files $baseFiles
 	$snap2 = Join-Path $tmp 'snap2'
 	Assert-Code 'host run with AllowHostRun snapshots' 0 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $snap2, '-AllowHostRun'))
 	Assert-Code 'host run unchanged passes' 0 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snap2))
+
+	# 13. MULTI_SZ canonical form keeps element boundaries.
+	$probe = & pwsh -NoProfile -File $guard -ProbeCanonical 2>&1
+	if ($LASTEXITCODE -ne 0) {
+		Write-Host "FAIL multi-string canonical forms collided`n$($probe | Out-String)"
+		$failures++
+	} else {
+		Write-Host 'ok   multi-string canonical forms stay distinct (exit 0)'
+	}
+
+	# 14. A changed Run value restores from the recorded Run export, not Software\Microsoft.
+	$runBase = $baseReg + @([pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run'; Name = 'Envy'; Kind = 'String'; Data = 'C:\Program Files\Envy\Envy.exe'; View = 'Registry64' })
+	Write-State -Isolation 'windows-sandbox' -Registry $runBase -Files $baseFiles
+	$snapRun = Join-Path $tmp 'snap-run'
+	Assert-Code 'snapshot before Run change' 0 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $snapRun))
+	$runChanged = $baseReg + @([pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run'; Name = 'Envy'; Kind = 'String'; Data = 'C:\Temp\portable\Envy.exe'; View = 'Registry64' })
+	Write-State -Isolation 'windows-sandbox' -Registry $runChanged -Files $baseFiles
+	$r = Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snapRun)
+	Assert-Code 'Run value change fails' 1 $r
+	if ($r.Out -notmatch 'restore-HKCU_Software_Microsoft_Windows_CurrentVersion_Run-Registry64\.reg') { Write-Host "FAIL Run restore does not name the recorded Run export`n$($r.Out)"; $failures++ }
+	if ($r.Out -match 'HKCU\\Software\\Microsoft"') { Write-Host "FAIL Run restore targets Software\Microsoft`n$($r.Out)"; $failures++ }
 } finally {
 	Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
