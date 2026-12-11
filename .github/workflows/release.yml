@@ -232,6 +232,24 @@ jobs:
           Copy-Item $setups[0].FullName -Destination artifacts/setup -Force
           Write-Host "Staged setup: $($setups[0].FullName)"
 
+      # Release packaging does not reuse windows-msbuild; gate LibGFL / UnRAR
+      # content here against the staged portable tree and this job's ISCC log.
+      - name: Verify package contents (Release)
+        shell: pwsh
+        run: |
+          ./scripts/release/verify-package-contents.selftest.ps1
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "verify-package-contents.selftest.ps1 failed with exit $LASTEXITCODE"
+            exit $LASTEXITCODE
+          }
+          ./scripts/release/verify-package-contents.ps1 `
+            -PortableDir artifacts/portable `
+            -Platform '${{ matrix.platform }}' `
+            -BuildLog "release-${{ matrix.platform }}.log"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
       - name: Verify built Envy.exe version
         shell: pwsh
         env:
