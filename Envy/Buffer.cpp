@@ -68,12 +68,12 @@ CBuffer::~CBuffer()
 bool CBuffer::Add(const void* __restrict pData, const size_t nLength) noexcept
 {
 	// A zero-length append stores nothing and leaves the buffer unchanged.
-	if ( nLength == 0 ) return true;
+	if (nLength == 0) return true;
 
 	// If the text is blank, don't do anything
-	if ( pData == NULL ) return false;
+	if (pData == NULL) return false;
 
-	if ( ! EnsureBuffer( nLength ) ) return false;
+	if (!EnsureBuffer(nLength)) return false;
 
 	// Copy the given memory into the end of the memory block
 	CopyMemory( m_pBuffer + m_nLength, pData, nLength );
@@ -149,11 +149,11 @@ DWORD CBuffer::AddBuffer(CBuffer* pBuffer, const size_t nLength)
 		return 0;
 
 	// Consume the source only after the destination has stored the bytes.
-	if ( ! Add( pBuffer->m_pBuffer, nLength ) )
+	if (!Add(pBuffer->m_pBuffer, nLength))
 		return 0;
 
-	pBuffer->Remove( nLength );						// Remove the memory from the source buffer
-	return static_cast< DWORD >( nLength );			// Report how many bytes we moved
+	pBuffer->Remove(nLength);           // Remove the memory from the source buffer
+	return static_cast<DWORD>(nLength); // Report how many bytes we moved
 }
 
 void CBuffer::Attach(CBuffer* pBuffer)
