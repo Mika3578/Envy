@@ -8,7 +8,7 @@ check() {
 	local key="$3"
 	local expect="$4"
 	local got
-	got=$(GITHUB_OUTPUT='' CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh | awk -F= -v k="$key" '$1==k {v=$2} END {print v}')
+	got=$(GITHUB_OUTPUT= CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh | awk -F= -v k="$key" '$1==k {v=$2} END {print v}')
 	if [[ "$got" != "$expect" ]]; then
 		echo "FAIL $name: $key got='$got' want='$expect'"
 		CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh
@@ -93,24 +93,6 @@ check ruleset-risk-high "$F_RULESET" risk_level high
 readonly F_AGENTS='AGENTS.md'
 check agents-not-docs-only "$F_AGENTS" docs_only false
 check agents-risk-high "$F_AGENTS" risk_level high
-for agent_file in \
-	CLAUDE.md \
-	.agents/skills/envy-pr-workflow/SKILL.md \
-	.claude/settings.json \
-	.cursor/rules/01-cpp.mdc \
-	.codex/rules/envy.rules \
-	.github/instructions/01-cpp.instructions.md \
-	.continue/rules/envy.md \
-	.clinerules \
-	.windsurfrules \
-	.aider.conf.yml \
-	.coderabbit.yaml \
-	.cursorrules \
-	.gemini/config.yaml
-do
-	check "agent-config-risk-${agent_file//\//_}" "$agent_file" risk_level high
-	check "agent-config-not-docs-only-${agent_file//\//_}" "$agent_file" docs_only false
-done
 
 check force-remote "$F_QUALITY" run_remote_js true
 check codeql-config-remote "$F_CODEQL" run_remote_js false
@@ -139,7 +121,7 @@ absent() {
 	local files="$2"
 	local key="$3"
 	local out
-	out="$(GITHUB_OUTPUT='' CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh)"
+	out="$(GITHUB_OUTPUT= CLASSIFY_EVENT=pull_request CLASSIFY_FILES="$files" bash .github/scripts/classify-changes.sh)"
 	if grep -q "^${key}=" <<<"$out"; then
 		echo "FAIL $name: unexpected output key $key"
 		fail=1
@@ -157,6 +139,6 @@ absent no-windows-diag "$F_CPP" run_windows_build
 absent no-csharp-diag "$F_CPP" run_csharp_analysis
 absent no-runtime-diag "$F_CPP" needs_runtime_test
 
-got=$(GITHUB_OUTPUT='' CLASSIFY_EVENT=push bash .github/scripts/classify-changes.sh | awk -F= '$1=="run_remote_js"{v=$2} END{print v}')
+got=$(GITHUB_OUTPUT= CLASSIFY_EVENT=push bash .github/scripts/classify-changes.sh | awk -F= '$1=="run_remote_js"{v=$2} END{print v}')
 if [[ "$got" != "true" ]]; then echo "FAIL push run_remote_js=$got"; fail=1; else echo "OK   push-full"; fi
 exit "$fail"

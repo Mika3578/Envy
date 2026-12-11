@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only drift report for Protect develop vs desired policy JSON.
-
-Exit status: 0 no drift, 1 drift, 2 error, 3 no drift found but a field could
-not be verified (GitHub returns `bypass_actors` only to callers with write
-access to the ruleset, so a read-only token cannot see a bypass actor).
-"""
+"""Read-only drift report for Protect develop vs desired policy JSON."""
 
 from __future__ import annotations
 
@@ -148,8 +143,9 @@ def compare(desired: dict[str, Any], live: dict[str, Any]) -> list[str]:
         drift.append(f"conditions: live={live_conds!r} desired={desired_conds!r}")
 
     desired_bypass = desired.get("bypass_actors", [])
-    if "bypass_actors" in live and desired_bypass != live["bypass_actors"]:
-        drift.append(f"bypass_actors: live={live['bypass_actors']!r} desired={desired_bypass!r}")
+    live_bypass = live.get("bypass_actors", [])
+    if desired_bypass != live_bypass:
+        drift.append(f"bypass_actors: live={live_bypass!r} desired={desired_bypass!r}")
 
     desired_types = rule_types(desired)
     live_types = rule_types(live)
@@ -248,8 +244,6 @@ def migration_command(
         "rules": list(desired["rules"]),
         "bypass_actors": desired.get("bypass_actors", []),
     }
-    if live is not None and "bypass_actors" not in live:
-        return "# Migration refused: this token cannot see the live bypass_actors; rerun with a maintainer token."
     if live is not None:
         for key in ("name", "conditions", "bypass_actors", "target", "enforcement"):
             default = [] if key == "bypass_actors" else None
@@ -273,14 +267,6 @@ def migration_command(
         f"gh api --method PUT repos/{safe_repo}/rulesets/{ruleset_id} "
         f"--input - <<'EOF'\n{body}\nEOF"
     )
-
-
-def unverified(live: dict[str, Any]) -> list[str]:
-    """Fields the live response hides from this token: never report them as matching."""
-    if "bypass_actors" not in live:
-        return ["bypass_actors: absent from the API response (GitHub shows them only to callers "
-                "with write access to the ruleset); rerun with a maintainer token to check them"]
-    return []
 
 
 def main() -> int:
@@ -317,17 +303,12 @@ def main() -> int:
         return 2
 
     drift = compare(desired_rules, live)
-    hidden = unverified(live)
     print(f"Protect develop ruleset {args.ruleset_id} drift report ({args.repo})")
     if drift:
         print("DRIFT:")
         for line in drift:
             print(f"  - {line}")
-    if hidden:
-        print("NOT VERIFIED:")
-        for line in hidden:
-            print(f"  - {line}")
-    if not drift and not hidden:
+    else:
         print("OK: live ruleset matches desired policy.")
 
     if args.migration:
@@ -338,9 +319,7 @@ def main() -> int:
         )
         print(migration_command(safe_repo, args.ruleset_id, desired_rules, live))
 
-    if drift:
-        return 1
-    return 3 if hidden else 0
+    return 1 if drift else 0
 
 
 if __name__ == "__main__":

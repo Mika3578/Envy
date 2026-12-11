@@ -18,18 +18,16 @@ Every reviewer reads `AGENTS.md` (*Review guidelines*) from the PR head.
 | High risk: protocol, parser, packet, crypto, auth, threading, lifetime, Remote, installer, governance | CodeRabbit, then after its threads are treated one second opinion that names the risk: GitHub Copilot (reviewer request) or Codex (`@codex review <risk>`) |
 
 - Default primary: CodeRabbit (automatic reviews off in `.coderabbit.yaml`).
-- Sourcery reviews pushes automatically; its `APPROVED` review counts as the
-  required approval on the maintainer's own PRs, governance PRs included,
-  where the maintainer's review and merge is the human gate
-  (`docs/10_dev/pr-workflow.md`, *Who approves*; D-028). It
-  withdraws the approval after five automatic reviews: re-request with
-  `@sourcery-ai review` on the final head rather than assume it persists.
-- Copilot code review may also count as that approval on non-governance PRs
-  when repository settings allow it; request it once on a Ready head.
+- Sourcery may review pushes automatically; its `APPROVED` is **not** an
+  independent review under D-028. The maintainer's final-diff review and
+  squash merge remain the human gate (`docs/10_dev/pr-workflow.md`, *Who
+  approves*).
+- Copilot code review may be requested once on a Ready, mergeable head when
+  settings allow it; it still does not replace the maintainer on governance
+  paths.
 - Do not request cubic or Amazon Q; other apps only when the maintainer asks.
 - If the chosen bot is unavailable (quota, error, silence), ask one
-  substitute once for that head. Apart from Sourcery's automatic review,
-  never two bots on one head at the same time.
+  substitute once for that head. Never two bots on one head at the same time.
 
 ## When to ask
 

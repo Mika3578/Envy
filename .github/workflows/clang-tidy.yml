@@ -12,8 +12,8 @@ on:
       - HashLib/**.h
       - .clang-tidy
       - .github/workflows/clang-tidy.yml
-  # No schedule: every develop push above is linted; the former daily cron
-  # re-linted the last 25 hours of commits already linted on push.
+  schedule:
+    - cron: 17 4 * * *
   workflow_dispatch:
 
 permissions:

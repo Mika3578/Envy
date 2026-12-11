@@ -129,12 +129,11 @@ Stop and get the maintainer's go-ahead before you:
 - Reviews: request them per `envy-review-requests` (never in Draft, once per
   reviewer per head); treat every thread (fix, or reply with evidence), then
   resolve it.
-- Agent hand-off: when every technical item is verified on the head, mark a
-  non-governance PR Ready, and add `stage:live-test` when product code needs a
-  runtime test. The maintainer owns the runtime test, Ready for governance
-  PRs, and the squash merge with the Squash Commit Summary; the counted
-  approval comes from Sourcery or Copilot on the maintainer's own PRs
-  (`docs/10_dev/pr-workflow.md`, *Who approves*).
+- Agent hand-off: when every technical item is verified on the head, prepare
+  the PR for the maintainer (checks green, threads treated, Squash Commit
+  Summary current). Do not mark Ready, add `stage:live-test`, or merge unless
+  the maintainer explicitly authorized that for this PR. Sourcery automatic
+  approval is never an independent review (D-028; `pr-workflow.md`).
 - Escalate (PR comment, `needs-human` label) instead of looping when a fix
   would weaken a gate, security or protocol correctness is uncertain,
   permissions or signing fail, or a failure persists after two attempts.
@@ -153,9 +152,9 @@ procedure and review states: `envy-code-review`.
   test or reference comparison; a removed or weakened check or test; a
   re-encoded file or EOL churn; a removed licence or provenance notice; an
   edit inside a vendored tree; a personal email or AI co-author trailer.
-- AI reviews are advisory: a bot comment, summary or silence is never an
-  approval. Agents and AI reviewers never approve a PR that changes a
-  governance path; Sourcery's automatic approval still counts there, and the
+- AI reviews are advisory: a bot comment, summary, automatic Sourcery
+  approval, or silence is never an independent review. Agents and AI
+  reviewers never approve a PR that changes a governance path; the
   maintainer's final-diff review and squash merge is the human gate (D-028).
 
 ## Governance paths

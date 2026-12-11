@@ -16,9 +16,6 @@ on:
     - cron: 13 4 * * 0
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 concurrency:
   group: codeql-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

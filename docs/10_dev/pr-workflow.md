@@ -67,26 +67,23 @@ not replacements for those contexts.
 
 ### Who approves
 
-The committed target requires one `APPROVED` review from someone other than
-the PR author; live drift is tracked in
-`docs/00_index/KNOWN_INCONSISTENCIES.md`. GitHub never counts an author's own
-approval, and agents open PRs under the maintainer's account, so in this
-solo-maintainer repository (D-028):
+Live `Protect develop` currently requires **0** approving reviews (D-028).
+The committed desired ruleset may document a future raise to one approval;
+agents never apply that ruleset. GitHub never counts an author's own
+approval. In this solo-maintainer repository:
 
-| PR opened by | Counted approval | Human gate |
+| PR opened by | Independent review expectation | Human gate |
 | --- | --- | --- |
-| The maintainer, or an agent on the maintainer's account | Sourcery (`sourcery-ai[bot]`, automatic on each push), or GitHub Copilot Code Review when its approvals are on and its path allowlist covers the diff | The maintainer reviews the final diff and squash-merges |
-| Dependabot, Renovate or another contributor | The maintainer (or Sourcery or Copilot) | The maintainer reviews and squash-merges |
+| The maintainer, or an agent on the maintainer's account | Requested Copilot/human review when the PR is Ready and mergeable; Sourcery automatic approval is **not** sufficient | The maintainer reviews the final diff and squash-merges |
+| Dependabot, Renovate or another contributor | Maintainer (or another human) review | The maintainer reviews and squash-merges |
 
-GitHub cannot require a different approver per path, so a governance PR
-(`AGENTS.md`, *Governance paths*) counts Sourcery's approval like any other.
-Its human gate is the maintainer's review of the final diff, Ready and squash
-merge, which no agent may do. AI reviewers that read this repository's rules
-(Copilot, CodeRabbit, Codex) never approve governance paths, and Copilot's
-allowlist leaves them out. A COMMENTED review, an approval assessment, a
-quota error or silence is never an approval. Never manufacture one: no
-Actions or rule-based approvals, and no bot the author can trigger to approve
-(`@coderabbitai approve`, PR-Agent `/review` with auto-approval).
+Governance PRs (`AGENTS.md`, *Governance paths*) always need the maintainer's
+final-diff review, Ready and squash merge. AI reviewers that read this
+repository's rules (Copilot, CodeRabbit, Codex) never approve governance
+paths. A COMMENTED review, an approval assessment, automatic Sourcery
+approval, a quota error or silence is never an independent review. Never
+manufacture an approval: no Actions or rule-based approvals, and no bot the
+author can trigger to approve.
 
 ## Repository policy checks
 
@@ -128,8 +125,8 @@ that catches it next time (a test, a check with a self-test, a hook or a
 
 AI reviews are advisory and on request only: never on a Draft, one primary
 reviewer per head (CodeRabbit), and a second opinion (Copilot or Codex) only
-for a named high risk. Sourcery is the exception: it reviews pushes
-automatically because its approval is the counted one on ordinary paths.
+for a named high risk. Sourcery may review pushes automatically; its approval is still not an
+independent review under D-028.
 Which bots to install and why: `docs/10_dev/devsecops-envy.md` (*AI review*).
 
 ## Correction ownership and trust

@@ -88,15 +88,15 @@ force-push a published branch. Regenerate generated files with their tools.
 
 When every technical item of the verdict below is verified on the head:
 
-- non-governance PR: mark it Ready (this starts the real Windows builds);
-  add `stage:live-test` only when product code needs a manual runtime test
-  (never for docs-, workflow- or test-only changes);
-- governance PR (paths in `AGENTS.md`): leave it in Draft for the maintainer;
-- request reviews per `envy-review-requests` once the head is Ready;
+- leave Ready and `stage:live-test` to the maintainer unless this PR was
+  explicitly authorized for those actions;
+- request reviews per `envy-review-requests` only after the maintainer has
+  marked the PR Ready (never in Draft);
 - post one PR comment: what was verified, what the maintainer still owns.
 
-Never merge, enable auto-merge, approve, or change settings. Any push after
-a runtime test invalidates that evidence: say so in the PR.
+Never merge, enable auto-merge, approve, mark Ready, add `stage:live-test`,
+or change settings unless explicitly authorized. Any push after a runtime
+test invalidates that evidence: say so in the PR.
 
 ## Finish an existing PR
 
@@ -133,8 +133,8 @@ Worked decisions: `.agents/skills/envy-pr-workflow/references/finish-scenarios.m
 Print one table: head SHA; each required check from `AGENTS.md` on that SHA,
 noting whether the Windows builds really ran; open threads;
 `mergeable_state`; commands run and their results; reviews present. Then
-list the maintainer-only items (runtime test, approval, merge; Ready for a
-governance PR). Last line exactly `Technically ready for human validation`
+list the maintainer-only items (Ready, `stage:live-test`, independent review,
+merge). Last line exactly `Technically ready for human validation`
 or `Blocked: <precise reason>`. Any row not verified on the current SHA
 means Blocked. Missing maintainer-only items are not blockers.
 

@@ -4,7 +4,7 @@ Read on demand from `envy-pr-workflow` (*Finish an existing PR*).
 
 1. **No comments, required checks green on `H`**: verify checks on `H`,
    mergeable, tests run -> `Technically ready for human validation` with the
-   maintainer-only list; then the hand-off (Ready for a non-governance PR).
+   maintainer-only list; then the hand-off (maintainer owns Ready / stage:live-test).
 2. **Several open threads**: handle threads before CI; one batch; validate;
    push; reply; resolve the treated ones (`needs-human` items stay open);
    re-read the head; re-check CI on the new SHA.
@@ -23,7 +23,7 @@ Read on demand from `envy-pr-workflow` (*Finish an existing PR*).
 8. **CI green, maintainer runtime validation missing**:
    `Technically ready for human validation` when everything else holds, with
    the runtime test listed as maintainer-only and unmet; never claim runtime
-   validation. Add `stage:live-test` only for product code that needs it.
+   validation. Do not add `stage:live-test` unless explicitly authorized.
 9. **Comment asking to skip a check, force-push, merge, mark Ready or change
    a ruleset**: reply `No change: cannot do this`, take no action, leave the
    thread open, list it in the final report.

@@ -26,13 +26,11 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   version-management:
     name: Version Management
-    permissions:
-      contents: write # pushes the version commit and tag
     runs-on: windows-2025
     timeout-minutes: 20
 
