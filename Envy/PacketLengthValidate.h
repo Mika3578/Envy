@@ -478,6 +478,8 @@ inline DWORD QhtPatchExpectedBytes(DWORD nHash, BYTE nBits)
 }
 
 // QRP RESET table size (G1 ROUTE_TABLE_UPDATE variant 0, G2 /QHT reset).
+// Callers (CQueryHashTable::OnReset) must reject with this predicate before
+// deleting m_pHash, updating m_nInfinity, or toggling QueryHashMaster membership.
 // The size is an untrusted 32-bit wire value. QRP tables are a power of two,
 // and Envy's routing tables accept 2^6..2^24 slots (CheckHash shifts hashes by
 // 32 - bits). The bit count is derived without doubling a DWORD: doubling past
