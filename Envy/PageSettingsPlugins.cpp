@@ -19,6 +19,7 @@
 #include "StdAfx.h"
 #include "Settings.h"
 #include "Envy.h"
+#include "Registry.h"
 #include "PageSettingsPlugins.h"
 #include "DlgPluginExtSetup.h"
 #include "Plugins.h"
@@ -318,7 +319,7 @@ void CPluginsSettingsPage::EnumerateMiscPlugins()
 {
 	HKEY hPlugins = NULL;
 
-	if ( ERROR_SUCCESS != RegOpenKeyEx( HKEY_CURRENT_USER, REGISTRY_KEY L"\\Plugins", 0, KEY_READ, &hPlugins ) )
+	if (ERROR_SUCCESS != RegOpenKeyEx(HKEY_CURRENT_USER, CRegistry::KeyPath(L"\\Plugins"), 0, KEY_READ, &hPlugins))
 		return;
 
 	for ( DWORD nIndex = 0; ; nIndex++ )
@@ -346,7 +347,7 @@ void CPluginsSettingsPage::EnumerateMiscPlugins()
 void CPluginsSettingsPage::EnumerateMiscPlugins(LPCTSTR pszType, HKEY hRoot)
 {
 	CStringIMap pCLSIDs;
-	CString strPath = REGISTRY_KEY L"\\Plugins";
+	CString strPath = CRegistry::KeyPath(L"\\Plugins");
 
 	for ( DWORD nIndex = 0; ; nIndex++ )
 	{

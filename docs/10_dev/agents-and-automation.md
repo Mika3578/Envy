@@ -17,6 +17,9 @@
 Repository implementation and external service setup are separate. The
 subscription configuration below is a rollout specification, not evidence that
 Cursor has been configured or that runtime validation has occurred.
+For throwaway live runs that must not touch `HKCU\Software\Envy\Envy` or
+`%AppData%\Envy`, use `Envy.exe /profile <dir>` — see
+[`isolated-profile.md`](./isolated-profile.md).
 
 ```
 Draft -> cheap CI + optional reviews -> one subscribed fixer

@@ -21,6 +21,16 @@
 
 struct CRegistry
 {
+	// Default HKCU root for Envy settings (Software\Envy\Envy, or an
+	// Isolated\<id> root when `/profile` is active). Not used when callers
+	// pass an explicit pszSubKey (Explorer shell folders, Shareaza probe, ...).
+	static LPCTSTR GetRoot();
+	static void SetRoot(LPCTSTR pszRoot);
+
+	// Root + optional suffix (for example L"\\Plugins"). Prefer this over
+	// REGISTRY_KEY L"\\..." concatenation so `/profile` can retarget the hive.
+	static CString KeyPath(LPCTSTR pszSuffix = NULL);
+
 	// Recursively remove registry key
 	static void DeleteKey(HKEY hParent, LPCTSTR pszKey);
 

@@ -19,6 +19,7 @@
 
 #include "StdAfx.h"
 #include "Registry.h"
+#include "IsolatedProfilePolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -26,12 +27,37 @@ static char THIS_FILE[] = __FILE__;
 #define new DEBUG_NEW
 #endif	// Debug
 
+namespace
+{
+wchar_t g_szRegistryRoot[ISOLATED_PROFILE_REGISTRY_MAX] = L"Software\\Envy\\Envy";
+}
+
+LPCTSTR CRegistry::GetRoot()
+{
+	return g_szRegistryRoot;
+}
+
+void CRegistry::SetRoot(LPCTSTR pszRoot)
+{
+	if (!pszRoot || pszRoot[0] == 0)
+		pszRoot = ISOLATED_PROFILE_DEFAULT_REGISTRY_ROOT;
+	wcsncpy_s(g_szRegistryRoot, ISOLATED_PROFILE_REGISTRY_MAX, pszRoot, _TRUNCATE);
+}
+
+CString CRegistry::KeyPath(LPCTSTR pszSuffix)
+{
+	CString str(GetRoot());
+	if (pszSuffix && *pszSuffix)
+		str += pszSuffix;
+	return str;
+}
+
 //////////////////////////////////////////////////////////////////////
 // CRegistry read a string value
 
 CString CRegistry::GetString(LPCTSTR pszSection, LPCTSTR pszName, LPCTSTR pszDefault, LPCTSTR pszSubKey, BOOL bIgnoreHKCU)
 {
-	CString strSection( pszSubKey ? pszSubKey : L"Software\\Envy\\Envy" );
+	CString strSection(pszSubKey ? pszSubKey : GetRoot());
 	if ( pszSection && *pszSection )
 	{
 		if ( pszSection[0] != L'\\' )
@@ -61,7 +87,7 @@ CString CRegistry::GetString(LPCTSTR pszSection, LPCTSTR pszName, LPCTSTR pszDef
 
 DWORD CRegistry::GetDword(LPCTSTR pszSection, LPCTSTR pszName, DWORD nDefault, LPCTSTR pszSubKey)
 {
-	CString strSection( pszSubKey ? pszSubKey : L"Software\\Envy\\Envy" );
+	CString strSection(pszSubKey ? pszSubKey : GetRoot());
 	if ( pszSection && *pszSection )
 	{
 		if ( pszSection[0] != L'\\' )
@@ -85,7 +111,7 @@ DWORD CRegistry::GetDword(LPCTSTR pszSection, LPCTSTR pszName, DWORD nDefault, L
 
 BOOL CRegistry::SetString(LPCTSTR pszSection, LPCTSTR pszName, LPCTSTR pszValue, LPCTSTR pszSubKey)
 {
-	CString strSection( pszSubKey ? pszSubKey : L"Software\\Envy\\Envy" );
+	CString strSection(pszSubKey ? pszSubKey : GetRoot());
 	if ( pszSection && *pszSection )
 	{
 		if ( pszSection[0] != L'\\' )
@@ -103,7 +129,7 @@ BOOL CRegistry::SetString(LPCTSTR pszSection, LPCTSTR pszName, LPCTSTR pszValue,
 
 BOOL CRegistry::SetDword(LPCTSTR pszSection, LPCTSTR pszName, DWORD nValue, LPCTSTR pszSubKey)
 {
-	CString strSection( pszSubKey ? pszSubKey : L"Software\\Envy\\Envy" );
+	CString strSection(pszSubKey ? pszSubKey : GetRoot());
 	if ( pszSection && *pszSection )
 	{
 		if ( pszSection[0] != L'\\' )
