@@ -61,11 +61,11 @@ inline bool IsolatedProfileRegistryRootIsIsolated(const wchar_t* pszRoot)
 		return false;
 	const size_t nPrefix = IsolatedProfileRegistryPrefixCch();
 	const size_t nLen = IsolatedProfileBoundedLength(pszRoot, ISOLATED_PROFILE_REGISTRY_MAX);
-	if (nLen < nPrefix + 1u)
+	if (nLen <= nPrefix)
 		return false;
 	if (_wcsnicmp(pszRoot, ISOLATED_PROFILE_REGISTRY_PREFIX, nPrefix) != 0)
 		return false;
-	return pszRoot[nPrefix] != 0;
+	return nLen > nPrefix;
 }
 
 // ENVY-005 / live-test guardrails: refuse /profile when COM plugin registration
