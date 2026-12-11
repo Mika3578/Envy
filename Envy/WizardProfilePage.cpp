@@ -21,6 +21,7 @@
 #include "Envy.h"
 #include "WizardProfilePage.h"
 #include "GProfile.h"
+#include "ProfileNickPolicy.h"
 #include "Network.h"
 #include "WorldGPS.h"
 #include "Flags.h"
@@ -154,13 +155,10 @@ BOOL CWizardProfilePage::OnSetActive()
 
 	m_sNick = MyProfile.GetNick();
 
-	if ( m_sNick.IsEmpty() )
-	{
-		TCHAR pBuffer[64];
-		DWORD nSize = 64;
-		if ( GetUserNameW( pBuffer, &nSize ) )
-			m_sNick = pBuffer;
-	}
+	// Never propose the Windows account name: it would be sent to servers,
+	// peers and hubs. Offer the editable client default instead.
+	if (m_sNick.IsEmpty())
+		m_sNick = DefaultProfileNick((LPCTSTR)theApp.m_sVersion).c_str();
 
 	if ( CXMLElement* pVitals = MyProfile.GetXML( L"vitals" ) )
 	{
@@ -273,7 +271,7 @@ LRESULT CWizardProfilePage::OnWizardNext()
 			pHandle->AddAttribute( L"primary", m_sNick );
 			if ( m_sNick.IsEmpty() )
 				pHandle->Delete();
-			else if ( Settings.Remote.Username.IsEmpty() )
+			else if (Settings.Remote.Username.IsEmpty() && !IsDefaultProfileNick((LPCTSTR)m_sNick))
 				Settings.Remote.Username = m_sNick;
 		}
 	}

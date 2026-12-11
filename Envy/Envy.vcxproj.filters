@@ -1850,6 +1850,9 @@
     <ClInclude Include="GProfile.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ProfileNickPolicy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="GraphBase.h">
       <Filter>Header Files</Filter>
     </ClInclude>
