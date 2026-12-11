@@ -31,6 +31,7 @@
 #include "XML.h"
 #include "ZLib.h"
 #include "PacketLengthValidate.h"
+#include "QueryHashTableMutate.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -632,61 +633,32 @@ bool CQueryHashTable::OnPacket(CPacket* pPacket)
 //////////////////////////////////////////////////////////////////////
 // CQueryHashTable reset handler
 
+#include "QueryHashTableApplyReset.inl"
+
 bool CQueryHashTable::OnReset(CPacket* pPacket)
 {
-	if ( pPacket->m_nLength != 6 )
+	if (pPacket->m_nLength != 6)
 		return false;
 
-	DWORD nHashSize	= 0;
+	// Parse into locals first. Do not mutate m_pHash / m_nHash / m_nBits /
+	// m_nInfinity or QueryHashMaster membership until the size is accepted -
+	// OnPacket failure closes the neighbour, but a premature delete left
+	// m_pHash NULL with stale m_nHash, and Remove-without-Add orphaned leaves.
+	DWORD nHashSize = 0;
+	BYTE nInfinity = 0;
 
-	const bool bGrouped = ( m_pGroup != NULL );
-	if ( bGrouped )
-		QueryHashMaster.Remove( this );
-
-	if ( pPacket->m_nProtocol == PROTOCOL_G1 )
+	if (pPacket->m_nProtocol == PROTOCOL_G1)
 	{
-		nHashSize	= pPacket->ReadLongLE();
-		m_nInfinity	= pPacket->ReadByte();
+		nHashSize = pPacket->ReadLongLE();
+		nInfinity = pPacket->ReadByte();
 	}
 	else
 	{
-		nHashSize	= pPacket->ReadLongBE();
-		m_nInfinity	= pPacket->ReadByte();
+		nHashSize = pPacket->ReadLongBE();
+		nInfinity = pPacket->ReadByte();
 	}
 
-	// Minimum size
-	if ( nHashSize < 64 )
-		return false;
-
-	if ( ! m_pHash || nHashSize != m_nHash )
-	{
-		delete [] m_pHash;
-		m_pHash = NULL;
-
-		for ( m_nHash = 1, m_nBits = 0; m_nHash < nHashSize; ++m_nBits )
-			m_nHash *= 2;
-
-		if ( m_nHash != nHashSize )
-			return false;
-
-		if ( m_nBits > 24 )
-			return false;
-
-		m_pHash	= new BYTE[ ( m_nHash + 31 ) / 8 ];
-	}
-
-	FillMemory( m_pHash, ( m_nHash + 31 ) / 8, 0xFF );
-
-	if ( bGrouped )
-		QueryHashMaster.Add( this );
-
-	m_bLive		= false;
-	m_nCookie	= GetTickCount();
-	m_nCount	= 0;
-
-	m_pBuffer->Clear();
-
-	return true;
+	return ApplyReset(nHashSize, nInfinity);
 }
 
 //////////////////////////////////////////////////////////////////////
