@@ -7,20 +7,23 @@
   (`stdcpp20` then trailing `stdcpp17`). Canonical wording:
   `docs/10_dev/standards.md`. Do not remove those overrides in a docs PR.
 
-- **Protect develop approvals (checked 2026-12-09):** the live ruleset
-  (16457466) requires **0** approving reviews, while D-022/D-025 and the
-  committed target `.github/rulesets/protect-develop.desired.json` require
-  **1**. The nine required checks and Code Quality severity **All** match
-  the target; the live ruleset has no `copilot_code_review` rule (so no
-  automatic Copilot review), where the target declares one with push and
-  draft reviews off. The maintainer confirmed the target of 1 on 2026-12-09
-  (D-028). Restoring 1 is
-  a maintainer ruleset operation (command in the governance PR); until then
-  the maintainer's manual squash merge is the only human gate. Detect drift
-  with `python3 .github/scripts/audit-ruleset.py` or
+- **Protect develop approvals (checked 2026-12-11):** the live ruleset
+  (16457466) requires **0** approving reviews. D-028 keeps that live count.
+  The committed target `.github/rulesets/protect-develop.desired.json` also
+  records **0** and is not applied automatically. `.github/settings.yml`
+  still declares classic-protection `required_approving_review_count: 1`;
+  that field is not the live merge gate, and the ruleset wins. The nine
+  required checks and Code Quality severity **All** match the target. The
+  live ruleset has no `copilot_code_review` rule (so no automatic Copilot
+  review), where the target declares one with push and draft reviews off.
+  Raising the live count is a maintainer ruleset operation. Until then the
+  maintainer's review of the final diff and manual squash merge is the human
+  gate. A Sourcery automatic approval is not an independent review. Detect
+  drift with `python3 .github/scripts/audit-ruleset.py` or
   `gh api repos/Mika3578/Envy/rulesets/16457466 | python3
-  .github/scripts/check-agent-config.py --live-ruleset -`. Approver policy (D-028): `docs/10_dev/pr-workflow.md`
-  (*Who approves*); Copilot setup: `docs/10_dev/devsecops-envy.md`. Copilot UI toggles still to verify by
+  .github/scripts/check-agent-config.py --live-ruleset -`. Approver policy
+  (D-028): `docs/10_dev/pr-workflow.md` (*Who approves*); Copilot setup:
+  `docs/10_dev/devsecops-envy.md`. Copilot UI toggles still to verify by
   hand: *Allow Copilot to approve pull requests*, *Allow Copilot approvals
   to count toward merge requirements*, and a non-blank path allowlist that
   excludes governance paths.

@@ -229,6 +229,8 @@ branches:
     protection:
       required_linear_history: true
       required_pull_request_reviews:
+        # Classic-protection declaration only. Live Protect develop requires 0
+        # approving reviews (D-028). The ruleset wins; this file does not apply it.
         required_approving_review_count: 1
         dismiss_stale_reviews: true
         require_code_owner_reviews: false

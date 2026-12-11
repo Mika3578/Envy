@@ -27,8 +27,9 @@ Writing the description). -->
 
 ## Validation
 Record the reviewed head and the outcome of each applicable check using
-PASS, FAIL, NOT_RUN or N/A. Give the reason for NOT_RUN and N/A. For
-behavioural evidence and scope, follow `envy-code-review`.
+PASS, FAIL, NOT_RUN or N/A. Give the reason for NOT_RUN and N/A. This
+template does not define a behavioural review table. When a change needs
+behavioural evidence, follow the canonical code-review procedure.
 
 ### Runtime / interoperability (when needed)
 Use `stage:live-test` only when manual Envy runtime, installer, UI, or interop

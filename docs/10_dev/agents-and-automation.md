@@ -210,16 +210,19 @@ GitHub blocks `pull_request_target` by default on public repositories since
 2026-12-02 unless an Actions event policy allows it
 ([changelog](https://github.blog/changelog/2026-12-02-github-actions-will-block-pull-request-target-by-default-in-affected-public-repo/)).
 From then until D-030, every `Authorship hygiene` and `Pull request labeler`
-run ended in `startup_failure`. Both now run on `pull_request` (D-030), and no
-workflow uses `pull_request_target`. Use this checklist **before** adding or
-re-enabling any privileged workflow.
+run ended in `startup_failure`. D-030 moves both to `pull_request`. That
+trigger change lands with the workflow-permissions change. Until it does,
+`develop` still starts both with `pull_request_target`, and those runs end in
+`startup_failure`. Use this checklist **before** adding or re-enabling any
+privileged workflow.
 
 Maintainer checklist:
 
-1. **Inventory** workflows on `pull_request_target`: none since D-030.
-   `labeler.yml` (same-repository PRs, label write only) and
-   `authorship-hygiene.yml` (read-only) run on `pull_request` and load their
-   rules from the base commit. Confirm any new privileged workflow uses
+1. **Inventory** workflows on `pull_request_target`. After the
+   workflow-permissions change lands, none should remain: `labeler.yml`
+   (same-repository PRs, label write only) and `authorship-hygiene.yml`
+   (read-only) then run on `pull_request` and load their rules from the base
+   commit. Confirm any new privileged workflow uses
    minimal scopes, does not `checkout` untrusted PR head code for execution,
    and does not treat review comments as commands.
 2. **No auto-merge:** Dependabot auto-merge was removed. Do not restore bot
@@ -336,8 +339,9 @@ The existing authorship workflow is retained: read-only permissions, scanner
 loaded from the base SHA via the Contents API (no `actions/checkout` of the PR
 workspace), PR commits/text inspected as data in a throwaway git mirror. Loading
 the scanner fails closed on every API, permission, transient, or 404 error;
-the scanner is on `develop`, so there is no bootstrap pass. It runs on
-`pull_request` (D-030), does not run PR code and runs only on PR
+the scanner is on `develop`, so there is no bootstrap pass. After the
+workflow-permissions change it runs on `pull_request` (D-030), does not run
+PR code and runs only on PR
 lifecycle/content changes; review/comment events do not retrigger it. Its YAML
 comes from the PR, so it is a CI signal, not a trust gate: a PR that edits it
 touches a governance path, and the maintainer runs the scanner before the

@@ -148,9 +148,10 @@ enabled for other branches; Protect develop still forces squash-only.
 - [ ] Builds Release x64 and Release Win32 with toolset v145.
 - [ ] No new compiler warnings (use the CI build log).
 - [ ] CodeQL passes without new HIGH/CRITICAL findings.
-- [ ] At least one GitHub **APPROVED** review from a reviewer other than the
-      PR author (Sourcery, counted Copilot when enabled, or an independent
-      human); all review threads resolved.
+- [ ] Live Protect develop currently requires **0** approving reviews.
+      A Sourcery automatic approval is not an independent review. Governance
+      changes still need the maintainer's review of the final diff; all
+      review threads are resolved.
 - [ ] If you touched anything in `Services/` or `Plugins/`, ping a
       CODEOWNER for review.
 - [ ] If you bumped a vcpkg dependency, note the version delta in the

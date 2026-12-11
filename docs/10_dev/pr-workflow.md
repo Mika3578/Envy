@@ -12,7 +12,8 @@ size and splitting, description, hand-off, Squash Commit Summary) and
 `.github/scripts/audit-ruleset.py` reports drift between the live ruleset and
 the committed target `.github/rulesets/protect-develop.desired.json` without
 applying anything. The maintainer can merge several Ready PRs in order with
-the merge train (`docs/10_dev/merge-train.md`).
+the advisory merge train. That helper and its guide are introduced by the
+merge-train change; they are not part of this governance core.
 
 ## Small PRs and useful descriptions
 
@@ -48,7 +49,7 @@ GitHub Docs,
 | Mark Ready, governance PR | no | yes |
 | `stage:live-test` | adds it when product code needs a runtime test | runs the runtime test |
 | Approve | never | yes, or an allowed reviewer (below) |
-| Squash merge | only when the maintainer explicitly asks in the session (`merge-train.py`). `run --execute` does not ask; the agent tool's permission rules do (Claude Code and Codex prompt, Cursor denies) | yes, with the Squash Commit Summary |
+| Squash merge | only when the maintainer explicitly asks in the session. The later advisory merge-train helper does not replace that authorization | yes, with the Squash Commit Summary |
 
 Draft PRs run the deterministic checks; their Build x64/Win32 results are
 Ubuntu deferrals, not builds. Ready or `stage:live-test` runs real Release
@@ -94,9 +95,9 @@ their attention on design and correctness, not on rules a script can check.
 | --- | --- | --- |
 | PR policy | `repo-policy.yml` | the title is not `type(scope): summary`; the **Squash Commit Summary** is missing, still the template, or longer than five bullets; a path in `DOC_RULES` changed without one of its docs; a feat, fix, perf, security or hotfix product change has no `changelog.d/` fragment; a fragment is misnamed; `CHANGELOG.md` entries change outside a release PR. Warns only: more than 25 files or 400 changed lines to review |
 | Markdown links | `repo-policy.yml` | a relative link or `#anchor` in a tracked `.md` file names nothing (offline, GitHub slug rules) |
-| actionlint | `repo-policy.yml` | a workflow has a syntax, expression or shellcheck error (checksum-pinned release binaries), or its top-level token `permissions` are missing or grant a write scope instead of granting it to the job that needs it (`check-workflow-permissions.py`, OpenSSF Scorecard *Token-Permissions*) |
+| actionlint | `repo-policy.yml` | a workflow has a syntax, expression or shellcheck error (checksum-pinned release binaries). When the workflow-permissions checker is present, actionlint also fails if top-level token `permissions` are missing or grant a write scope instead of granting it to the job that needs it |
 | Script lint | `repo-policy.yml` | `ruff check` (`ruff.toml`: errors, bug patterns, shell and eval injection, weak hashes, unsafe YAML) finds a first-party Python problem, or `shellcheck` flags a tracked `.sh` script; tool pins live in `.github/scripts/install-lint-tools.sh` and `.github/lint.requirements.txt` |
-| Governance drift | `governance-drift.yml`, weekly | the agent files, the documented required checks, the live ruleset or the docs map drift; it opens or updates one issue and closes it once a run is clean |
+| Governance drift | introduced by the advisory surveillance change, weekly | the agent files, the documented required checks, the live ruleset or the docs map drift; it opens or updates one issue and closes it once a run is clean. The workflow is not part of this governance core |
 
 Locally, `bash .github/scripts/run-local-checks.sh --title "<title>"
 --body-file <body.md>` runs the checks that match the diff, plus encoding,

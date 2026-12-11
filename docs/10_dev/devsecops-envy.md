@@ -54,14 +54,15 @@ flags never skip those Ready/live-test jobs.
 BLOCK (native GitHub review rules on Protect develop):
 
 - **Approving review:** the committed target
-  (`.github/rulesets/protect-develop.desired.json`) requires **1** GitHub
-  review from a reviewer other than the PR author; read the live value with
+  (`.github/rulesets/protect-develop.desired.json`) records **0** required
+  approving reviews, matching the live ruleset. Read the live value with
   `gh api repos/Mika3578/Envy/rules/branches/develop` (drift:
   `docs/00_index/KNOWN_INCONSISTENCIES.md`). In this solo-maintainer
-  repository it comes from **Sourcery** (`sourcery-ai[bot]`, free for OSS)
-  or **GitHub Copilot Code Review** when repository Copilot settings let its
-  review count, and from the maintainer on PRs someone else opened
-  (`docs/10_dev/pr-workflow.md`, *Who approves*, D-028). Never manufacture
+  repository the live ruleset requires **0** approving reviews (D-028).
+  A Sourcery automatic approval is not an independent review. Copilot may
+  count only when repository settings allow it and the path allowlist covers
+  the diff. The maintainer reviews the final diff and squash-merges
+  (`docs/10_dev/pr-workflow.md`, *Who approves*). Never manufacture
   approval with Actions/self-approval.
 - Dismiss stale reviews on new commits (**on**)
 - Require approval of the most recent reviewable push (**off** — intentional)
@@ -77,7 +78,7 @@ BLOCK (native GitHub review rules on Protect develop):
 ADVISORY: CodeRabbit, clang-tidy + reviewdog, Snyk (when present), Cursor Bugbot
 (optional / paid — not primary), zizmor, the Repo policy jobs until promoted
 (`docs/10_dev/pr-workflow.md`, *Repository policy checks*), and OpenSSF
-Scorecard (`.github/workflows/scorecard.yml`: weekly and on `develop` pushes,
+Scorecard (introduced by the advisory surveillance change: weekly and on `develop` pushes,
 results in the Security tab under the `Scorecard` tool, not published to the
 public API, not gated by the code scanning rule).
 
@@ -104,7 +105,7 @@ exact non-overlap boundary.
 | Tool | Role | Repository control |
 | --- | --- | --- |
 | CodeRabbit | Default primary reviewer, on request (`@coderabbitai review`) | `.coderabbit.yaml`: `auto_review.enabled: false` |
-| Sourcery (`sourcery-ai[bot]`) | Counted approver on ordinary paths: real `APPROVED` review; auto-reviews pushes, withdraws the approval after five automatic reviews until `@sourcery-ai review` | Free for OSS — already installed |
+| Sourcery (`sourcery-ai[bot]`) | Advisory automatic review. Its `APPROVED` review is not an independent review under D-028 | Free for OSS — already installed |
 | GitHub Copilot Code Review | Second opinion on high risk; counted approver on non-governance PRs when approvals are on (generally available since 2026-10-28, limited to an allowed path list); effort *Balanced* by default, *Max* (several models, public preview) for high-risk PRs | Ruleset: `review_on_push` and draft review **off**; repository Copilot settings for approvals and paths; reads `.github/copilot-instructions.md` and `.github/instructions/` |
 | Codex (`@codex review <risk>`) | Second opinion on high risk; reports P0/P1 from `AGENTS.md` *Review guidelines* | ChatGPT Codex connector settings (automatic reviews off) |
 | Gemini | Optional second reviewer (`/gemini review`, if the app is installed) | External app settings only |
@@ -125,7 +126,7 @@ from the PR head, so the rules are written once:
 
 1. CodeRabbit on request: the primary reviewer; it also reads `CLAUDE.md`,
    `.claude/rules/` and the skills.
-2. Sourcery on automatic: the counted approval on ordinary paths (D-025).
+2. Sourcery on automatic: advisory findings only. Its approval is not an independent review (D-028).
 3. Codex or Copilot: one second opinion on high-risk PRs only.
 4. Off or uninstalled: cubic and other per-push reviewers, Amazon Q (below).
    Fewer bots means fewer duplicate threads to answer and resolve.
@@ -134,20 +135,18 @@ Governance PRs end with the maintainer's review of the final diff and squash
 merge; GitHub cannot keep Sourcery's approval off them, so that review is the
 human gate (D-028).
 
-**Sourcery request discipline** (maintainer decision 2026-11-26): Sourcery
-reviews pushes automatically and its real `APPROVED` review counts toward the
-single required non-author approval on ordinary paths. After five automatic
-reviews it withdraws the approval until re-requested with
-`@sourcery-ai review` on the current head — re-request instead of assuming
-the approval persists across pushes (dismiss-stale also applies). Governance
-paths count Sourcery's approval too; their human gate is the maintainer's
-review and merge (D-028).
+**Sourcery request discipline** (D-028): Sourcery may review pushes
+automatically. Its `APPROVED` review is not an independent review for
+governance or merge readiness. After five automatic reviews it withdraws
+the approval until re-requested with `@sourcery-ai review` on the current
+head. The human gate remains the maintainer's review of the final diff and
+squash merge.
 
 **Maintainer action outside git:** apps that still review automatically on
 open or on every push (observed on recent PRs: cubic) must be switched to
 manual or on-request mode in their own dashboards; repository files cannot do
-it. **Sourcery is the deliberate exception:** its push-triggered reviews are
-the counted-approval path (2026-11-26 decision), so it stays on automatic.
+it. **Sourcery may stay on automatic** for advisory findings. Its approval
+is not an independent review (D-028).
 Amazon Q Developer is being uninstalled (AWS support for its GitHub App ends
 2027-01-30). Keep auto-fix/auto-commit features off for every app.
 
@@ -181,9 +180,9 @@ comparison notes.
      `tests/**`, `docs/**`, `Languages/**`, `Skins/**`, `Data/**`,
      `Installer/**`, `Visual Studio/**` (adjust within the 15-glob cap).
      Omit `AGENTS.md`, agent folders and `.github/**` from the allowlist. PRs that touch
-     privileged paths then do not count Copilot's approval; Sourcery's still
-     counts, and the maintainer's review and merge is the human gate
-     (D-028). Skill
+     privileged paths then do not count Copilot's approval. Sourcery's
+     automatic approval is not an independent review, and the maintainer's
+     review and merge is the human gate (D-028). Skill
      `.agents/skills/envy-code-review/SKILL.md` also forbids Copilot
      `APPROVED` on those paths (defense in depth; UI allowlist is the
      independent control). Manual squash merge stays required.
@@ -241,12 +240,10 @@ comparison notes.
 5. **Protect develop (live)** — Source of truth is
    **Settings → Rules → Protect develop** (re-check via API before changing
    docs; do not assume D-025 or older write-ups match the live ruleset):
-   - Required approvals: **0** live (`required_approving_review_count: 0`,
-     re-verified 2026-12-09). Maintainer decision 2026-12-09 (D-028): keep
-     the target at **1**, met by Sourcery or Copilot; the patch command is in
-     the governance PR. Review threads are still treated before merge, and
-     governance paths end with the maintainer's review (Sourcery is not
-     path-gated by the ruleset).
+   - Required approvals: **0** live (`required_approving_review_count: 0`).
+     D-028 keeps that live count. A Sourcery automatic approval is not an
+     independent review. Review threads are still treated before merge, and
+     governance paths end with the maintainer's review of the final diff.
    - Dismiss stale pull request approvals when new commits are pushed: **on**
    - Require approval of the most recent reviewable push: **off**
    - Require conversation resolution before merging: **on**
