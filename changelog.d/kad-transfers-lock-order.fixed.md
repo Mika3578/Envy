@@ -1,0 +1,1 @@
+**Kad Transfers lock order** - Deliver Kad SEARCH_RES sources only after releasing the Kad lock, and update the outstanding Kad request table only while that lock is held, so the transfers thread and the Kad packet thread cannot wait on each other.

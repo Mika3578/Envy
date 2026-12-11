@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include "KadRoutingTable.h"
 #include "KadSearchResDelivery.h"
+#include "KadLockOrder.h"
 #include "KadFirewallCheck.h"
 #include "KadUdpFirewallTester.h"
 #include "KadHello.h"
@@ -117,6 +118,18 @@ struct KadOutstandingRequest
 };
 
 // CKademlia Kad2 implementation class
+// Candidate copied while m_pKadSection is held, delivered after release.
+struct KadPendingSourceDelivery
+{
+	BYTE fileHash[KAD_ID_SIZE];
+	KadSourceCandidate cand;
+
+	KadPendingSourceDelivery()
+	{
+		memset(fileHash, 0, KAD_ID_SIZE);
+	}
+};
+
 class CKademlia
 {
 public:
@@ -275,7 +288,8 @@ private:
 
 	// SEARCH_RES → ED2K source delivery (impl at EOF of Kademlia.cpp).
 	void DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCandidate& cand);
-	void ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket);
+	void ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket,
+	                                   std::vector<KadPendingSourceDelivery>& pending);
 	// Outstanding searches: target hash + kind + expiry; no CDownload*.
 	KadOutstandingSearchMap m_outstandingSearches;
 
