@@ -50,7 +50,11 @@ out=$(plan HashLib/Hash.inl)
 expect "C++ inline header" "$out" '!format'
 
 out=$(plan .github/workflows/build.yml)
-expect "workflow" "$out" '^run   actionlint$' '^run   workflow permissions$' '!format' '!self-tests'
+if [ -f .github/scripts/check-workflow-permissions.py ]; then
+	expect "workflow" "$out" '^run   actionlint$' '^run   workflow permissions$' '!format' '!self-tests'
+else
+	expect "workflow" "$out" '^run   actionlint$' '^skip  workflow permissions: checker is not on this revision$' '!format' '!self-tests'
+fi
 
 out=$(plan .github/scripts/check-pr-policy.py)
 expect "policy script" "$out" '^run   ruff$' '^run   script self-tests$' '!shellcheck'

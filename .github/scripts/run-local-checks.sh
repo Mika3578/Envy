@@ -103,7 +103,11 @@ if has '\.(c|cpp|cxx|h|hpp)$'; then
 fi
 if has '^\.github/workflows/'; then
 	add "actionlint" "actionlint"
-	add "workflow permissions" "python3 .github/scripts/check-workflow-permissions.py"
+	if [ -f .github/scripts/check-workflow-permissions.py ]; then
+		add "workflow permissions" "python3 .github/scripts/check-workflow-permissions.py"
+	else
+		skip "workflow permissions" "checker is not on this revision"
+	fi
 fi
 if has '\.py$|^ruff\.toml$'; then
 	add "ruff" "ruff check"
