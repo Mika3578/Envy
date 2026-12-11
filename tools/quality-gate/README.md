@@ -1,23 +1,35 @@
-# Advisory SHA-exact quality gate
+# Advisory quality evidence evaluator
 
-This directory holds an advisory prototype. It is not wired into a workflow,
-not a required Protect develop context, and not a merge decision.
+The evaluator reads an offline JSON snapshot of check results. It has no
+workflow or ruleset integration. [The advisory planner in #678](https://github.com/Mika3578/Envy/pull/678)
+owns pull request readiness and runtime attestations. Protect develop owns
+the enforceable checks.
 
-`evaluate_quality_gate.py` reads one regular `.json` snapshot named on the command line. The path is resolved first; symlinks, non-files, and files larger than 8 MiB are rejected. The snapshot contains:
+The snapshot is a regular `.json` file of at most 8 MiB with these fields:
 
-- `expected_sha`: the commit under evaluation
-- `required`: check names that must be accounted for
-- `checks`: recorded results with `name`, `sha`, `status`, and `conclusion`
+- `expected_sha` is the 40-character commit under evaluation.
+- `required` lists the check names to account for.
+- `checks` holds records with `name`, `sha`, `status`, and `conclusion`.
+  Include timezone-aware ISO 8601 `started_at` and `completed_at` times
+  when several attempts share a check name and commit.
 
-Statuses are `PASS`, `FAIL`, `NOT_RUN`, `NOT_APPLICABLE`, and
-`INFRASTRUCTURE_ERROR`. A skipped check is `NOT_RUN` unless the snapshot
-declares `not_applicable` with a reason. A success recorded for another
-commit does not satisfy the expected commit. Deferred Draft builds stay
-`NOT_RUN` even when the job conclusion is success.
+Attempt start time determines order when available for every matching
+attempt. When all attempts are complete and start times are missing, the
+evaluator uses completion time. An incomplete attempt with no reliable
+order yields `NOT_RUN`. Conflicting results at the same latest timestamp
+yield `INFRASTRUCTURE_ERROR`.
 
-The aggregate is `PASS` only when every required check is `PASS` or an
-explicit `NOT_APPLICABLE`. Otherwise the aggregate is the strongest
-non-pass status: `INFRASTRUCTURE_ERROR`, then `FAIL`, then `NOT_RUN`.
+An applicable success requires a completed result from the expected commit.
+Skipped, pending, stale and deferred checks are `NOT_RUN`. An explicit
+`not_applicable` declaration with a reason can account for an inapplicable
+check. Use `blocked: true` and optionally `blocked_reason` to record an unmet
+prerequisite. The aggregate uses the first present result in this order:
+`INFRASTRUCTURE_ERROR`, `FAIL`, `BLOCKED`, `NOT_RUN`, `PASS`,
+`NOT_APPLICABLE`. An all-inapplicable snapshot yields `NOT_APPLICABLE`.
+
+The snapshot records caller-supplied evidence. The caller verifies the
+producer, artifact provenance and runtime scope before interpreting the
+output. A Draft build deferral supplies no Windows validation evidence.
 
 ```bash
 python3 tools/quality-gate/evaluate_quality_gate.selftest.py

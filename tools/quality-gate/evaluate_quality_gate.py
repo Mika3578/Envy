@@ -15,6 +15,7 @@ import json
 import os
 import stat
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,7 @@ FAIL = "FAIL"
 NOT_RUN = "NOT_RUN"
 NOT_APPLICABLE = "NOT_APPLICABLE"
 INFRASTRUCTURE_ERROR = "INFRASTRUCTURE_ERROR"
+BLOCKED = "BLOCKED"
 
 EXIT = {
     PASS: 0,
@@ -32,6 +34,7 @@ EXIT = {
     NOT_RUN: 2,
     INFRASTRUCTURE_ERROR: 3,
     NOT_APPLICABLE: 0,
+    BLOCKED: 4,
 }
 
 
@@ -58,8 +61,14 @@ def classify_check(expected_sha: str, record: dict[str, Any] | None) -> tuple[st
         return INFRASTRUCTURE_ERROR, conclusion
     if record.get("deferred") is True:
         return NOT_RUN, "deferred"
-    if status and status != "completed":
-        return NOT_RUN, status or "incomplete"
+    if conclusion in {"failure", "action_required"} and status == "completed":
+        return FAIL, conclusion
+    if record.get("blocked") is True:
+        return BLOCKED, str(record.get("blocked_reason") or "prerequisite blocked")
+    if not status:
+        return INFRASTRUCTURE_ERROR, "result has no status"
+    if status != "completed":
+        return NOT_RUN, status
     if record.get("not_applicable") is True:
         reason = str(record.get("not_applicable_reason") or "").strip()
         if not reason:
@@ -71,32 +80,66 @@ def classify_check(expected_sha: str, record: dict[str, Any] | None) -> tuple[st
         return NOT_RUN, conclusion or "no conclusion"
     if conclusion == "success":
         return PASS, "success on the expected commit"
-    if conclusion in {"failure", "action_required"}:
-        return FAIL, conclusion
     return NOT_RUN, conclusion or "unrecognized conclusion"
 
 
-def _latest_for(name: str, expected_sha: str, checks: list[dict[str, Any]]) -> dict[str, Any] | None:
-    named = [c for c in checks if str(c.get("name") or "") == name]
-    if not named:
+def _timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str):
         return None
-    matching = [c for c in named if _sha(c.get("sha")) == _sha(expected_sha)]
-    pool = matching or named
-    def key(item: dict[str, Any]) -> str:
-        return str(item.get("completed_at") or "")
-    return sorted(pool, key=key)[-1]
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    try:
+        stamp = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo is not None else None
+
+
+def _result_for(name: str, expected_sha: str, checks: list[dict[str, Any]]) -> tuple[str, str]:
+    named = [record for record in checks if record.get("name") == name]
+    matching = [record for record in named if _sha(record.get("sha")) == expected_sha]
+    if not matching:
+        if any(not _sha(record.get("sha")) for record in named):
+            return INFRASTRUCTURE_ERROR, "result has no commit SHA"
+        return classify_check(expected_sha, named[0] if named else None)
+    if len(matching) == 1:
+        return classify_check(expected_sha, matching[0])
+
+    # Finish order can differ from attempt order when a rerun overlaps a previous job.
+    ordered = [(_timestamp(record.get("started_at")), record) for record in matching]
+    if any(stamp is None for stamp, _ in ordered):
+        if any(record.get("status") != "completed" for record in matching):
+            return NOT_RUN, "an incomplete attempt cannot be ordered"
+        ordered = [(_timestamp(record.get("completed_at")), record) for record in matching]
+    if any(stamp is None for stamp, _ in ordered):
+        return INFRASTRUCTURE_ERROR, "attempt timestamps are missing or invalid"
+    latest = max(stamp for stamp, _ in ordered if stamp is not None)
+    results = {classify_check(expected_sha, record) for stamp, record in ordered if stamp == latest}
+    if len(results) != 1:
+        return INFRASTRUCTURE_ERROR, "conflicting results for the latest attempt"
+    return results.pop()
 
 
 def evaluate(snapshot: dict[str, Any]) -> dict[str, Any]:
     expected = _sha(snapshot.get("expected_sha"))
-    required = list(snapshot.get("required") or [])
-    checks = list(snapshot.get("checks") or [])
+    required = snapshot.get("required")
+    checks = snapshot.get("checks")
     if not expected or len(expected) != 40 or any(ch not in "0123456789abcdef" for ch in expected):
         return {
             "aggregate": INFRASTRUCTURE_ERROR,
             "expected_sha": expected,
             "checks": [],
             "reason": "expected SHA is missing or not a 40-character hex commit",
+        }
+    if (
+        not isinstance(required, list) or any(not isinstance(name, str) or not name.strip() for name in required)
+        or not isinstance(checks, list) or any(not isinstance(record, dict) for record in checks)
+    ):
+        return {
+            "aggregate": INFRASTRUCTURE_ERROR,
+            "expected_sha": expected,
+            "checks": [],
+            "reason": "snapshot must contain a required check name list and a check record list",
         }
     if not required:
         return {
@@ -108,21 +151,14 @@ def evaluate(snapshot: dict[str, Any]) -> dict[str, Any]:
 
     rows = []
     for name in required:
-        record = _latest_for(str(name), expected, checks)
-        status, reason = classify_check(expected, record)
+        status, reason = _result_for(name, expected, checks)
         rows.append({"name": name, "status": status, "reason": reason})
 
-    statuses = [row["status"] for row in rows]
-    if INFRASTRUCTURE_ERROR in statuses:
-        aggregate = INFRASTRUCTURE_ERROR
-    elif FAIL in statuses:
-        aggregate = FAIL
-    elif NOT_RUN in statuses:
-        aggregate = NOT_RUN
-    elif all(status in {PASS, NOT_APPLICABLE} for status in statuses):
-        aggregate = PASS
-    else:
-        aggregate = NOT_RUN
+    statuses = {row["status"] for row in rows}
+    aggregate = next(
+        status for status in (INFRASTRUCTURE_ERROR, FAIL, BLOCKED, NOT_RUN, PASS, NOT_APPLICABLE)
+        if status in statuses
+    )
     return {"aggregate": aggregate, "expected_sha": expected, "checks": rows}
 
 

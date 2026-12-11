@@ -155,6 +155,48 @@ class QualityGateTests(unittest.TestCase):
         result = gate.evaluate({"expected_sha": SHA, "required": [], "checks": []})
         self.assertEqual(result["aggregate"], gate.FAIL)
 
+    def test_queued_rerun_with_no_timestamp_prevents_older_success(self):
+        rows = [check("Build x64 Release"),
+                check("Build x64 Release", "", status="queued", completed_at=None)]
+        result = gate.evaluate(snapshot(rows + [check("Lint build files")]))
+        self.assertEqual(result["checks"][0]["status"], gate.NOT_RUN)
+
+    def test_newer_attempt_wins_even_if_the_older_attempt_finishes_last(self):
+        rows = [check("Build x64 Release", started_at="2026-12-11T00:40:00Z",
+                      completed_at="2026-12-11T01:00:00Z"),
+                check("Build x64 Release", "failure", started_at="2026-12-11T00:50:00Z",
+                      completed_at="2026-12-11T00:55:00Z")]
+        result = gate.evaluate(snapshot(rows + [check("Lint build files")]))
+        self.assertEqual(result["aggregate"], gate.FAIL)
+
+    def test_conflicting_results_with_the_same_timestamp_are_infrastructure_error(self):
+        rows = [check("Build x64 Release"), check("Build x64 Release", "failure")]
+        for build_records in (rows, list(reversed(rows))):
+            result = gate.evaluate(snapshot(build_records + [check("Lint build files")]))
+            self.assertEqual(result["aggregate"], gate.INFRASTRUCTURE_ERROR)
+
+    def test_missing_status_cannot_pass(self):
+        result = gate.evaluate(snapshot([check("Build x64 Release", status=None), check("Lint build files")]))
+        self.assertEqual(result["checks"][0]["status"], gate.INFRASTRUCTURE_ERROR)
+
+    def test_malformed_snapshot_collections_are_infrastructure_error(self):
+        for fields in ({"checks": [1]}, {"required": "Build x64 Release"}, {"required": [None]}):
+            data = snapshot([])
+            data.update(fields)
+            with self.subTest(fields=fields):
+                self.assertEqual(gate.evaluate(data)["aggregate"], gate.INFRASTRUCTURE_ERROR)
+
+    def test_blocked_is_an_explicit_verdict(self):
+        result = gate.evaluate(snapshot([check("Build x64 Release", "", status="queued", blocked=True),
+                                         check("Lint build files")]))
+        self.assertEqual(result["aggregate"], gate.BLOCKED)
+
+    def test_all_not_applicable_is_not_a_pass(self):
+        result = gate.evaluate(snapshot([
+            check("Build x64 Release", "skipped", not_applicable=True, not_applicable_reason="not targeted"),
+        ], ["Build x64 Release"]))
+        self.assertEqual(result["aggregate"], gate.NOT_APPLICABLE)
+
     def test_invalid_expected_sha_is_infrastructure_error(self):
         result = gate.evaluate({"expected_sha": "abc", "required": ["Lint build files"], "checks": []})
         self.assertEqual(result["aggregate"], gate.INFRASTRUCTURE_ERROR)
