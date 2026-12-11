@@ -300,6 +300,7 @@ private:
 	void StartUdpFirewallNodeSearch(DWORD now);
 	void QueryNextUdpFirewallClient(DWORD now);
 	void ClearPendingUdpFwDials();
+	void DropStaleUdpFwDials();
 	bool IsUdpFirewallSearchTarget(const KadId& targetId, DWORD now) const;
 	void RememberUdpFirewallSearchTarget(const KadId& targetId, DWORD now);
 	void ExpireUdpFirewallSearchTargets(DWORD now);
