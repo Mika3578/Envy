@@ -34,8 +34,6 @@ ATTEST_MARKER = "<!-- merge-train-attestation -->"
 ATTEST_LINE = re.compile(r"^Runtime-(validated|not-needed|failed):[ \t]*([0-9a-f]{40})[ \t]*$", re.MULTILINE)
 HEAD_LINE = re.compile(r"^Head:[ \t]*([0-9a-f]{40})[ \t]*$", re.MULTILINE)
 KIND_LINE = re.compile(r"^Evidence-kind:[ \t]*(human|automated)[ \t]*$", re.MULTILINE)
-PROVENANCE_LINE = re.compile(r"^Provenance:[ \t]*([^\n]*)$", re.MULTILINE)
-EVIDENCE_LINE = re.compile(r"^Evidence:[ \t]*([^\n]*)$", re.MULTILINE)
 MIN_GIT_FOR_VERBATIM = (2, 40, 0)
 WINDOWS_BUILD_CONTEXTS = ("Build x64 Release", "Build Win32 Release")
 # Mergeable states that do not hide a required failure; required and
@@ -87,6 +85,15 @@ def collect_change_paths(items: list[dict]) -> list[str]:
     return paths
 
 
+def attestation_fields(body: str, prefix: str) -> list[str]:
+    """Collect stripped values of lines that start with prefix."""
+    values = []
+    for line in body.splitlines():
+        if line.startswith(prefix):
+            values.append(line[len(prefix):].strip())
+    return values
+
+
 def parse_attestation(body: str) -> dict | None:
     """Parse one attestation comment body into fields, or None if incomplete."""
     if ATTEST_MARKER not in body:
@@ -97,15 +104,15 @@ def parse_attestation(body: str) -> dict | None:
     verdict, patch_id = kinds[-1]
     heads = HEAD_LINE.findall(body)
     evidence_kinds = KIND_LINE.findall(body)
-    provenances = PROVENANCE_LINE.findall(body)
-    evidences = EVIDENCE_LINE.findall(body)
+    provenances = attestation_fields(body, "Provenance:")
+    evidences = attestation_fields(body, "Evidence:")
     return {
         "verdict": verdict,
         "patch_id": patch_id,
         "head": heads[-1] if heads else None,
         "evidence_kind": evidence_kinds[-1] if evidence_kinds else None,
-        "provenance": provenances[-1].strip() if provenances else None,
-        "evidence": evidences[-1].strip() if evidences else None,
+        "provenance": provenances[-1] if provenances else None,
+        "evidence": evidences[-1] if evidences else None,
     }
 
 
