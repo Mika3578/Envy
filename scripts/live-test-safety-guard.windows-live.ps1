@@ -37,6 +37,11 @@ function Assert-Case {
 		Write-Host ("ok   {0} (exit {1})" -f $Name, $Actual)
 	} else {
 		Write-Host ("FAIL {0}: expected exit {1}, got {2}" -f $Name, $Expected, $Actual)
+		foreach ($line in @($Output -split '\r?\n')) {
+			if ($line -match 'FAIL|BLOCKED|Cannot |error|export') {
+				Write-Host ("  guard: {0}" -f $line.Trim())
+			}
+		}
 		$script:failures++
 	}
 }
