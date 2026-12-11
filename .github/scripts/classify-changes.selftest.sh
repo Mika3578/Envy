@@ -160,6 +160,22 @@ check ctrl-library-not-storage-high "$F_CTRL_LIBRARY" risk_level normal
 check library-lane-cpp "$F_LIBRARY" cpp true
 check library-lane-build "$F_LIBRARY" build true
 check upload-lane-cpp "$F_UPLOAD_TRANSFER" cpp true
+# Historical regressions: protocol, lock order, MSE byte order, hashing.
+check hist-protocol-qht 'Envy/QueryHashTable.cpp' risk_level high
+check hist-lock-ed2k 'Envy/Ed2kLockOrder.h' risk_level high
+check hist-lock-kad-future 'Envy/KadLockOrder.h' risk_level high
+check hist-lock-hostbrowser 'Envy/HostBrowser.cpp' risk_level high
+check hist-byte-btcrypto 'Envy/BTCrypto.cpp' risk_level high
+check hist-hash-ed2k-transfer 'Envy/DownloadTransferED2K.cpp' risk_level high
+check hist-hash-tiger 'Envy/DownloadWithTiger.cpp' risk_level high
+check hist-hash-database 'Envy/HashDatabase.cpp' risk_level high
+check hist-hash-aich 'Envy/AICHManager.cpp' risk_level high
+check hist-hash-hashes 'Envy/Hashes.hpp' risk_level high
+check hist-hash-hashes-dir 'Envy/Hashes/Hash.hpp' risk_level high
+check hist-lock-lane-cpp 'Envy/Ed2kLockOrder.h' cpp true
+check hist-lock-lane-build 'Envy/Ed2kLockOrder.h' build true
+# Negative: unrelated UI/string paths stay MEDIUM (normal).
+check hist-strings-still-normal 'Envy/Strings.cpp' risk_level normal
 check archive-risk-high "$F_ARCHIVE" risk_level high
 check hashlib-risk-high "$F_HASHLIB" risk_level high
 check zip-plugin-risk-high "$F_ZIP_PLUGIN" risk_level high

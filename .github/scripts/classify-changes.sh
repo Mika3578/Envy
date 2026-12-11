@@ -206,7 +206,7 @@ is_high_risk_path() {
 	case "$f" in
 	*Packet*.cpp | *Packet*.h | *PacketLength*.h | \
 	*SecureRandom* | *RemotePassword* | *CryptLayer* | *Crypt*.cpp | *Crypt*.h | \
-	*UrlPolicy* | *Handshake*)
+	*UrlPolicy* | *Handshake* | *LockOrder*)
 		return 0
 		;;
 	esac
@@ -244,7 +244,13 @@ is_high_risk_path() {
 	   match_prefix "$f" "Envy/SharedFile" || \
 	   match_prefix "$f" "Envy/Buffer." || \
 	   match_prefix "$f" "Envy/HttpRequest." || \
-	   match_prefix "$f" "Envy/CryptoProvider."; then
+	   match_prefix "$f" "Envy/CryptoProvider." || \
+	   match_prefix "$f" "Envy/HostBrowser." || \
+	   match_prefix "$f" "Envy/HashDatabase." || \
+	   match_prefix "$f" "Envy/AICHManager." || \
+	   match_prefix "$f" "Envy/DownloadWithTiger." || \
+	   match_prefix "$f" "Envy/Hashes." || \
+	   match_prefix "$f" "Envy/Hashes/"; then
 		return 0
 	fi
 	return 1

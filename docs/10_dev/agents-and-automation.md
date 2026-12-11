@@ -53,11 +53,17 @@ network parsers and P2P protocol trees
 (ED/Kad/BT/DC/G1/G2/Datagram/Neighbour/QueryHash/GGEP), crypto/auth and
 HashLib, Buffer ownership helpers, VersionChecker / UrlPolicy / handshake
 and HTTP client surfaces, DownloadTransfer / UploadTransfer / Transfer*
-engines, Library / SharedFile storage, Remote API, archive plugins,
-Unpacker, and vendored native deps under `Services/` plus `vcpkg.json`.
-UI-only `Envy/CtrlLibrary*` paths are not matched by the Library storage
-prefix. `risk_level` remains advisory and does not change build/lane
-flags (`cpp` / `build` are already true for these `Envy/` sources).
+engines, Library / SharedFile storage, lock-order headers (`*LockOrder*`)
+and `HostBrowser` (ED2K browse lock site), hashing surfaces
+(`HashDatabase`, `AICHManager`, `DownloadWithTiger`, `Envy/Hashes*`),
+Remote API, archive plugins, Unpacker, and vendored native deps under
+`Services/` plus `vcpkg.json`. Protocol trees already cover MSE byte-order
+sites under `Envy/BT*` / `*Crypt*`. UI-only `Envy/CtrlLibrary*` paths are
+not matched by the Library storage prefix. This section documents the
+machine classifier only; PR risk declaration and behavioural evidence
+stay in the PR template / review skill owned by the process docs (#648),
+not duplicated here. `risk_level` remains advisory and does not change
+build/lane flags (`cpp` / `build` are already true for these `Envy/` sources).
 Outputs are written with an allowlisted key/value set and delimiter-safe
 `$GITHUB_OUTPUT` form so path names and free-form PR text never enter
 the output file. `risk_level` is **not** a Protect develop required
