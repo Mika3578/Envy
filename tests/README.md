@@ -37,3 +37,16 @@ not in `tests/modules/`, and is registered the same way.
 
 Existing modules in `tests/` keep their explicit `<ClCompile>` entries;
 moving them is not required.
+
+## GGEP daily uptime compatibility
+
+EnvyTests already requires Python 3 on `PATH` for module registration and the
+MetaFetch receive harness; Visual C++ alone does not supply it. The GGEP test
+uses the same Python environment and the THEX source-extraction helper. The
+tracked C++ custom build step regenerates its intermediate include when any
+extraction input changes. A generation failure fails the build.
+
+`ggep_du_compatibility` compiles the original GGEP item methods and the DU
+branches from both Gnutella Pong paths into the test using lightweight stand-ins.
+It checks the bytes and value for legal one- through four-byte encodings; it
+does not link the production GGEP object or exercise whole packets or sockets.
