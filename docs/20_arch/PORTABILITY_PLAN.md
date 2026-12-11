@@ -243,7 +243,7 @@ No large dependency swap is part of the foundations task. See `docs/DEPENDENCIES
 | F1 Portable seam on Windows | #91 parsers/tests under MSVC x64 | Deterministic tests in CI without MFC windows |
 | F2 EnvyCore / headless on Windows | #161 thin vertical slice + local API | Core init without MFC shell; MFC still works |
 | F3 Portable platform stubs | Sockets/FS/threads/RNG behind interfaces | Core builds with Clang/GCC **on Windows or Linux** without MFC |
-| F4 Linux x86_64 CI bootstrap | Compile + run portable tests | Linux job exists; **not** a required product gate until green and useful |
+| F4 Linux x86_64 CI bootstrap | Compile + run portable tests | Advisory `portable-slice.yml` (HashLib + CMake tests) started 2026-12-05 on ubuntu-latest; **not** a required product gate; Linux GUI remains unsupported |
 | F5 macOS ARM64 CI bootstrap | Same for macOS | Same caution as F4 |
 | F6 Optional ARM64 expansion | Linux ARM64 / Windows ARM64 | Interest + cost justified |
 | F7 Win32 Stage B/C | Release/CI retirement | #454 then #455, each with its own PR and approval |

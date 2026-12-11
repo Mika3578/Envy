@@ -15,12 +15,20 @@
 1. Build `EnvyTests` for chosen config/platform.
 2. Run `tests/<Config> <Platform>/EnvyTests.exe`.
 
-## Running Tests (CMake path)
+## Running Tests (CMake portable slice)
+Builds HashLib + `tests/test_hashlib.cpp` only (not the full
+`tests/EnvyTests.vcxproj` MFC matrix). Does not claim Linux GUI support.
+
 ```bash
-cmake -S . -B build -DBUILD_TESTS=ON
+cmake -S . -B build -G Ninja \
+  -DENVY_PORTABLE_SLICE=ON -DBUILD_TESTS=ON -DENVY_USE_ASM=OFF \
+  -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-ctest --test-dir build
+ctest --test-dir build --output-on-failure
 ```
+
+Advisory workflow: `Portable slice (advisory)` on ubuntu-latest and
+windows-latest. Never a required Protect develop check.
 
 ## Writing New Tests
 - Place new test source files under `tests/`.
@@ -42,7 +50,8 @@ ctest --test-dir build
   (unavailable, height 0, no root), identical-input root stability,
   incremental vs single-buffer hashing, and empty-file root stability.
   There is no in-repo golden TTH digest; these tests do not invent one.
-  HashLib/EnvyTests still require Windows MSVC.
+  The full `tests/EnvyTests.vcxproj` matrix still requires Windows MSVC; the
+  CMake portable slice runs `test_hashlib` on Linux/Windows via advisory CI.
 
 ## Coverage Targets (Proposed)
 - Hashing/core utilities: maintain high coverage.

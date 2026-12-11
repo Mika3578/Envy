@@ -6,7 +6,7 @@
 // This file is part of Envy (getenvy.com) © 2016-2026
 //
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "AICH.h"
 #include <algorithm>
 
