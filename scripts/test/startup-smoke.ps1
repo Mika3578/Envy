@@ -72,7 +72,7 @@ $mainClass = 'EnvyMainWnd'  # CLIENT_HWND in Envy/Envy.h
 $appDataProfile = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Envy'
 $checks = [System.Collections.Generic.List[object]]::new()
 $runs = [System.Collections.Generic.List[object]]::new()
-$started = [System.Collections.Generic.List[int]]::new()  # every PID this script started
+$started = [System.Collections.Generic.List[Diagnostics.Process]]::new()
 $script:logOffset = 0
 $lsdScenario = $Scenario -eq 'private-torrent-lsd'
 $lsdCheck = 'private torrent ignores LSD peers'
@@ -451,12 +451,41 @@ function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 	}
 }
 
+function Get-SmokeModulePaths([Diagnostics.Process] $Process) {
+	if ($Platform -eq 'Win32' -and [Environment]::Is64BitProcess) {
+		$host32 = Join-Path $env:WINDIR 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+		if (-not (Test-Path -LiteralPath $host32)) { return }
+		$processId = $Process.Id
+		$paths = & $host32 -NoProfile -NonInteractive -Command "try { (Get-Process -Id $processId -ErrorAction Stop).Modules | ForEach-Object { `$_.FileName } } catch { exit 2 }"
+		if ($LASTEXITCODE -eq 0) { $paths }
+		return
+	}
+	try {
+		$Process.Modules | ForEach-Object { $_.FileName }
+	} catch {
+		# An unavailable module list is recorded by the caller.
+	}
+}
+
+function Stop-SmokeProcess([Diagnostics.Process] $Process) {
+	try {
+		if ($Process.HasExited) { return }
+		Add-Check 'forced termination' 'FAIL' "Envy process $($Process.Id) did not exit cleanly"
+		$Process.Kill()
+		if (-not $Process.WaitForExit(30000)) {
+			Add-Check 'process cleanup' 'FAIL' "Envy process $($Process.Id) remained alive after termination"
+		}
+	} catch {
+		Add-Check 'process cleanup' 'FAIL' "Could not terminate Envy process $($Process.Id)"
+	}
+}
+
 function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[]] $ShippedDlls, [string[]] $Arguments = @(), [scriptblock] $WhileRunning = $null) {
 	$run = [ordered]@{ index = $Index; pid = $null; started = (Get-Date); startup_seconds = $null; exit_code = $null; close = $null; windows = $null; modules = $null }
 	$process = Start-Process -FilePath $Exe -ArgumentList (@('-nowarn', '-nosplash') + $Arguments) -WorkingDirectory $WorkDir -PassThru
+	$started.Add($process)
 	$null = $process.Handle  # keep the handle so ExitCode stays readable
 	$run.pid = $process.Id
-	$started.Add($process.Id)
 	$clock = [Diagnostics.Stopwatch]::StartNew()
 	$main = $null
 	while ($clock.Elapsed.TotalSeconds -lt $StartupTimeoutSec -and -not $process.HasExited) {
@@ -472,8 +501,7 @@ function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[
 	if (-not $main) {
 		$run.windows = Format-Windows (Get-ProcessWindows $process.Id)
 		Add-Check "run $Index startup" 'FAIL' "no visible $mainClass window after $StartupTimeoutSec s (windows: $($run.windows))"
-		$process.Kill()
-		[void]$process.WaitForExit(30000)
+		Stop-SmokeProcess $process
 		return $run
 	}
 	$run.startup_seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
@@ -508,19 +536,19 @@ function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[
 	$running = Get-EnvyValue 'Settings' 'Running'
 	Add-Check "run $Index running flag" ($(if ($running -eq 1) { 'PASS' } else { 'FAIL' })) "Settings\Running = $running while running (expected 1)"
 
-	# First-party DLLs must load from the tested tree, never from elsewhere.
-	if ($Platform -eq 'x64') {
-		$loaded = @($process.Modules | ForEach-Object { $_.FileName })
-		$ours = @($loaded | Where-Object { $ShippedDlls -contains [IO.Path]::GetFileName($_).ToLowerInvariant() })
-		$foreign = @($ours | Where-Object { -not $_.StartsWith($WorkDir, [StringComparison]::OrdinalIgnoreCase) })
+	$loaded = @(Get-SmokeModulePaths $process)
+	$ours = @($loaded | Where-Object { $_ -and $ShippedDlls -contains [IO.Path]::GetFileName($_).ToLowerInvariant() })
+	if (-not $ours.Count) {
+		Add-Check "run $Index DLL origin" 'NOT_RUN' 'no shipped DLL path was observed'
+	} else {
+		$tree = $WorkDir.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+		$foreign = @($ours | Where-Object { -not $_.StartsWith($tree, [StringComparison]::OrdinalIgnoreCase) })
 		$run.modules = @($ours | ForEach-Object { [IO.Path]::GetFileName($_) } | Sort-Object)
 		if ($foreign.Count) {
-			Add-Check "run $Index DLL origin" 'FAIL' "loaded outside the tested tree: $($foreign -join ', ')"
+			Add-Check "run $Index DLL origin" 'FAIL' 'a shipped DLL loaded outside the tested tree'
 		} else {
-			Add-Check "run $Index DLL origin" 'PASS' "$($ours.Count) shipped DLL(s) loaded, all from the tested tree"
+			Add-Check "run $Index DLL origin" 'PASS' "$($ours.Count) shipped DLL(s) loaded from the tested tree"
 		}
-	} else {
-		Add-Check "run $Index DLL origin" 'NOT_RUN' 'a 64-bit PowerShell cannot list the modules of a 32-bit process'
 	}
 
 	# Post WM_CLOSE to the main frame itself (CMainWnd::OnClose, no close-mode
@@ -531,8 +559,7 @@ function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[
 	$run.close = "WM_CLOSE posted: $posted; windows before close: $($run.windows)"
 	if (-not $process.WaitForExit($CloseTimeoutSec * 1000)) {
 		Add-Check "run $Index clean close" 'FAIL' "still running $CloseTimeoutSec s after WM_CLOSE (posted: $posted; windows before: $($run.windows); after: $(Format-Windows (Get-ProcessWindows $process.Id)))"
-		$process.Kill()
-		[void]$process.WaitForExit(30000)
+		Stop-SmokeProcess $process
 		return $run
 	}
 	$run.exit_code = $process.ExitCode
@@ -685,10 +712,7 @@ try {
 	}
 }
 finally {
-	foreach ($id in $started) {
-		$left = Get-Process -Id $id -ErrorAction SilentlyContinue
-		if ($left) { $left.Kill() }
-	}
+	foreach ($process in $started) { Stop-SmokeProcess $process }
 	foreach ($listener in $lsdListeners.Values) { $listener.Stop() }
 	if ($ruleAdded) { Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue }
 	Restore-OutboundMonitoring
@@ -697,6 +721,10 @@ finally {
 		Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 	}
 	$failed = @($checks | Where-Object { $_.result -eq 'FAIL' })
+	$closeChecks = @($checks | Where-Object { $_.name -like 'run * clean close' })
+	$shutdownFailures = @($failed | Where-Object { $_.name -like 'run * clean close' -or
+		$_.name -like 'run * clean-shutdown flag' -or $_.name -in @('forced termination', 'process cleanup') })
+	$report.shutdown_result = if ($shutdownFailures.Count) { 'FAIL' } elseif ($closeChecks.Count -eq 2) { 'PASS' } else { 'NOT_RUN' }
 	$report.result = if ($checks.Count -gt 0 -and $failed.Count -eq 0) { 'PASS' } else { 'FAIL' }
 	# The LSD scenario passes only on its own verdict.
 	if ($lsdScenario -and $report.result -eq 'PASS' -and -not @($checks | Where-Object { $_.name -eq $lsdCheck -and $_.result -eq 'PASS' })) { $report.result = 'NOT_RUN' }

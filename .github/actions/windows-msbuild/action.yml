@@ -381,46 +381,66 @@ runs:
       if: ${{ success() && inputs.upload-binaries == 'true' && inputs.configuration == 'Release' }}
       shell: pwsh
       env:
+        PR_NUMBER: ${{ github.event.pull_request.number || '' }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         PR_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         BUILD_PLATFORM: ${{ inputs.platform }}
       run: |
-        $exe = "Envy/Release $env:BUILD_PLATFORM/Envy.exe"
+        $exe = 'artifacts/portable/Envy.exe'
         if (-not (Test-Path -LiteralPath $exe)) { throw "Missing runtime: $exe" }
         $setups = @(Get-ChildItem -LiteralPath Builds -Filter *.exe -File)
         if ($setups.Count -ne 1) { throw 'Expected one usable setup executable' }
         $tests = Join-Path $env:RUNNER_TEMP 'envytests.log'
         $testSummary = if (Test-Path -LiteralPath $tests) { (Select-String -LiteralPath $tests -Pattern 'Total:\s*\d+\s+Passed:\s*\d+\s+Failed:\s*\d+' | Select-Object -Last 1).Matches.Value } else { 'NOT_RUN' }
-        $smokeReport = Join-Path $env:RUNNER_TEMP 'startup-smoke.json'
-        $smoke = if (Test-Path -LiteralPath $smokeReport) { (Get-Content -LiteralPath $smokeReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
-        $legacyReport = Join-Path $env:RUNNER_TEMP 'startup-smoke-legacy-update.json'
-        $smokeLegacy = if (Test-Path -LiteralPath $legacyReport) { (Get-Content -LiteralPath $legacyReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
-        $lsdReport = Join-Path $env:RUNNER_TEMP 'startup-smoke-private-lsd.json'
-        $smokePrivateLsd = if (Test-Path -LiteralPath $lsdReport) { (Get-Content -LiteralPath $lsdReport -Raw | ConvertFrom-Json).result } else { 'NOT_RUN' }
+        $runtimeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+        function Read-SmokeEvidence([string] $FileName) {
+          $path = Join-Path $env:RUNNER_TEMP $FileName
+          if (-not (Test-Path -LiteralPath $path)) { return @{ result = 'NOT_RUN'; shutdown_result = 'NOT_RUN' } }
+          try {
+            $result = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+            if ($result.runtime_sha256 -ne $runtimeHash) { throw 'runtime SHA-256 differs from the staged binary' }
+            if ($result.result -notin @('PASS', 'FAIL', 'NOT_RUN') -or
+                $result.shutdown_result -notin @('PASS', 'FAIL', 'NOT_RUN') -or
+                ($result.result -eq 'PASS' -and $result.shutdown_result -ne 'PASS')) {
+              throw 'smoke result and shutdown result do not agree'
+            }
+            return $result
+          } catch {
+            Write-Warning "Invalid startup smoke evidence in ${FileName}: $($_.Exception.Message)"
+            return @{ result = 'FAIL'; shutdown_result = 'NOT_RUN' }
+          }
+        }
+        $smoke = Read-SmokeEvidence 'startup-smoke.json'
+        $smokeLegacy = Read-SmokeEvidence 'startup-smoke-legacy-update.json'
+        $smokePrivateLsd = Read-SmokeEvidence 'startup-smoke-private-lsd.json'
         Get-ChildItem -LiteralPath $env:RUNNER_TEMP -Filter 'startup-smoke*' -File | Copy-Item -Destination artifacts
         $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
         $msvcFile = Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
         $msvc = if (Test-Path -LiteralPath $msvcFile) { (Get-Content -LiteralPath $msvcFile -Raw).Trim() } else { 'unknown' }
-        $runtimeTest = switch ($smoke) {
+        $runtimeTest = switch ($smoke.result) {
           'PASS' { 'Startup smoke PASS (start, responsive, clean close, restart; startup-smoke.json). Not a functional or network test; maintainer runtime checkpoint per docs/10_dev/agents-and-automation.md' }
           'FAIL' { 'Startup smoke FAIL (startup-smoke.json); maintainer runtime checkpoint required' }
           default { 'NOT PERFORMED; maintainer checkpoint required' }
         }
         @{
+          pr_number = $env:PR_NUMBER
           head = $env:PR_HEAD_SHA
           base = $env:PR_BASE_SHA
           built_commit = (git rev-parse HEAD)
           run_id = $env:GITHUB_RUN_ID
           run_attempt = $env:GITHUB_RUN_ATTEMPT
           platform = $env:BUILD_PLATFORM
-          runtime_sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          configuration = 'Release'
+          runner_os = [Environment]::OSVersion.VersionString
+          runtime_sha256 = $runtimeHash
           setup_sha256 = (Get-FileHash -LiteralPath $setups[0].FullName -Algorithm SHA256).Hash
           toolset = $env:EFFECTIVE_TOOLSET
           msvc_tools = $msvc
           envytests = $testSummary
-          startup_smoke = $smoke
-          startup_smoke_legacy_update = $smokeLegacy
-          startup_smoke_private_lsd = $smokePrivateLsd
+          startup_smoke = $smoke.result
+          startup_smoke_shutdown = $smoke.shutdown_result
+          startup_smoke_legacy_update = $smokeLegacy.result
+          startup_smoke_private_lsd = $smokePrivateLsd.result
           runtime_test = $runtimeTest
         } | ConvertTo-Json | Set-Content -LiteralPath artifacts/artifact-provenance.json -Encoding utf8
 
