@@ -37,6 +37,16 @@ inline bool IsolatedProfileSkipsPluginDllRegistration(bool bIsolatedProfileActiv
 	return bIsolatedProfileActive;
 }
 
+inline size_t IsolatedProfileBoundedLength(const wchar_t* psz, size_t cchMax)
+{
+	if (!psz || cchMax == 0)
+		return 0;
+	size_t n = 0;
+	while (n < cchMax && psz[n] != 0)
+		++n;
+	return n;
+}
+
 inline size_t IsolatedProfileRegistryPrefixCch()
 {
 	return sizeof(ISOLATED_PROFILE_REGISTRY_PREFIX) / sizeof(wchar_t) - 1;
@@ -111,16 +121,6 @@ inline bool IsolatedProfileCopyTrunc(wchar_t* pszDest, size_t nCch, const wchar_
 	}
 	pszDest[n] = 0;
 	return pszSrc[n] == 0;
-}
-
-inline size_t IsolatedProfileBoundedLength(const wchar_t* psz, size_t cchMax)
-{
-	if (!psz || cchMax == 0)
-		return 0;
-	size_t n = 0;
-	while (n < cchMax && psz[n] != 0)
-		++n;
-	return n;
 }
 
 inline bool IsolatedProfileSetError(IsolatedProfileDecision* pDecision, const wchar_t* pszMessage)
