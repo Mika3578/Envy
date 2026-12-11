@@ -49,7 +49,7 @@ public:
 	inline DWORD GetBufferFree() const { return m_nBuffer - m_nLength; }		// Return the unused #bytes in the buffer
 
 public:
-	void	Add(const void* __restrict pData, const size_t nLength) noexcept;					// Add data to the end of the buffer
+	bool Add(const void* __restrict pData, const size_t nLength) noexcept;                      // Add data to the end of the buffer; false leaves the buffer unchanged
 	void	Insert(const DWORD nOffset, const void* __restrict pData, const size_t nLength);	// Insert the data into the buffer
 	void	Remove(const size_t nLength) noexcept;								// Removes data from the start of the buffer
 	bool	EnsureBuffer(const size_t nLength) noexcept;							// Tell the buffer to prepare to receive this number of additional bytes

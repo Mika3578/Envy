@@ -61,19 +61,24 @@ CBuffer::~CBuffer()
 ///////////////////////////////////////////////////////////////////////////////
 // CBuffer add
 
-// Add data to the buffer
-void CBuffer::Add(const void* __restrict pData, const size_t nLength) noexcept
+// Add data to the buffer. Returns false when the bytes were not stored,
+// including a rejected allocation, so callers can keep their source intact.
+bool CBuffer::Add(const void* __restrict pData, const size_t nLength) noexcept
 {
-	// If the text is blank, don't do anything
-	if ( pData == NULL ) return;
+	// A zero-length append stores nothing and leaves the buffer unchanged.
+	if (nLength == 0) return true;
 
-	if ( ! EnsureBuffer( nLength ) ) return;
+	// If the text is blank, don't do anything
+	if (pData == NULL) return false;
+
+	if (!EnsureBuffer(nLength)) return false;
 
 	// Copy the given memory into the end of the memory block
 	CopyMemory( m_pBuffer + m_nLength, pData, nLength );
 
 	// Add the length of the new memory to the total length in the buffer
 	m_nLength += static_cast< DWORD >( nLength );
+	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -137,19 +142,16 @@ DWORD CBuffer::AddBuffer(CBuffer* pBuffer, const size_t nLength)
 	// Primitive overflow protection (relevant for 64bit)
 	if ( nLength > INT_MAX ) return 0;
 
-	// If the call specified a length, use it, otherwise use the length of pBuffer
+	// A request longer than the source is a failure. Leave both buffers unchanged.
 	if ( pBuffer->m_nLength < nLength )
-	{
-		Add( pBuffer->m_pBuffer, pBuffer->m_nLength );	// Copy the memory across
-		pBuffer->Clear();								// Remove the memory from the source buffer
-		return pBuffer->m_nLength;						// Report how many bytes we moved
-	}
-	else
-	{
-		Add( pBuffer->m_pBuffer, nLength );				// Copy the memory across
-		pBuffer->Remove( nLength );						// Remove the memory from the source buffer
-		return static_cast< DWORD >( nLength );			// Report how many bytes we moved
-	}
+		return 0;
+
+	// Consume the source only after the destination has stored the bytes.
+	if (!Add(pBuffer->m_pBuffer, nLength))
+		return 0;
+
+	pBuffer->Remove(nLength);           // Remove the memory from the source buffer
+	return static_cast<DWORD>(nLength); // Report how many bytes we moved
 }
 
 void CBuffer::Attach(CBuffer* pBuffer)
