@@ -393,6 +393,51 @@ function Test-ConnectionIsLoopback([string] $ConnectionSummary) {
 	return $ConnectionSummary -match ' (127\.\d+\.\d+\.\d+|::1):'
 }
 
+
+$script:screenshots = [System.Collections.Generic.List[string]]::new()
+
+function Save-SmokeScreenshot([string] $Label) {
+	$dir = Split-Path -Parent $ReportPath
+	if (-not $dir) { $dir = (Get-Location).Path }
+	$safe = ($Label -replace '[^A-Za-z0-9._-]', '_')
+	$path = Join-Path $dir (([IO.Path]::GetFileNameWithoutExtension($ReportPath)) + "-$safe.png")
+	try {
+		Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+		Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+		$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+		if ($bounds.Width -lt 1 -or $bounds.Height -lt 1) { throw 'no interactive desktop bounds' }
+		$bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+		$graphics = [System.Drawing.Graphics]::FromImage($bmp)
+		$graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+		$black = $true
+		for ($x = 0; $x -lt $bounds.Width -and $black; $x += [Math]::Max(1, [int]($bounds.Width / 8))) {
+			for ($y = 0; $y -lt $bounds.Height -and $black; $y += [Math]::Max(1, [int]($bounds.Height / 8))) {
+				$pixel = $bmp.GetPixel([Math]::Min($x, $bounds.Width - 1), [Math]::Min($y, $bounds.Height - 1))
+				if ($pixel.R -gt 8 -or $pixel.G -gt 8 -or $pixel.B -gt 8) { $black = $false }
+			}
+		}
+		$bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+		$graphics.Dispose()
+		$bmp.Dispose()
+		$script:screenshots.Add([IO.Path]::GetFileName($path))
+		if ($black) {
+			Add-Check "screenshot $Label" 'NOT_RUN' 'capture was black; window checks remain the observation'
+		}
+		return $path
+	} catch {
+		Add-Check "screenshot $Label" 'NOT_RUN' $_.Exception.Message
+		return $null
+	}
+}
+
+function Get-Win32ModulePaths([int] $ProcessId) {
+	$host32 = Join-Path $env:WINDIR 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+	if (-not (Test-Path -LiteralPath $host32)) { return $null }
+	$lines = & $host32 -NoProfile -Command "try { (Get-Process -Id $ProcessId -ErrorAction Stop).Modules | ForEach-Object { $_.FileName } } catch { exit 2 }"
+	if ($LASTEXITCODE -ne 0) { return $null }
+	return @($lines | Where-Object { $_ })
+}
+
 function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 	$log = Join-Path $DataDir 'Envy.log'
 	if (-not (Test-Path -LiteralPath $log)) {
@@ -472,12 +517,14 @@ function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[
 	if (-not $main) {
 		$run.windows = Format-Windows (Get-ProcessWindows $process.Id)
 		Add-Check "run $Index startup" 'FAIL' "no visible $mainClass window after $StartupTimeoutSec s (windows: $($run.windows))"
+		[void](Save-SmokeScreenshot "run-$Index-missing-window")
 		$process.Kill()
 		[void]$process.WaitForExit(30000)
 		return $run
 	}
 	$run.startup_seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
 	Add-Check "run $Index startup" 'PASS' "$mainClass visible after $($run.startup_seconds) s"
+	if ($Index -eq 1) { [void](Save-SmokeScreenshot "run-$Index-main-window") }
 
 	# Stay alive and keep answering window messages for RunSeconds.
 	$verdict = 'PASS'
@@ -492,6 +539,7 @@ function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[
 		if (-not (Test-Responsive $main.handle)) {
 			$verdict = 'FAIL'
 			$detail = "no answer to WM_NULL within 5 s after $i s"
+			[void](Save-SmokeScreenshot "run-$Index-unresponsive")
 			break
 		}
 	}
@@ -520,7 +568,19 @@ function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[
 			Add-Check "run $Index DLL origin" 'PASS' "$($ours.Count) shipped DLL(s) loaded, all from the tested tree"
 		}
 	} else {
-		Add-Check "run $Index DLL origin" 'NOT_RUN' 'a 64-bit PowerShell cannot list the modules of a 32-bit process'
+		$loaded32 = Get-Win32ModulePaths $process.Id
+		if ($null -eq $loaded32) {
+			Add-Check "run $Index DLL origin" 'NOT_RUN' '32-bit module list unavailable'
+		} else {
+			$ours = @($loaded32 | Where-Object { $ShippedDlls -contains [IO.Path]::GetFileName($_).ToLowerInvariant() })
+			$foreign = @($ours | Where-Object { -not $_.StartsWith($WorkDir, [StringComparison]::OrdinalIgnoreCase) })
+			$run.modules = @($ours | ForEach-Object { [IO.Path]::GetFileName($_) } | Sort-Object)
+			if ($foreign.Count) {
+				Add-Check "run $Index DLL origin" 'FAIL' "loaded outside the tested tree: $($foreign -join ', ')"
+			} else {
+				Add-Check "run $Index DLL origin" 'PASS' "$($ours.Count) shipped DLL(s) loaded, all from the tested tree"
+			}
+		}
 	}
 
 	# Post WM_CLOSE to the main frame itself (CMainWnd::OnClose, no close-mode
@@ -531,6 +591,7 @@ function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[
 	$run.close = "WM_CLOSE posted: $posted; windows before close: $($run.windows)"
 	if (-not $process.WaitForExit($CloseTimeoutSec * 1000)) {
 		Add-Check "run $Index clean close" 'FAIL' "still running $CloseTimeoutSec s after WM_CLOSE (posted: $posted; windows before: $($run.windows); after: $(Format-Windows (Get-ProcessWindows $process.Id)))"
+		[void](Save-SmokeScreenshot "run-$Index-close-timeout")
 		$process.Kill()
 		[void]$process.WaitForExit(30000)
 		return $run
@@ -687,7 +748,11 @@ try {
 finally {
 	foreach ($id in $started) {
 		$left = Get-Process -Id $id -ErrorAction SilentlyContinue
-		if ($left) { $left.Kill() }
+		if ($left) {
+			Add-Check 'cleanup forced kill' 'FAIL' "process $id was still running and required a forced kill"
+			[void](Save-SmokeScreenshot "forced-kill-$id")
+			$left.Kill()
+		}
 	}
 	foreach ($listener in $lsdListeners.Values) { $listener.Stop() }
 	if ($ruleAdded) { Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue }
@@ -698,6 +763,11 @@ finally {
 	}
 	$failed = @($checks | Where-Object { $_.result -eq 'FAIL' })
 	$report.result = if ($checks.Count -gt 0 -and $failed.Count -eq 0) { 'PASS' } else { 'FAIL' }
+	$closeChecks = @($checks | Where-Object { $_.name -like 'run * clean close' })
+	$report.shutdown_result = if ($closeChecks.Count -eq 0) { 'NOT_RUN' } elseif (@($closeChecks | Where-Object { $_.result -ne 'PASS' }).Count -eq 0 -and -not @($checks | Where-Object { $_.name -eq 'cleanup forced kill' })) { 'PASS' } else { 'FAIL' }
+	$report.screenshots = @($script:screenshots)
+	$report.human_live_test = 'NOT_PERFORMED'
+	$report.advisory = $true
 	# The LSD scenario passes only on its own verdict.
 	if ($lsdScenario -and $report.result -eq 'PASS' -and -not @($checks | Where-Object { $_.name -eq $lsdCheck -and $_.result -eq 'PASS' })) { $report.result = 'NOT_RUN' }
 	$report.finished_utc = [DateTime]::UtcNow.ToString('o')
