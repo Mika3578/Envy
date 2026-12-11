@@ -19,11 +19,11 @@
 
 inline bool ParseChmCharset(const wchar_t* pszText, DWORD& nCharSet) noexcept
 {
-	if ( pszText == NULL || pszText[0] == L'\0' )
+	if (pszText == NULL || pszText[0] == L'\0')
 		return false;
 
 	DWORD nValue = 0;
-	if ( swscanf( pszText, L"%lu", &nValue ) != 1 )
+	if (swscanf(pszText, L"%lu", &nValue) != 1)
 		return false;
 
 	nCharSet = nValue;

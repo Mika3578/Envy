@@ -4521,8 +4521,8 @@ bool CLibraryBuilderInternals::ReadCHM(DWORD nIndex, HANDLE hFile, LPCTSTR pszPa
 				DWORD charSet = DEFAULT_CHARSET;
 				strTemp = pszBuffer;
 				strTemp = strTemp.Left( nCwc - 1 );
-				if ( ParseChmCharset( strTemp, charSet ) &&
-					TranslateCharsetInfo( (LPDWORD)(DWORD_PTR)charSet, &csInfo, TCI_SRCCODEPAGE ) )
+				if (ParseChmCharset(strTemp, charSet) &&
+				    TranslateCharsetInfo((LPDWORD)(DWORD_PTR)charSet, &csInfo, TCI_SRCCODEPAGE))
 					nCodePage = csInfo.ciACP;
 			}
 			LocalFree( pszBuffer );
