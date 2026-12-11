@@ -133,6 +133,91 @@ inline bool TransferConnectionCapacityContainsByteUnit(const wchar_t* psz)
 	       wcsstr(psz, L"MB/s") != NULL || wcsstr(psz, L"GB/s") != NULL;
 }
 
+inline bool TransferConnectionCapacityIsSpace(wchar_t ch)
+{
+	return ch == L' ' || ch == L'\t';
+}
+
+inline const wchar_t* TransferConnectionCapacitySkipSpace(const wchar_t* psz)
+{
+	while (TransferConnectionCapacityIsSpace(*psz))
+		++psz;
+	return psz;
+}
+
+inline bool TransferConnectionCapacityMatchUnit(const wchar_t* psz, const wchar_t*& pszAfter)
+{
+	wchar_t szToken[8] = {};
+	size_t nLen = 0;
+	while (psz[nLen] != 0 && nLen + 1 < sizeof(szToken) / sizeof(szToken[0]))
+	{
+		const wchar_t ch = psz[nLen];
+		const bool bLetter = (ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z');
+		if (!bLetter && ch != L'/')
+			break;
+		szToken[nLen] = static_cast<wchar_t>(towlower(static_cast<wint_t>(ch)));
+		++nLen;
+	}
+	if (nLen == 0)
+		return false;
+
+	const bool bWord =
+	    wcscmp(szToken, L"kbps") == 0 || wcscmp(szToken, L"mbps") == 0 ||
+	    wcscmp(szToken, L"gbps") == 0 || wcscmp(szToken, L"bps") == 0;
+
+	bool bSlash = false;
+	if (!bWord && nLen == 3 && szToken[0] == L'b' && szToken[1] == L'/' && szToken[2] == L's')
+		bSlash = true;
+	if (!bWord && nLen == 4 &&
+	    (szToken[0] == L'k' || szToken[0] == L'm' || szToken[0] == L'g' ||
+	     szToken[0] == L't' || szToken[0] == L'p' || szToken[0] == L'e') &&
+	    szToken[1] == L'b' && szToken[2] == L'/' && szToken[3] == L's')
+	{
+		bSlash = true;
+	}
+	if (!bWord && !bSlash)
+		return false;
+
+	pszAfter = psz + nLen;
+	return true;
+}
+
+// Accept a number followed only by whitespace, a known capacity unit, and an
+// optional parenthetical hint. Any other trailing text is rejected.
+inline bool TransferConnectionCapacityRemainderAllowed(const wchar_t* psz)
+{
+	psz = TransferConnectionCapacitySkipSpace(psz);
+	if (*psz == 0)
+		return true;
+
+	if (*psz != L'(')
+	{
+		const wchar_t* pszAfter = psz;
+		if (!TransferConnectionCapacityMatchUnit(psz, pszAfter))
+			return false;
+		psz = TransferConnectionCapacitySkipSpace(pszAfter);
+		if (*psz == 0)
+			return true;
+	}
+
+	return *psz == L'(';
+}
+
+inline bool TransferConnectionCapacityParseLeadingDouble(const wchar_t* psz, double& val,
+                                                         const wchar_t*& pszEnd)
+{
+	if (psz == NULL || *psz == 0)
+		return false;
+
+	wchar_t* pszStop = NULL;
+	val = wcstod(psz, &pszStop);
+	if (pszStop == psz || pszStop == NULL)
+		return false;
+
+	pszEnd = pszStop;
+	return TransferConnectionCapacityRemainderAllowed(pszStop);
+}
+
 // Parse wizard / connection free-text capacity into Kb/s (multigig-safe).
 inline TransferConnectionCapacityParseResult TransferConnectionCapacityParseKilobitsText(
     const wchar_t* pszText)
@@ -145,7 +230,8 @@ inline TransferConnectionCapacityParseResult TransferConnectionCapacityParseKilo
 		return oResult;
 
 	double val = 0.0;
-	if (swscanf(psz, L"%lf", &val) != 1)
+	const wchar_t* pszEnd = psz;
+	if (!TransferConnectionCapacityParseLeadingDouble(psz, val, pszEnd))
 		return oResult;
 	if (!std::isfinite(val) || val < 0.0)
 	{
