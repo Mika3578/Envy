@@ -22,9 +22,10 @@ Branch, merge-policy and protection details live in
 [`docs/10_dev/pr-workflow.md`](10_dev/pr-workflow.md) and
 `.github/CONTRIBUTING.md`; the verified live-ruleset state is recorded in
 [`docs/00_index/KNOWN_INCONSISTENCIES.md`](00_index/KNOWN_INCONSISTENCIES.md).
-The governance core, workflow permissions, security surveillance and
-advisory merge planner are delivered in separate pull requests. The rollout
-keeps required checks and independent review in place.
+Prioritize product reliability and the existing required GitHub checks.
+The workflow recovery keeps the restored PR event handling and one Windows
+smoke engine. The rollout uses GitHub review threads and commit-bound
+build artifacts, with the review digest available on demand.
 
 ## Documentation map
 - `docs/DEVELOPMENT_PLAN.md` (this file): strategic roadmap and sequencing.

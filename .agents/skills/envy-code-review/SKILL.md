@@ -48,17 +48,18 @@ output is advisory.
   malformed cases.
 - Protocol or networking behaviour: test the changed behaviour and compare
   wire compatibility with the specification or a pinned reference client.
-  `Wire-format impact: none` explains compatibility only. Exercise the
-  production object when it owns state, checking invariants on success and
-  failure. A helper test covers only the helper's contract.
+  `Wire-format impact: none` explains compatibility only.
 - Crypto, auth, threading, locking, lifetime: targeted tests or an explicit
   validation of that risk; `Wire-format impact: none` does not cover them.
 - Workflows, settings, installer: no permission growth, secret exposure or
   weakened protection; pinned actions.
+- For Medium and High stateful changes, name the invariant before and
+  after success and rejection. Exercise the production body or a seam that
+  calls it. A helper test covers only its own contract.
 - For High and Governance changes, record an independent check of the
-  relevant failure paths and assumptions. For a regression test, use a
-  prior revision or a controlled negative case when practical and retain
-  both results.
+  relevant failure paths and assumptions on the candidate HEAD. When that
+  check is pending, record NOT_RUN and the reason. For a regression test,
+  use a prior revision or a controlled negative case when practical.
 
 ## Review state
 

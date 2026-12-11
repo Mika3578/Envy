@@ -85,6 +85,25 @@ approval, a quota error or silence is never an independent review. Never
 manufacture an approval: no Actions or rule-based approvals, and no bot the
 author can trigger to approve.
 
+## Behavioural review examples
+
+These controls are review requirements. They do not add or replace a
+required status check. Each row names a historical regression the control
+is intended to surface before merge. Catching a class of defect still
+depends on the evidence actually being recorded for the candidate HEAD.
+
+| Control | Historical regression it would have surfaced |
+| --- | --- |
+| Named invariants on success and reject | QRP RESET left `m_pHash` null and group membership lost while dimensions stayed stale (#639 residual; object state, not the size helper). |
+| Production-path test | Single-part ED2K hashset rejection in `ApplyHashsetBlocks` (#150); the smoke test covered only `Ed2kHashsetPayloadFits`. |
+| Failure-path / state-sequence | QRP RESET freed the bitmap and removed group membership before size validation, then returned false. |
+| Callers / ownership / lock order | Kad/Transfers lock inversion: network thread took Transfers under the Kad section while the Transfers thread took the Kad section (#251/#257/#261). |
+| Wire encoding invariant | MSE `crypto_provide` / `crypto_select` stayed host-endian after neighbouring length fields were converted (#205/#206). |
+| Identity-form invariant | SourceEx2 v3/v4 client IDs were not converted to hybrid form, so advertised sources carried a reversed address. |
+| Independent review of the exact HEAD | Preview 2 train reviews were empty or advisory `COMMENTED` only (#639 reviews API empty; #548/#621 comments were not an independent HEAD review). |
+| Evidence bound to the candidate HEAD | A green build records the tested commit; PR HEAD, test-merge SHA, and squash SHA are different objects. Evidence from another SHA does not cover the reviewed HEAD. |
+| Declared risk must not reduce calculated risk | Path-only classification; title, body, labels, and a lower author declaration must not drop a HIGH path set to MEDIUM/LOW. |
+
 ## Repository policy checks
 
 Deterministic checks run before any AI review, so reviewers and bots spend
