@@ -120,8 +120,6 @@ depends on the evidence actually being recorded for the candidate HEAD.
 
 ## Squash finalization
 
-## Squash finalization
-
 Keep the PR description as the detailed review record. Before merging, update
 the technical title, issue references, evidence and Squash Commit Summary. Paste
 the concise final summary into the manual squash extended description; do not
