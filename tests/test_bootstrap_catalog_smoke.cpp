@@ -302,9 +302,17 @@ static bool LoadRepoDataFile( const char* name, std::wstring* wide )
 	FILE* fp = nullptr;
 	for ( const std::string& path : paths )
 	{
+#if defined(_MSC_VER)
+		// fopen_s leaves fp null when this candidate is absent, so the
+		// search can continue without the CRT treating fopen as unsafe.
+		if ( fopen_s( &fp, path.c_str(), "rb" ) == 0 && fp )
+			break;
+		fp = nullptr;
+#else
 		fp = fopen( path.c_str(), "rb" );
 		if ( fp )
 			break;
+#endif
 	}
 	if ( ! fp )
 		return false;
@@ -319,6 +327,28 @@ static bool LoadRepoDataFile( const char* name, std::wstring* wide )
 	for ( unsigned char ch : bytes )
 		wide->push_back( static_cast< wchar_t >( ch ) );
 	return true;
+}
+
+static bool test_catalogue_fixture_open_and_missing_file()
+{
+	std::wstring services;
+	std::wstring servers;
+	if ( ! LoadRepoDataFile( "DefaultServices.dat", &services ) || services.empty() )
+		return false;
+	if ( ! LoadRepoDataFile( "DefaultServers.dat", &servers ) || servers.empty() )
+		return false;
+
+	std::wstring missing;
+	missing = L"unchanged";
+	if ( LoadRepoDataFile( "DefaultServices.dat.missing-fixture", &missing ) )
+		return false;
+	if ( missing != L"unchanged" )
+		return false;
+	if ( LoadRepoDataFile( nullptr, &missing ) )
+		return false;
+	if ( LoadRepoDataFile( "DefaultServices.dat", nullptr ) )
+		return false;
+	return missing == L"unchanged";
 }
 
 static bool test_shipped_default_services_dat()
@@ -607,6 +637,7 @@ void register_bootstrap_catalog_smoke_tests( TestSuite& suite )
 	suite.add_test( "bootstrap_shipped_catalogue_meets_minima", test_shipped_catalogue_meets_minima );
 	suite.add_test( "bootstrap_shipped_catalogue_no_static_ed2k_ip", test_shipped_catalogue_no_static_ed2k_ip );
 	suite.add_test( "bootstrap_shipped_catalogue_no_getenvy_gwc", test_shipped_catalogue_no_getenvy_gwc );
+	suite.add_test( "bootstrap_catalogue_fixture_open_and_missing_file", test_catalogue_fixture_open_and_missing_file );
 	suite.add_test( "bootstrap_shipped_default_services_dat", test_shipped_default_services_dat );
 	suite.add_test( "bootstrap_shipped_default_servers_dat", test_shipped_default_servers_dat );
 	suite.add_test( "bootstrap_service_https_scheme_case", test_service_https_scheme_case );
