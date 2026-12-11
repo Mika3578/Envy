@@ -1,0 +1,1 @@
+**ED2K single-part hashset answer** - Files under one ED2K part (9,728,000 bytes) no longer lose their ED2K sources at the hashset step: the empty hashset answer eMule, aMule and Envy send for such files is accepted again, while multi-part answers still need exactly the announced digests.
