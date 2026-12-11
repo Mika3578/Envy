@@ -582,7 +582,11 @@ public:
 // Envy's advertised capabilities / feature versions
 #define ED2K_VERSION_COMPRESSION	0x01
 #define ED2K_VERSION_UDP			0x02
-#define ED2K_VERSION_SOURCEEXCHANGE	0x02
+// SX1 nibble >= 3: hybrid client IDs on the wire (eMule announces 4).
+// Advertise 3 so frozen aMule-project emit (keyed on peer SX1 > 2) sends
+// hybrid toward Envy. SX1 answers stay at the 28-byte GUID layout Envy
+// already parses (crypt options remain SX2 v4-only here) and use hybrid IDs.
+#define ED2K_VERSION_SOURCEEXCHANGE 0x03
 #define ED2K_VERSION_COMMENTS		0x01
 #define ED2K_VERSION_EXTENDEDREQUEST 0x02	// Note: Defined at run time. 0, 1, or 2
 

@@ -506,6 +506,101 @@ static bool test_validate_source_body_overflow()
 	return Ed2kValidateSourcePacketBody(100, 20, 12) == FALSE;
 }
 
+// HighID 1.2.3.4 as in_addr.s_addr on little-endian (ED2K form).
+static const DWORD kEd2kId_1_2_3_4 = 0x04030201u;
+// Hybrid form = byte-swap (eMule ntohl / aMule wxUINT32_SWAP_ALWAYS on LE).
+static const DWORD kHybridId_1_2_3_4 = 0x01020304u;
+// Address ending in .0: ED2K s_addr looks like a LowID; hybrid does not.
+static const DWORD kEd2kId_1_2_3_0 = 0x00030201u;
+static const DWORD kHybridId_1_2_3_0 = 0x01020300u;
+
+// Documents F-20: pre-fix Envy wrote ED2K s_addr for every SX2 version.
+// That identity encoding does not match the v3/v4 hybrid wire value.
+static bool test_pre_fix_identity_fails_v3_v4_hybrid_vector()
+{
+	const DWORD identityV4 = kEd2kId_1_2_3_4;
+	const DWORD expectedV3 = Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, 3);
+	const DWORD expectedV4 = Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, 4);
+	return identityV4 != expectedV3
+		&& identityV4 != expectedV4
+		&& expectedV3 == kHybridId_1_2_3_4
+		&& expectedV4 == kHybridId_1_2_3_4;
+}
+
+static bool test_client_id_wire_versions_1_to_4()
+{
+	for (BYTE v = 1; v <= 2; ++v)
+	{
+		if (Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, v) != kEd2kId_1_2_3_4)
+			return false;
+		if (Ed2kSourceEx2ClientIdFromWire(kEd2kId_1_2_3_4, v) != kEd2kId_1_2_3_4)
+			return false;
+	}
+
+	for (BYTE v = 3; v <= 4; ++v)
+	{
+		if (Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, v) != kHybridId_1_2_3_4)
+			return false;
+		if (Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_4, v) != kEd2kId_1_2_3_4)
+			return false;
+		if (Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_0, v) != kHybridId_1_2_3_0)
+			return false;
+		if (Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, v) != kEd2kId_1_2_3_0)
+			return false;
+	}
+
+	return Ed2kSourceEx2UsesHybridClientId(1) == FALSE
+		&& Ed2kSourceEx2UsesHybridClientId(2) == FALSE
+		&& Ed2kSourceEx2UsesHybridClientId(3) == TRUE
+		&& Ed2kSourceEx2UsesHybridClientId(4) == TRUE;
+}
+
+static bool test_client_id_lowid_unchanged_on_read()
+{
+	const DWORD kLowId = 12345u;
+	return Ed2kSourceEx2ClientIdFromWire(kLowId, 3) == kLowId
+		&& Ed2kSourceEx2ClientIdFromWire(kLowId, 4) == kLowId
+		&& Ed2kSourceEx2ClientIdFromWire(kLowId, 1) == kLowId;
+}
+
+// SX1 advertise 3 selects the same hybrid rule as source-exchange version 3.
+// Version 2 (the previous advertise) keeps ED2K order.
+static bool test_sx1_advertised_version_selects_hybrid()
+{
+	const BYTE nSx1Advertised = 3;
+	const BYTE nSx1Previous = 2;
+	return Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Advertised) == kHybridId_1_2_3_4
+		&& Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_4, nSx1Advertised) == kEd2kId_1_2_3_4
+		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_0, nSx1Advertised) == kHybridId_1_2_3_0
+		&& Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, nSx1Advertised) == kEd2kId_1_2_3_0
+		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4
+		&& Ed2kSourceEx2ClientIdFromWire(12345u, nSx1Advertised) == 12345u;
+}
+
+static bool test_answer_record_client_id_bytes_v1_to_v4()
+{
+	// LE wire bytes of the client-id DWORD at the start of each source record.
+	static const BYTE kEd2kLe[4] = { 0x01, 0x02, 0x03, 0x04 };
+	static const BYTE kHybridLe[4] = { 0x04, 0x03, 0x02, 0x01 };
+
+	for (BYTE v = 1; v <= 4; ++v)
+	{
+		const DWORD nWire = Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, v);
+		BYTE le[4] = {
+			(BYTE)(nWire & 0xFF),
+			(BYTE)((nWire >> 8) & 0xFF),
+			(BYTE)((nWire >> 16) & 0xFF),
+			(BYTE)((nWire >> 24) & 0xFF)
+		};
+		const BYTE* pExpected = (v >= 3) ? kHybridLe : kEd2kLe;
+		if (memcmp(le, pExpected, 4) != 0)
+			return false;
+		if (Ed2kSourceEx2ClientIdFromWire(nWire, v) != kEd2kId_1_2_3_4)
+			return false;
+	}
+	return true;
+}
+
 void register_ed2k_sourceex2_golden_tests(TestSuite& suite)
 {
 	suite.add_test("ed2k_sx2_request_v4_roundtrip", test_request_v4_roundtrip);
@@ -542,6 +637,11 @@ void register_ed2k_sourceex2_golden_tests(TestSuite& suite)
 	suite.add_test("ed2k_sx2_record_sizes", test_record_sizes);
 	suite.add_test("ed2k_sx2_opcode_0x83_length_19", test_opcode_0x83_request_length);
 	suite.add_test("ed2k_sx2_validate_body_overflow", test_validate_source_body_overflow);
+	suite.add_test("ed2k_sx2_pre_fix_identity_fails_hybrid", test_pre_fix_identity_fails_v3_v4_hybrid_vector);
+	suite.add_test("ed2k_sx2_client_id_wire_v1_v4", test_client_id_wire_versions_1_to_4);
+	suite.add_test("ed2k_sx2_client_id_lowid_read", test_client_id_lowid_unchanged_on_read);
+	suite.add_test("ed2k_sx1_advertised_version_hybrid", test_sx1_advertised_version_selects_hybrid);
+	suite.add_test("ed2k_sx2_client_id_record_bytes_v1_v4", test_answer_record_client_id_bytes_v1_to_v4);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_ed2k_sourceex2_golden_tests);
