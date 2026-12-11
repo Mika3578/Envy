@@ -20,9 +20,7 @@
 // http://shareaza.sourceforge.net/mediawiki/index.php/Developers.Code.CBuffer
 // http://getenvy.com/archives/envywiki/Developers.Code.CBuffer.html
 
-#ifndef ENVY_BUFFER_UNIT_TEST
 #include "StdAfx.h"
-#endif
 #include "Buffer.h"
 #include "PacketLengthValidate.h"
 //#include "Statistics.h"
