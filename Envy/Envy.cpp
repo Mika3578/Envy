@@ -1016,6 +1016,15 @@ BOOL CEnvyApp::ParseCommandLine()
 		strMfcProfile.Format(L"Isolated\\%s", oProfile.profileId);
 		free((void*)m_pszProfileName);
 		m_pszProfileName = _tcsdup(strMfcProfile);
+
+		if (!IsolatedProfileMeetsLiveTestGuardrails(TRUE, CRegistry::GetRoot()))
+		{
+			AfxMessageBox(
+			    L"The /profile switch cannot start safely: plugin registration or "
+			    L"registry isolation is not guaranteed.",
+			    MB_ICONEXCLAMATION | MB_OK);
+			return FALSE;
+		}
 	}
 
 	AfxSetPerUserRegistration( m_cmdInfo.m_bRegisterPerUser || ! IsRunAsAdmin() );
