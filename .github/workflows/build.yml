@@ -101,6 +101,8 @@ jobs:
 
       - name: Ruleset audit self-test
         run: python3 .github/scripts/audit-ruleset.selftest.py
+      - name: Governance drift self-test
+        run: bash .github/scripts/governance-drift.selftest.sh
 
       - name: Review digest self-test
         run: python3 .github/scripts/review-digest.selftest.py

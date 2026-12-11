@@ -4,6 +4,9 @@
 import copy
 import importlib.util
 import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -40,6 +43,23 @@ class AuditRulesetTests(unittest.TestCase):
         command = AUDIT.migration_command("Mika3578/Envy", 1, desired_ruleset(), live)
         self.assertIn("Migration refused", command)
         self.assertNotIn("--method PUT", command)
+
+    def test_hidden_bypass_actors_are_unverified_not_clean(self):
+        live = copy.deepcopy(desired_ruleset())
+        del live["bypass_actors"]
+        self.assertEqual(AUDIT.compare(desired_ruleset(), live), [])
+        self.assertEqual(len(AUDIT.unverified(live)), 1)
+        command = AUDIT.migration_command("Mika3578/Envy", 1, desired_ruleset(), live)
+        self.assertIn("Migration refused", command)
+        self.assertNotIn("--method PUT", command)
+        with tempfile.TemporaryDirectory(dir=SCRIPTS.parent.parent) as tmp:
+            fixture = Path(tmp) / "live.json"
+            fixture.write_text(json.dumps(live), encoding="utf-8")
+            out = subprocess.run([sys.executable, str(SCRIPTS / "audit-ruleset.py"), "--live-json", str(fixture)],
+                                 capture_output=True, text=True, check=False)
+        self.assertEqual(out.returncode, 3, out.stdout + out.stderr)
+        self.assertIn("NOT VERIFIED", out.stdout)
+        self.assertNotIn("OK:", out.stdout)
 
     def test_migration_refuses_changed_target_or_enforcement(self):
         for key, value in (("target", "tag"), ("enforcement", "evaluate")):
