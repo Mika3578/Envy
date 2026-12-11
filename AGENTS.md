@@ -48,7 +48,7 @@ Remote UI tests: `npm ci && npm test` in `Remote/tests`. Live merge rules:
   that owns the change instead of opening a competing one.
 - Branch from the latest `origin/develop` as `type/short-kebab-summary`
   (`feat fix docs refactor perf test build ci chore hotfix security`); no
-  invented tool prefixes. A runner-imposed name is allowed: say so in the PR.
+  agent or runner prefixes.
 - Make the smallest compatible change, without drive-by edits. Bug fixes get
   a regression test where practical; parser and validation fixes always do.
 - Verify before you claim: run the command that proves the claim, read its
@@ -84,12 +84,13 @@ Stop and get the maintainer's go-ahead before you:
 - remove tests, fixtures, workflows, docs or compatibility paths;
 - change wire format or protocol behaviour without a reference comparison;
 - change a governance path (see below) beyond the task you were given;
-- merge a PR (only on the maintainer's explicit request; the tool asks). [Hook]
 
 ## Never
 
 - Push to `develop`, `main`, `legacy` or `upstream`; force-push; rewrite
   published history. [GitHub] [Hook]
+- Apply `stage:live-test`, mark Ready, approve or merge a PR as an agent.
+  The maintainer owns phase changes and the manual squash merge.
 - Bypass a gate: `--no-verify`, `--no-gpg-sign`, `gh pr merge --admin` or
   `--auto`, skipped or relabelled checks, disabled tests, `TODO` stubs or
   suppressed warnings to turn CI green. Fix the cause or escalate. [GitHub]
@@ -131,9 +132,9 @@ Stop and get the maintainer's go-ahead before you:
   resolve it.
 - Agent hand-off: when every technical item is verified on the head, prepare
   the PR for the maintainer (checks green, threads treated, Squash Commit
-  Summary current). Do not mark Ready, add `stage:live-test`, or merge unless
-  the maintainer explicitly authorized that for this PR. Sourcery automatic
-  approval is never an independent review (D-028; `pr-workflow.md`).
+  Summary current). The maintainer applies `stage:live-test`, marks Ready
+  and squash-merges manually. Sourcery automatic approval is never an
+  independent review (D-028; `pr-workflow.md`).
 - Escalate (PR comment, `needs-human` label) instead of looping when a fix
   would weaken a gate, security or protocol correctness is uncertain,
   permissions or signing fail, or a failure persists after two attempts.
@@ -153,9 +154,8 @@ procedure and review states: `envy-code-review`.
   re-encoded file or EOL churn; a removed licence or provenance notice; an
   edit inside a vendored tree; a personal email or AI co-author trailer.
 - AI reviews are advisory: a bot comment, summary, automatic Sourcery
-  approval, or silence is never an independent review. Agents and AI
-  reviewers never approve a PR that changes a governance path; the
-  maintainer's final-diff review and squash merge is the human gate (D-028).
+  approval, or silence is never an independent review. Governance changes
+  follow the human approval rule below (D-022 and D-028).
 
 ## Governance paths
 
@@ -163,10 +163,10 @@ procedure and review states: `envy-code-review`.
 `.github/copilot-instructions.md`, `.github/instructions/`,
 `.github/workflows/`, `.github/scripts/`, `.github/rulesets/`,
 `.github/settings.yml`, `.coderabbit.yaml`. Reviewers read instructions from
-the PR head, so only the maintainer signs these off (final diff review and
-squash merge). Never weaken required checks, approvals or self-approval bans
-through them, and never run PR code with privileges (`pull_request_target`,
-`workflow_run`). [CI]
+the PR head. Require independent human approval and maintainer sign-off
+(final diff review and manual squash merge). Preserve required checks,
+approvals and self-approval bans. Never run PR code with privileges through
+`pull_request_target` or `workflow_run`. [CI]
 
 ## Skills (`.agents/skills/<name>/SKILL.md`)
 

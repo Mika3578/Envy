@@ -1,6 +1,6 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-12-06
+- **Last Updated:** 2026-12-11
 
 > **LIVING DOCUMENT** — update the sections below after every meaningful
 > change (feature, architectural decision, scope change, blocker resolution).
@@ -22,7 +22,9 @@ Branch, merge-policy and protection details live in
 [`docs/10_dev/pr-workflow.md`](10_dev/pr-workflow.md) and
 `.github/CONTRIBUTING.md`; the verified live-ruleset state is recorded in
 [`docs/00_index/KNOWN_INCONSISTENCIES.md`](00_index/KNOWN_INCONSISTENCIES.md).
-This file stays strategy-only and does not restate the merge policy.
+The governance core, workflow permissions, security surveillance and
+advisory merge planner are delivered in separate pull requests. The rollout
+keeps required checks and independent review in place.
 
 ## Documentation map
 - `docs/DEVELOPMENT_PLAN.md` (this file): strategic roadmap and sequencing.

@@ -88,14 +88,13 @@ force-push a published branch. Regenerate generated files with their tools.
 
 When every technical item of the verdict below is verified on the head:
 
-- leave Ready and `stage:live-test` to the maintainer unless this PR was
-  explicitly authorized for those actions;
+- leave Ready and `stage:live-test` to the maintainer;
 - request reviews per `envy-review-requests` only after the maintainer has
   marked the PR Ready (never in Draft);
 - post one PR comment: what was verified, what the maintainer still owns.
 
 Never merge, enable auto-merge, approve, mark Ready, add `stage:live-test`,
-or change settings unless explicitly authorized. Any push after a runtime
+or change settings. Any push after a runtime
 test invalidates that evidence: say so in the PR.
 
 ## Finish an existing PR

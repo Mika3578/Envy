@@ -23,7 +23,7 @@
     {
       "type": "pull_request",
       "parameters": {
-        "required_approving_review_count": 0,
+        "required_approving_review_count": 1,
         "dismiss_stale_reviews_on_push": true,
         "required_reviewers": [],
         "require_code_owner_review": false,
@@ -116,7 +116,7 @@
     "ruleset_id": 16457466,
     "sonarcloud": "Keep SonarCloud Code Analysis in required_status_checks until a separately reviewed governance PR retires it. Live ruleset already requires it (integration_id 12526).",
     "code_quality_rule": "Keep the active GitHub Code Quality severity=all gate; retiring or weakening it needs a separately reviewed governance PR.",
-    "approvals": "Target keeps 0 required approving reviews, matching the live ruleset. A Sourcery automatic approval is not an independent review. This file is not applied automatically.",
+    "approvals": "The target retains one non-author approval. The live ruleset was observed with zero on 2026-12-11. A Sourcery automatic approval is not an independent review. Only the maintainer may apply a ruleset change.",
     "live_alignment": "Dependency review and the CodeQL/Gitleaks thresholds (all/all) mirror the live ruleset as read on 2026-12-08.",
     "repository_settings": {
       "allow_auto_merge": false,

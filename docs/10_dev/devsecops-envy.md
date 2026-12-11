@@ -54,8 +54,8 @@ flags never skip those Ready/live-test jobs.
 BLOCK (native GitHub review rules on Protect develop):
 
 - **Approving review:** the committed target
-  (`.github/rulesets/protect-develop.desired.json`) records **0** required
-  approving reviews, matching the live ruleset. Read the live value with
+  (`.github/rulesets/protect-develop.desired.json`) retains **1** required
+  non-author approval. Read the live value with
   `gh api repos/Mika3578/Envy/rules/branches/develop` (drift:
   `docs/00_index/KNOWN_INCONSISTENCIES.md`). In this solo-maintainer
   repository the live ruleset requires **0** approving reviews (D-028).

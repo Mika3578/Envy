@@ -45,11 +45,10 @@ GitHub Docs,
 | Step | Agent | Maintainer |
 | --- | --- | --- |
 | Branch, Draft PR, fixes, CI, review requests, thread replies | yes | when working on it |
-| Mark Ready, non-governance PR | yes, once every technical item is verified on the head | yes |
-| Mark Ready, governance PR | no | yes |
-| `stage:live-test` | adds it when product code needs a runtime test | runs the runtime test |
+| Mark Ready | prepares the technical handoff | yes |
+| `stage:live-test` | records applicable runtime checks and their evidence | applies the label and verifies runtime evidence |
 | Approve | never | yes, or an allowed reviewer (below) |
-| Squash merge | only when the maintainer explicitly asks in the session. The later advisory merge-train helper does not replace that authorization | yes, with the Squash Commit Summary |
+| Manual squash merge | prepares the Squash Commit Summary | yes, with the curated summary |
 
 Draft PRs run the deterministic checks; their Build x64/Win32 results are
 Ubuntu deferrals, not builds. Ready or `stage:live-test` runs real Release
@@ -69,8 +68,8 @@ not replacements for those contexts.
 ### Who approves
 
 Live `Protect develop` currently requires **0** approving reviews (D-028).
-The committed desired ruleset may document a future raise to one approval;
-agents never apply that ruleset. GitHub never counts an author's own
+The committed desired ruleset retains one non-author approval. Applying
+that target requires a maintainer decision. GitHub never counts an author's own
 approval. In this solo-maintainer repository:
 
 | PR opened by | Independent review expectation | Human gate |
@@ -79,9 +78,9 @@ approval. In this solo-maintainer repository:
 | Dependabot, Renovate or another contributor | Maintainer (or another human) review | The maintainer reviews and squash-merges |
 
 Governance PRs (`AGENTS.md`, *Governance paths*) always need the maintainer's
-final-diff review, Ready and squash merge. AI reviewers that read this
-repository's rules (Copilot, CodeRabbit, Codex) never approve governance
-paths. A COMMENTED review, an approval assessment, automatic Sourcery
+final-diff review, Ready and squash merge. Repository policy also
+requires an independent human approval for those paths. AI reviewers that
+read these rules (Copilot, CodeRabbit, Codex) never approve governance paths. A COMMENTED review, an approval assessment, automatic Sourcery
 approval, a quota error or silence is never an independent review. Never
 manufacture an approval: no Actions or rule-based approvals, and no bot the
 author can trigger to approve.
