@@ -611,6 +611,8 @@ try {
 	}
 } catch {
 	Write-Host "FAIL: guard error: $($_.Exception.Message)"
+	Write-Host ("FAIL: guard location: {0}" -f $_.InvocationInfo.ScriptLineNumber)
+	Write-Host ("FAIL: guard stack: {0}" -f $_.ScriptStackTrace)
 	Write-GuardResult 'FAIL' $script:ExitFail 'guard error; see local diagnostics'
 	exit $script:ExitFail
 }
