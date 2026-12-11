@@ -1676,12 +1676,16 @@ void CKademlia::SendFirewalledRequest(const KadContact& contact)
 	peer.verified = contact.verified != FALSE;
 	peer.lastSeen = static_cast<DWORD>(contact.lastSeen);
 
-	if (!m_firewall.BeginOutboundCheck(peer, GetTickCount()))
+	// Allocate before BeginOutboundCheck so a null New() cannot strand a slot.
+	CEDPacket* pPacket = CEDPacket::New(KADEMLIA2_FIREWALLED_REQ, ED2K_PROTOCOL_KAD);
+	if (!KadFwTryBeginOutboundAfterPacketAlloc(
+	        pPacket != nullptr,
+	        [&]()
+	        { return m_firewall.BeginOutboundCheck(peer, GetTickCount()); },
+	        [&]()
+	        { pPacket->Release(); }))
 		return;
 
-	CEDPacket* pPacket = CEDPacket::New(KADEMLIA2_FIREWALLED_REQ, ED2K_PROTOCOL_KAD);
-	if (!pPacket)
-		return;
 	pPacket->WriteShortLE(m_firewall.OurTcpPort());
 	AddOutstandingRequest(KAD_REQUEST_FIREWALL_CHECK, addr);
 	SendPacket(&addr, pPacket);
