@@ -19,8 +19,8 @@ $defaultExports = @(
 )
 
 function Write-State {
-	param([string]$Isolation, [object[]]$Registry, [object[]]$Files, [object[]]$Exports = $defaultExports, [switch]$ExportFail)
-	[pscustomobject]@{ isolation = $Isolation; registry = $Registry; files = $Files; exports = $Exports; exportFail = [bool]$ExportFail } |
+	param([string]$Isolation, [object[]]$Registry, [object[]]$Files, [object[]]$Exports = $defaultExports, [switch]$ExportFail, [object[]]$Processes = @())
+	[pscustomobject]@{ isolation = $Isolation; registry = $Registry; files = $Files; exports = $Exports; exportFail = [bool]$ExportFail; processes = $Processes } |
 		ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $mock -Encoding UTF8
 }
 
@@ -60,7 +60,18 @@ try {
 	# 2. Proven isolation allows snapshot; unchanged state passes compare.
 	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $baseFiles
 	Assert-Code 'snapshot with proven isolation' 0 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $snap))
+	$statusPath = Join-Path $snap 'guard-result.json'
+	$capture = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
+	if ($capture.status -ne 'NOT_RUN' -or $capture.action -ne 'Snapshot' -or $capture.exit_code -ne 0) {
+		Write-Host 'FAIL a completed snapshot alone must leave comparison NOT_RUN'
+		$failures++
+	}
 	Assert-Code 'unchanged state passes' 0 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snap))
+	$comparison = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
+	if ($comparison.status -ne 'PASS' -or $comparison.action -ne 'Compare' -or $comparison.exit_code -ne 0) {
+		Write-Host 'FAIL an unchanged comparison must produce the final PASS verdict'
+		$failures++
+	}
 
 	# 3. Isolated-profile subtree changes are advisory only.
 	$withIsolated = $baseReg + @([pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Envy\Isolated\62A2ABE3'; Name = 'UserPath'; Kind = 'String'; Data = 'C:\Temp\profile'; View = 'Registry64' })
@@ -159,6 +170,35 @@ try {
 	Assert-Code 'Run value change fails' 1 $r
 	if ($r.Out -notmatch 'restore-HKCU_Software_Microsoft_Windows_CurrentVersion_Run-Registry64\.reg') { Write-Host "FAIL Run restore does not name the recorded Run export`n$($r.Out)"; $failures++ }
 	if ($r.Out -match 'HKCU\\Software\\Microsoft"') { Write-Host "FAIL Run restore targets Software\Microsoft`n$($r.Out)"; $failures++ }
+
+	# 15. An Envy process that appears after the snapshot fails compare.
+	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $baseFiles
+	$snapProc = Join-Path $tmp 'snap-proc'
+	Assert-Code 'snapshot before process appearance' 0 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $snapProc))
+	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $baseFiles -Processes @([pscustomobject]@{ Id = 4242; Path = 'C:\Temp\portable\Envy.exe' })
+	Assert-Code 'appeared Envy process fails' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snapProc))
+	$resultFile = Join-Path $snapProc 'guard-result.json'
+	if (-not (Test-Path -LiteralPath $resultFile)) { Write-Host 'FAIL process appearance did not write guard-result.json'; $failures++ }
+	elseif ((Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json).status -ne 'FAIL') { Write-Host 'FAIL process appearance status is not FAIL'; $failures++ }
+	else { Write-Host 'ok   process appearance records FAIL' }
+
+	$missing = Join-Path $tmp 'missing-status'
+	Assert-Code 'compare without snapshot stays failed' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $missing))
+	$missingResult = Join-Path $missing 'guard-result.json'
+	if (-not (Test-Path -LiteralPath $missingResult)) { Write-Host 'FAIL missing snapshot did not write guard-result.json'; $failures++ }
+	elseif ((Get-Content -LiteralPath $missingResult -Raw | ConvertFrom-Json).status -ne 'NOT_RUN') { Write-Host 'FAIL missing snapshot status is not NOT_RUN'; $failures++ }
+	else { Write-Host 'ok   missing snapshot records NOT_RUN' }
+
+	$legacySnap = Join-Path $tmp 'snap-legacy'
+	Assert-Code 'snapshot before legacy fixture conversion' 0 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $legacySnap))
+	$legacyFile = Join-Path $legacySnap 'snapshot.json'
+	$legacyState = Get-Content -LiteralPath $legacyFile -Raw | ConvertFrom-Json
+	$legacyState.PSObject.Properties.Remove('Processes')
+	$legacyState | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $legacyFile -Encoding UTF8
+	Assert-Code 'comparison needs a fresh snapshot with process evidence' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $legacySnap))
+	$legacyResult = Get-Content -LiteralPath (Join-Path $legacySnap 'guard-result.json') -Raw | ConvertFrom-Json
+	if ($legacyResult.status -ne 'NOT_RUN') { Write-Host 'FAIL incomplete legacy comparison must record NOT_RUN'; $failures++ }
+
 } finally {
 	Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
