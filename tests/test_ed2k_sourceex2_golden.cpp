@@ -563,6 +563,20 @@ static bool test_client_id_lowid_unchanged_on_read()
 		&& Ed2kSourceEx2ClientIdFromWire(kLowId, 1) == kLowId;
 }
 
+// SX1 advertise 3 selects the same hybrid rule as source-exchange version 3.
+// Version 2 (the previous advertise) keeps ED2K order.
+static bool test_sx1_advertised_version_selects_hybrid()
+{
+	const BYTE nSx1Advertised = 3;
+	const BYTE nSx1Previous = 2;
+	return Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Advertised) == kHybridId_1_2_3_4
+		&& Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_4, nSx1Advertised) == kEd2kId_1_2_3_4
+		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_0, nSx1Advertised) == kHybridId_1_2_3_0
+		&& Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, nSx1Advertised) == kEd2kId_1_2_3_0
+		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4
+		&& Ed2kSourceEx2ClientIdFromWire(12345u, nSx1Advertised) == 12345u;
+}
+
 static bool test_answer_record_client_id_bytes_v1_to_v4()
 {
 	// LE wire bytes of the client-id DWORD at the start of each source record.
@@ -626,6 +640,7 @@ void register_ed2k_sourceex2_golden_tests(TestSuite& suite)
 	suite.add_test("ed2k_sx2_pre_fix_identity_fails_hybrid", test_pre_fix_identity_fails_v3_v4_hybrid_vector);
 	suite.add_test("ed2k_sx2_client_id_wire_v1_v4", test_client_id_wire_versions_1_to_4);
 	suite.add_test("ed2k_sx2_client_id_lowid_read", test_client_id_lowid_unchanged_on_read);
+	suite.add_test("ed2k_sx1_advertised_version_hybrid", test_sx1_advertised_version_selects_hybrid);
 	suite.add_test("ed2k_sx2_client_id_record_bytes_v1_v4", test_answer_record_client_id_bytes_v1_to_v4);
 }
 
