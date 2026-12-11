@@ -1727,6 +1727,9 @@
     <ClInclude Include="DCPacket.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="DCSearchResultCap.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="DCNeighbour.h">
       <Filter>Header Files</Filter>
     </ClInclude>
