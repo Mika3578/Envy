@@ -66,6 +66,12 @@ reach the real user profile and must prove otherwise afterwards.
 The self-test `scripts/live-test-safety-guard.selftest.ps1` runs on Linux
 with the mocked state path and replays the plugin-mapping rewrite pattern.
 
+The x64 Release job runs `scripts/live-test-safety-guard.windows-live.ps1`
+on the GitHub-hosted Windows runner. That check reads and writes only the
+runner HKCU profile. It refuses to start outside a GitHub-hosted Windows
+runner. Snapshot output stays in the runner temporary directory and is not
+uploaded.
+
 ## Product-side requirements for isolated profiles
 
 An isolated-profile mode is safe only when it also contains plugin and COM
