@@ -74,7 +74,7 @@ jobs:
         run: actionlint -color
       - name: Workflow token permissions (top level read-only)
         run: |
-          if [ -f .github/scripts/check-workflow-permissions.py ]; then
+          if [[ -f .github/scripts/check-workflow-permissions.py ]]; then
             python3 .github/scripts/check-workflow-permissions.py
           else
             echo "check-workflow-permissions.py is not on this revision; permission audit stays with the workflow-permissions change."
