@@ -21,6 +21,7 @@
 #include "Envy.h"
 #include "Registry.h"
 #include "Plugins.h"
+#include "IsolatedProfilePolicy.h"
 #include "WebHookRegistrationPolicy.h"
 #include "SharedFile.h"
 #include "Application.h"
@@ -47,6 +48,9 @@ CPlugins::CPlugins()
 
 BOOL CPlugins::Register(const CString& sPath)
 {
+	if (IsolatedProfileSkipsPluginDllRegistration(theApp.m_bIsolatedProfile != FALSE))
+		return TRUE;
+
 	Clear();
 
 	DWORD nSucceeded = 0, nFailed = 0;

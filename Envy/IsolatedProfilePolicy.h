@@ -30,6 +30,13 @@ constexpr size_t ISOLATED_PROFILE_REGISTRY_MAX = 96u;
 constexpr size_t ISOLATED_PROFILE_MUTEX_MAX = 96u;
 constexpr size_t ISOLATED_PROFILE_ERROR_MAX = 192u;
 
+// Plugin .rgs scripts hardcode HKCU\Software\Envy\Envy and HKCR. Never call
+// DllRegisterServer / DllInstall / plugin .exe /RegServer while isolated.
+inline bool IsolatedProfileSkipsPluginDllRegistration(bool bIsolatedProfileActive)
+{
+	return bIsolatedProfileActive;
+}
+
 enum class IsolatedProfileStatus
 {
 	Inactive = 0,

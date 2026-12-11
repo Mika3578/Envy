@@ -57,9 +57,11 @@ It deliberately does **not** claim a full process sandbox. Remaining touches:
 | Shell protocol / Magnet / `.torrent` associations | Skipped (`CEnvyURL::Register`) |
 | `HKCU\…\Run` autostart value `Envy` | Skipped (`CheckStartup` / `SetStartup`) |
 | MFC OLE type-library / class factory registration | Skipped for isolated sessions |
+| Plugin `DllRegisterServer` / `.exe /RegServer` at startup | Skipped (`CPlugins::Register`); many `.rgs` files still hardcode `HKCU\Software\Envy\Envy` and **HKCR** |
 | Crash dumps under `%LOCALAPPDATA%\Envy\CrashReports\` | Still use the shared Crashpad location (not `%AppData%\Envy`) |
 | Read-only probes of Explorer shell folders, HKCR icons, eMule/aMule import paths | Still read the real machine (no writes) |
-| Out-of-process / hardcoded plugin DLLs | Some plugins still hardcode `Software\Envy\Envy\…` in their own binaries; a normal isolated UI smoke that does not reinstall plugins should not hit those writers |
+
+First-run isolated sessions may lack optional plugins until the maintainer registers plugins once on a live profile. That is preferable to mutating the live hive or **HKCR** during throwaway validation.
 
 If a future change needs crash dumps or plugin installs fully confined as well,
 extend the switch in a dedicated PR rather than silently claiming a stronger
