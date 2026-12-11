@@ -2108,6 +2108,9 @@
     <ClInclude Include="AdaptiveListColumns.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="UploadColumnModel.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="AdaptiveListLayout.h">
       <Filter>Header Files</Filter>
     </ClInclude>

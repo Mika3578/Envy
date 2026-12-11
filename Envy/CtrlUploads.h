@@ -36,6 +36,9 @@ public:
 public:
 	BOOL		Create(CWnd* pParentWnd, UINT nID);
 	BOOL		Update();
+	BOOL IsHeaderPoint(CPoint ptClient) const;
+	void ShowColumnMenu(CPoint ptScreen);
+
 protected:
 	void		InsertColumn(int nColumn, LPCTSTR pszCaption, int nFormat, int nWidth);
 	void		SaveColumnState();
@@ -51,6 +54,12 @@ protected:
 //	void		UpdateUploadsData(BOOL bForce = FALSE);
 	int			GetExpandableColumnX() const;
 	void		OnSkinChange();
+	void CollectQueueFiles(CUploadQueue* pQueue, CArray<CUploadFile*>& pFiles);
+	void SortQueueFiles(CArray<CUploadFile*>& pFiles);
+	int CompareUploadFiles(CUploadFile* pLeft, CUploadFile* pRight) const;
+	void SetColumnVisible(int nColumn, BOOL bVisible);
+	void RestoreCompactColumns();
+	void ShowAdvancedColumns();
 
 	friend class CUploadsWnd;
 
@@ -61,6 +70,8 @@ protected:
 	CImageList			m_gdiProtocols;
 	int					m_nFocus;
 	int 				m_nHover;			// Visible index
+	int m_nSortColumn;                      // Column id, or -1 for queue order
+	BOOL m_bSortAscending;
 
 	CArray< CQueueDisplayData > m_pDisplayData;
 
@@ -88,6 +99,7 @@ public:
 	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
 	afx_msg void OnRButtonUp(UINT nFlags, CPoint point);
 	afx_msg void OnChangeHeader(NMHDR* pNotifyStruct, LRESULT* pResult);
+	afx_msg void OnClickHeader(NMHDR* pNotifyStruct, LRESULT* pResult);
 	afx_msg void OnSetFocus(CWnd* pOldWnd);
 	afx_msg void OnKillFocus(CWnd* pNewWnd);
 	afx_msg UINT OnGetDlgCode();
