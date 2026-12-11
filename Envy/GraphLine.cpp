@@ -230,7 +230,8 @@ void CLineGraph::Paint(CDC* pDC, CRect* pRect)
 		{
 			DWORD nValue = pItem->GetValueAt( nPos );
 
-			nValue = pRect->bottom - nValue * ( pRect->Height() - TOP_MARGIN ) / m_nMaximum;
+			// 64-bit product: bandwidth in bit/s times the plot height overflows a DWORD
+			nValue = pRect->bottom - (DWORD)((QWORD)nValue * (pRect->Height() - TOP_MARGIN) / m_nMaximum);
 
 			pPoints[ nPos ].x = pRect->right - nPos * m_nScale - 1;
 			pPoints[ nPos ].y = nValue + 4;
@@ -296,14 +297,14 @@ void CLineGraph::PaintGrid(CDC* pDC, CRect* pRect)
 		pDC->SetTextColor( Colors.m_crTrafficWindowText );
 	}
 
-	nScale = m_nMinGridVert * m_nMaximum / ( pRect->Height() - TOP_MARGIN );
+	nScale = (DWORD)((QWORD)m_nMinGridVert * m_nMaximum / (pRect->Height() - TOP_MARGIN));
 	if ( ! nScale ) nScale = 1;
 
 	int nOldY = pRect->bottom;
 
 	for ( DWORD nPos = 1; ; nPos++ )
 	{
-		int nY = pRect->bottom - nScale * nPos * ( pRect->Height() - TOP_MARGIN ) / m_nMaximum;
+		int nY = pRect->bottom - (int)((QWORD)nScale * nPos * (pRect->Height() - TOP_MARGIN) / m_nMaximum);
 		if ( nY < 0 || nY >= nOldY - 4 ) break;
 		nOldY = nY;
 

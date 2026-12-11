@@ -592,16 +592,16 @@
 				<item id="ID_TAB_IRC" text="_IRC Chat" shortcut="F12"/>
 				<separator/>
 				<item id="ID_VIEW_SCHEDULER" text="Planificateur" shortcut="Ctrl+F7"/>
-				<item id="ID_VIEW_SECURITY" text="Securité" shortcut="F7"/>
+				<item id="ID_VIEW_SECURITY" text="Sécurité" shortcut="F7"/>
 				<item id="ID_VIEW_HOSTS" text="Cache d'hôtes" shortcut="F8"/>
 				<item id="ID_VIEW_DISCOVERY" text="Découverte" shortcut="F9"/>
 				<item id="ID_VIEW_TRAFFIC" text="Graphique" shortcut="F10"/>
 				<item id="ID_VIEW_SYSTEM" text="Système" shortcut="F11"/>
-				<item id="ID_VIEW_NEIGHBOURS" text="Voisins" shortcut="Crtl+F11"/>
+				<item id="ID_VIEW_NEIGHBOURS" text="Voisins" shortcut="Ctrl+F11"/>
 				<separator/>
-				<item id="ID_VIEW_PACKETS" text="Décharge à paquets" shortcut="Ctrl+F1"/>
+				<item id="ID_VIEW_PACKETS" text="Capture de paquets" shortcut="Ctrl+F1"/>
 				<item id="ID_VIEW_SEARCH_MONITOR" text="Moniteur de recherche" shortcut="Ctrl+F2"/>
-				<item id="ID_VIEW_RESULTS_MONITOR" text="Moniteur d'accès" shortcut="Ctrl+F3"/>
+				<item id="ID_VIEW_RESULTS_MONITOR" text="Moniteur de résultats" shortcut="Ctrl+F3"/>
 			</menu>
 			<menu text="_Fenêtre">
 				<item id="ID_VIEW_TABBED" text="Mode par onglets" shortcut="required"/>
@@ -680,9 +680,9 @@
 				<item id="ID_VIEW_SYSTEM" text="S_ystème" shortcut="F11"/>
 				<item id="ID_VIEW_NEIGHBOURS" text="V_oisins" shortcut="Ctrl+F11"/>
 				<separator/>
-				<item id="ID_VIEW_PACKETS" text="_Décharge à paquets" shortcut="Ctrl+F1"/>
+				<item id="ID_VIEW_PACKETS" text="Ca_pture de paquets" shortcut="Ctrl+F1"/>
 				<item id="ID_VIEW_SEARCH_MONITOR" text="Moniteur de _recherche" shortcut="Ctrl+F2"/>
-				<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur d'accès" shortcut="Ctrl+F3"/>
+				<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur de résultats" shortcut="Ctrl+F3"/>
 				<item id="ID_TAB_SEARCH" text="New _Search" shortcut="Ctrl-S"/>
 			</menu>
 			<separator/>
@@ -845,9 +845,9 @@
 			<item id="ID_VIEW_DISCOVERY" text="Décou_verte" shortcut="F9"/>
 			<item id="ID_VIEW_TRAFFIC" text="_Graphique" shortcut="F10"/>
 			<separator/>
-			<item id="ID_VIEW_PACKETS" text="_Décharge à paquet" shortcut="Ctrl+F1"/>
+			<item id="ID_VIEW_PACKETS" text="Ca_pture de paquets" shortcut="Ctrl+F1"/>
 			<item id="ID_VIEW_SEARCH_MONITOR" text="Moniteur de _recherche" shortcut="Ctrl+F2"/>
-			<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur d'accès" shortcut="Ctrl+F3"/>
+			<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur de résultats" shortcut="Ctrl+F3"/>
 			<separator/>
 			<item id="ID_VIEW_BASIC" text="Mode _normal"/>
 			<item id="ID_VIEW_TABBED" text="Mode t_abulé"/>
@@ -939,9 +939,9 @@
 		<item id="ID_VIEW_DISCOVERY" text="Décou_verte"/>
 		<item id="ID_VIEW_TRAFFIC" text="_Graphique"/>
 		<separator/>
-		<item id="ID_VIEW_PACKETS" text="_Décharge à paquets"/>
+		<item id="ID_VIEW_PACKETS" text="Ca_pture de paquets"/>
 		<item id="ID_VIEW_SEARCH_MONITOR" text="Moniteur de _recherche"/>
-		<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur d'accès"/>
+		<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur de résultats"/>
 	</menu>
 	<menu name="CMainWnd.View.Windowed">
 		<item id="ID_NETWORK_SEARCH" text="Nouvelle _recherche..."/>
@@ -959,9 +959,9 @@
 		<item id="ID_VIEW_DISCOVERY" text="Décou_verte"/>
 		<item id="ID_VIEW_TRAFFIC" text="_Graphique"/>
 		<separator/>
-		<item id="ID_VIEW_PACKETS" text="_Décharge à paquets"/>
+		<item id="ID_VIEW_PACKETS" text="Ca_pture de paquets"/>
 		<item id="ID_VIEW_SEARCH_MONITOR" text="Moniteur de _recherche"/>
-		<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur d'accès"/>
+		<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur de résultats"/>
 	</menu>
 	<!-- HOME MENU -->
 	<menu name="CHomeWnd.Basic">
@@ -994,9 +994,9 @@
 		<item id="ID_VIEW_DISCOVERY" text="Décou_verte"/>
 		<item id="ID_VIEW_TRAFFIC" text="_Graphique"/>
 		<separator/>
-		<item id="ID_VIEW_PACKETS" text="_Décharge à paquets"/>
+		<item id="ID_VIEW_PACKETS" text="Ca_pture de paquets"/>
 		<item id="ID_VIEW_SEARCH_MONITOR" text="Moniteur de _recherche"/>
-		<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur d'accès"/>
+		<item id="ID_VIEW_RESULTS_MONITOR" text="Mon_iteur de résultats"/>
 	</menu>
 	<!-- HOST CACHE WINDOW -->
 	<menu name="CHostCacheWnd">
@@ -2496,8 +2496,8 @@
 	<tip id="ID_HELP_WEB_3" text="Visiter ce site web"/>
 	<tip id="ID_HELP_WEB_4" text="Visiter ce site web"/>
 	<tip id="ID_HELP_DONATE" text="Si vous le voulez, vous pouvez faire un don à notre fonds de défense juridique et montrer votre soutien."/>
-	<tip id="ID_HITMONITOR_CLEAR" text="Nettoyer le tampon du moniteur d'accès."/>
-	<tip id="ID_HITMONITOR_PAUSE" text="Mettre en pause le moniteur d'accès."/>
+	<tip id="ID_HITMONITOR_CLEAR" text="Nettoyer le tampon du moniteur de résultats."/>
+	<tip id="ID_HITMONITOR_PAUSE" text="Mettre en pause le moniteur de résultats."/>
 	<tip id="ID_HITMONITOR_SEARCH" text="Rechercher le réseau avec le terme sélectionné."/>
 	<tip id="ID_HOSTCACHE_CONNECT" text="Se connecter à cette sélection d'hôtes."/>
 	<tip id="ID_HOSTCACHE_DISCONNECT" text="Se déconnecter de cette sélection d'hôtes."/>
@@ -2599,9 +2599,9 @@
 	<tip id="ID_NEIGHBOURS_URI" text="Copier un URI pour accéder à l'hôte sélectionné."/>
 	<tip id="ID_NEIGHBOURS_DISCONNECT" text="Déconnecter cette sélection de voisins."/>
 	<tip id="ID_NEIGHBOURS_SETTINGS" text="Configurer les réglages réseau..."/>
-	<tip id="ID_NEIGHBOURS_VIEW_ALL" text="Ouvre une nouvelle fenêtre &#171;&#160;Décharge à paquets&#160;&#187; surveillant ce voisin."/>
-	<tip id="ID_NEIGHBOURS_VIEW_INCOMING" text="Ouvre une nouvelle fenêtre &#171;&#160;Décharge à paquets&#160;&#187; surveillant le trafic entrant de ce voisin."/>
-	<tip id="ID_NEIGHBOURS_VIEW_OUTGOING" text="Ouvre une nouvelle fenêtre &#171;&#160;Décharge à paquets&#160;&#187; surveillant le trafic sortant de ce voisin."/>
+	<tip id="ID_NEIGHBOURS_VIEW_ALL" text="Ouvre une nouvelle fenêtre &#171;&#160;Capture de paquets&#160;&#187; surveillant ce voisin."/>
+	<tip id="ID_NEIGHBOURS_VIEW_INCOMING" text="Ouvre une nouvelle fenêtre &#171;&#160;Capture de paquets&#160;&#187; surveillant le trafic entrant de ce voisin."/>
+	<tip id="ID_NEIGHBOURS_VIEW_OUTGOING" text="Ouvre une nouvelle fenêtre &#171;&#160;Capture de paquets&#160;&#187; surveillant le trafic sortant de ce voisin."/>
 	<tip id="ID_NETWORK_AUTO_CLOSE" text="Fermer automatiquement Envy lorsque les transferts sont terminés."/>
 	<tip id="ID_NETWORK_BROWSE_TO" text="Parcourir un utilisateur, voir son profil et ses fichiers partagés..."/>
 	<tip id="ID_NETWORK_CONNECT" text="Se connecter au réseau."/>
@@ -2708,8 +2708,8 @@
 	<tip id="ID_VIEW_LIBRARY" text="Afficher ou masquer la fenêtre BIBLIOTHÈQUE."/>
 	<tip id="ID_VIEW_MEDIA" text="Afficher ou masquer la fenêtre LECTEUR MULTIMEDIA."/>
 	<tip id="ID_VIEW_NEIGHBOURS" text="Afficher ou masquer la fenêtre VOISINS."/>
-	<tip id="ID_VIEW_PACKETS" text="Afficher ou masquer la fenêtre DÉCHARGE DE PAQUETS."/>
-	<tip id="ID_VIEW_RESULTS_MONITOR" text="Afficher ou masquer la fenêtre MONITEUR D'ACCÈS."/>
+	<tip id="ID_VIEW_PACKETS" text="Afficher ou masquer la fenêtre CAPTURE DE PAQUETS."/>
+	<tip id="ID_VIEW_RESULTS_MONITOR" text="Afficher ou masquer la fenêtre MONITEUR DE RÉSULTATS."/>
 	<tip id="ID_VIEW_SEARCH_MONITOR" text="Afficher ou masquer la fenêtre MONITEUR DE RECHERCHE."/>
 	<tip id="ID_VIEW_SECURITY" text="Afficher ou masquer la fenêtre SÉCURITÉ."/>
 	<tip id="ID_VIEW_SYSTEM" text="Afficher ou masquer la fenêtre SYSTÈME."/>
@@ -2748,12 +2748,12 @@
 	<string id="WINDOW_HOME" text="Accueil Envy"/>
 	<string id="WINDOW_SYSTEM" text="Système"/>
 	<string id="WINDOW_NEIGHBOURS" text="Voisins"/>
-	<string id="WINDOW_PACKET" text="Décharge à paquets"/>
+	<string id="WINDOW_PACKET" text="Capture de paquets"/>
 	<string id="WINDOW_HOSTCACHE" text="Hôtes en cache"/>
 	<string id="WINDOW_SEARCH" text="Recherche"/>
 	<string id="WINDOW_SEARCHPAD" text="Rechercher"/>
 	<string id="WINDOW_SEARCHMONITOR" text="Moniteur de recherche"/>
-	<string id="WINDOW_HITMONITOR" text="Moniteur d'accès"/>
+	<string id="WINDOW_HITMONITOR" text="Moniteur de résultats"/>
 	<string id="WINDOW_DOWNLOADS" text="Téléchargements"/>
 	<string id="WINDOW_UPLOADS" text="Envois"/>
 	<string id="WINDOW_LIBRARY" text="Bibliothèque"/>
@@ -3231,7 +3231,7 @@
 	<string id="20564" text="Démarrage du noyau réseau de Envy..."/>
 	<string id="20565" text="Le planificateur fonctionne actuellement en mode « limité à G2 ». Voulez-vous désactiver ce mode pour que tous les réseaux actifs restent connectés ?"/>
 	<string id="20566" text="Au bout de dix essais, Envy n'a pas réussi à configurer votre pare-feu ou routeur avec l'UPnP"/>
-	<string id="20570" text="Réception d'une requête de paquet d'accès mal formatée de %s, ignore."/>
+	<string id="20570" text="Paquet de résultats de requête mal formaté reçu de %s, ignoré."/>
 	<string id="20571" text="Réception d'une requête %s mal formatée de %s, ignore."/>
 	<string id="20572" text="Le voisin %s a fait suivre un paquet de TTL excessif, paquet dérivé (TTL=%i, Hops=%i)."/>
 	<!--string id="20573" text="Le voisin %s a fait suivre un paquet de TTL nul, on l'ignore."-->

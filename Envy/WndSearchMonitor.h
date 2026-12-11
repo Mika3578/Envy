@@ -68,6 +68,7 @@ protected:
 	bool MatchesIPFilter(const CQuerySearch* pSearch) const;
 	bool MatchesSchemaFilter(const CQuerySearch* pSearch) const;
 	bool MatchesWildcard(const CString& sText, const CString& sPattern) const;
+	BOOL GetItemEndpoint(int nItem, SOCKADDR_IN& pHost) const;
 	void ShowFilterDialog();
 	void ClearAllFilters();
 	void UpdateFilterStatus();
