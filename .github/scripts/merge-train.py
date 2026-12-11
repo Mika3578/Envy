@@ -34,8 +34,8 @@ ATTEST_MARKER = "<!-- merge-train-attestation -->"
 ATTEST_LINE = re.compile(r"^Runtime-(validated|not-needed|failed):[ \t]*([0-9a-f]{40})[ \t]*$", re.MULTILINE)
 HEAD_LINE = re.compile(r"^Head:[ \t]*([0-9a-f]{40})[ \t]*$", re.MULTILINE)
 KIND_LINE = re.compile(r"^Evidence-kind:[ \t]*(human|automated)[ \t]*$", re.MULTILINE)
-PROVENANCE_LINE = re.compile(r"^Provenance:[ \t]*(.+)[ \t]*$", re.MULTILINE)
-EVIDENCE_LINE = re.compile(r"^Evidence:[ \t]*(.+)[ \t]*$", re.MULTILINE)
+PROVENANCE_LINE = re.compile(r"^Provenance:[ \t]*([^\n]*)$", re.MULTILINE)
+EVIDENCE_LINE = re.compile(r"^Evidence:[ \t]*([^\n]*)$", re.MULTILINE)
 MIN_GIT_FOR_VERBATIM = (2, 40, 0)
 WINDOWS_BUILD_CONTEXTS = ("Build x64 Release", "Build Win32 Release")
 # Mergeable states that do not hide a required failure; required and
