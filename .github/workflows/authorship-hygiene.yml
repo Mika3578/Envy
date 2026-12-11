@@ -3,17 +3,20 @@ name: Authorship hygiene
 # Isolated from security.yml so secret scanning remains independently visible.
 #
 # Security model (keep in sync with docs/10_dev/agents-and-automation.md):
-# - Trigger is pull_request_target so the workflow YAML and GITHUB_TOKEN come
-#   from the base repository, not from fork PR heads.
+# - Trigger is pull_request. GitHub blocks pull_request_target by default on
+#   public repositories since 2026-12-02, and this scan needs no privilege:
+#   fork runs get a read-only token and no secrets.
+# - The workflow YAML comes from the PR, so this is a CI signal, not a trust
+#   gate: a PR that edits this file touches a governance path, and the
+#   maintainer reviews its final diff and runs the scanner before the squash.
 # - No actions/checkout of the PR workspace. A throwaway git repo fetches the
 #   base SHA and PR head refs as data only; nothing from the PR is executed.
 # - The scanner script is always loaded from the base SHA (GitHub Contents API)
-#   so a PR cannot replace its own authorship policy before merge.
+#   so a PR that leaves this workflow alone cannot replace its own policy.
 # - Permissions stay read-only. No secrets beyond GITHUB_TOKEN are used.
-# See: https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main, master, develop]
     types: [opened, synchronize, reopened, ready_for_review, edited]
 

@@ -17,7 +17,7 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -33,6 +33,8 @@ env:
 jobs:
   build:
     name: Build Release ${{ matrix.platform }}
+    permissions:
+      contents: read
     # windows-2025-vs2026 is the GA hosted image (since 2026-05-04) that
     # ships Visual Studio 2026 (v145 / MSVC 14.50). v145 is the only
     # supported toolset for this branch - a failure here is a real failure.
@@ -292,6 +294,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write # create or repair the draft GitHub Release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
