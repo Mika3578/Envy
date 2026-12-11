@@ -161,6 +161,25 @@ static bool test_non_isolated_guardrails_always_pass()
 	return IsolatedProfileMeetsLiveTestGuardrails(false, ISOLATED_PROFILE_DEFAULT_REGISTRY_ROOT);
 }
 
+static bool test_guardrails_fail_live_registry_root()
+{
+	return !IsolatedProfileMeetsLiveTestGuardrails(true, ISOLATED_PROFILE_DEFAULT_REGISTRY_ROOT) &&
+	       !IsolatedProfileRegistryRootIsIsolated(ISOLATED_PROFILE_DEFAULT_REGISTRY_ROOT);
+}
+
+static bool test_guardrails_fail_null_registry_root()
+{
+	return !IsolatedProfileMeetsLiveTestGuardrails(true, nullptr) &&
+	       !IsolatedProfileRegistryRootIsIsolated(nullptr);
+}
+
+static bool test_guardrails_fail_isolated_prefix_without_id()
+{
+	constexpr wchar_t kPrefixOnly[] = L"Software\\Envy\\Isolated\\";
+	return !IsolatedProfileMeetsLiveTestGuardrails(true, kPrefixOnly) &&
+	       !IsolatedProfileRegistryRootIsIsolated(kPrefixOnly);
+}
+
 static bool test_profile_overlong_equals_path_errors()
 {
 	const std::wstring arg = L"profile=" + std::wstring( ISOLATED_PROFILE_PATH_MAX, L'x' );
@@ -187,6 +206,9 @@ void register_isolated_profile_policy_tests(TestSuite& suite)
 	suite.add_test("isolated_profile_skip_plugin_register", test_isolated_skips_plugin_dll_registration);
 	suite.add_test("isolated_profile_live_test_guardrails", test_isolated_live_test_guardrails_on_ready_profile);
 	suite.add_test("isolated_profile_guardrails_inactive", test_non_isolated_guardrails_always_pass);
+	suite.add_test("isolated_profile_guardrails_fail_live_root", test_guardrails_fail_live_registry_root);
+	suite.add_test("isolated_profile_guardrails_fail_null_root", test_guardrails_fail_null_registry_root);
+	suite.add_test("isolated_profile_guardrails_fail_prefix_only", test_guardrails_fail_isolated_prefix_without_id);
 	suite.add_test( "isolated_profile_overlong_equals_path", test_profile_overlong_equals_path_errors );
 }
 
