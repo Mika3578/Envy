@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "python .cursor/hooks/guard-shell.py",
+        "timeout": 20,
+        "failClosed": false
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": "python .cursor/hooks/guard-read.py",
+        "timeout": 10,
+        "failClosed": false
+      }
+    ]
+  }
+}
