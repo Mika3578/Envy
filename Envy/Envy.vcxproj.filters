@@ -2090,6 +2090,12 @@
     <ClInclude Include="KadPublishWire.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="SearchFilterMask.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="MagnetBuilder.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="EnvyThreadPolicy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -3046,5 +3052,8 @@
     <CustomBuild Include="Res\Browser.htm">
       <Filter>Resource Files</Filter>
     </CustomBuild>
+<ClInclude Include="UploadQueueLockOrder.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>
