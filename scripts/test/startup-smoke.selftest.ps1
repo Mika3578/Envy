@@ -48,7 +48,7 @@ $monitor.dns = $true
 $monitor.dns_was_enabled = $false
 $monitor.wfp = $true
 $monitor.wfp_previous = 'No Auditing'
-function Get-WinEvent { throw 'fixture read error' }
+function Get-SmokeEvents { throw 'fixture read error' }
 $null = Get-RunOutbound @{ pid = 123; started = Get-Date }
 Assert-Equal $readable.dns $false 'unavailable DNS evidence'
 Assert-Equal $readable.wfp $false 'unavailable audit evidence'
@@ -59,23 +59,24 @@ Assert-Equal (Get-ScenarioResult $true 'PASS') 'FAIL' 'cleanup error vetoes succ
 & {
 	$createdRules = @(@{ Name = 'outbound-only' })
 	$script:removed = ''
-	function Remove-NetFirewallRule { param($Name) $script:removed = $Name }
+	function Remove-SmokeFirewallRule { param($Name) $script:removed = $Name }
 	Remove-SmokeRules
 	Assert-Equal $script:removed 'outbound-only' 'partial firewall setup'
-	$regRoot = 'fixture'
-	$tag = 'ours'
-	function Get-ItemPropertyValue { return 'other' }
-	function Remove-Item { $script:removed = 'unexpected' }
-	$ownsProfile = $false
-	Remove-SmokeProfile
-	$ownsProfile = $true
-	Remove-SmokeProfile
-	Assert-Equal $script:removed 'outbound-only' 'unowned profiles left intact'
 }
 
 $dir = Join-Path ([IO.Path]::GetTempPath()) "envy-evidence-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $dir | Out-Null
 try {
+	$regRoot = Join-Path $dir 'fixture'
+	New-Item -ItemType Directory -Path $regRoot | Out-Null
+	$tag = 'ours'
+	function Get-SmokeProfileOwner { return 'other' }
+	$ownsProfile = $false
+	Remove-SmokeProfile
+	$ownsProfile = $true
+	Remove-SmokeProfile
+	Assert-Equal (Test-Path -LiteralPath $regRoot) $true 'unowned profiles left intact'
+
 	$cache = Join-Path $dir 'HostCache.dat'
 	Assert-Equal (Test-SavedCache $cache) $false 'missing host cache'
 	[IO.File]::WriteAllText($cache, '')

@@ -392,9 +392,13 @@ function Get-EventField([object] $Record, [string] $Name) {
 	return $field.'#text'
 }
 
+function Get-SmokeEvents([hashtable] $Filter) {
+	Get-WinEvent -FilterHashtable $Filter -ErrorAction Stop
+}
+
 function Read-SmokeEvents([hashtable] $Filter, [string] $Source) {
 	try {
-		Get-WinEvent -FilterHashtable $Filter -ErrorAction Stop
+		Get-SmokeEvents $Filter
 	} catch {
 		# An empty query is the expected result for offline startup.
 		if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound,*') {
@@ -627,18 +631,26 @@ function Test-SavedCache([string] $Path) {
 	return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-Item -LiteralPath $Path).Length -gt 0
 }
 
+function Get-SmokeProfileOwner {
+	Get-ItemPropertyValue -LiteralPath $regRoot -Name SmokeOwner
+}
+
 function Remove-SmokeProfile {
 	if (-not $ownsProfile) { return }
 	try {
-		if ((Get-ItemPropertyValue -LiteralPath $regRoot -Name SmokeOwner) -ne $tag -or
+		if ((Get-SmokeProfileOwner) -ne $tag -or
 			(Get-Process -Name Envy -ErrorAction SilentlyContinue)) { throw 'Profile ownership is uncertain. Leaving the key intact.' }
 		Remove-Item -LiteralPath $regRoot -Recurse -Force
 	} catch { Add-Check 'profile cleanup' 'FAIL' $_.Exception.Message }
 }
 
+function Remove-SmokeFirewallRule([string] $Name) {
+	Remove-NetFirewallRule -Name $Name -ErrorAction Stop
+}
+
 function Remove-SmokeRules {
 	foreach ($rule in $createdRules) {
-		try { Remove-NetFirewallRule -Name $rule.Name -ErrorAction Stop }
+		try { Remove-SmokeFirewallRule $rule.Name }
 		catch { Add-Check 'firewall cleanup' 'FAIL' $_.Exception.Message }
 	}
 }
