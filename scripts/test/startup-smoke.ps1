@@ -55,10 +55,10 @@ param(
 	[Parameter(Mandatory)] [ValidateSet('x64', 'Win32')] [string] $Platform,
 	[Parameter(Mandatory)] [string] $ReportPath,
 	[int] $StartupTimeoutSec = 90,
-	[int] $RunSeconds = 15,
+	[ValidateRange(1, [int]::MaxValue)] [int] $RunSeconds = 15,
 	[int] $CloseTimeoutSec = 90,
 	[ValidateSet('fresh', 'legacy-update-profile', 'private-torrent-lsd')] [string] $Scenario = 'fresh',
-	[int] $LsdSeconds = 150,
+	[ValidateRange(1, [int]::MaxValue)] [int] $LsdSeconds = 150,
 	[string] $ForbiddenHostPattern = '(^|\.)(getenvy\.com|sf\.net|sourceforge\.net)$|^raw\.githubusercontent\.com$',
 	[switch] $KeepProfile
 )
@@ -73,7 +73,6 @@ $appDataProfile = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'E
 $checks = [System.Collections.Generic.List[object]]::new()
 $runs = [System.Collections.Generic.List[object]]::new()
 $started = [System.Collections.Generic.List[Diagnostics.Process]]::new()
-$script:logOffset = 0
 $lsdScenario = $Scenario -eq 'private-torrent-lsd'
 $lsdCheck = 'private torrent ignores LSD peers'
 
@@ -149,15 +148,21 @@ function New-LsdAnnounce([string] $InfoHash, [int] $Port) {
 
 # Accept one pending connection and read what the client sends first. A
 # tracker request gets an empty peer list; a peer gets nothing and is closed.
-function Receive-LoopbackConnection([Net.Sockets.TcpListener] $Listener, [bool] $Tracker) {
+function Get-LsdTimeout([Diagnostics.Stopwatch] $Clock, [int] $Limit) {
+	return [int][Math]::Clamp(([long]$LsdSeconds * 1000 - $Clock.ElapsedMilliseconds), 0L, [long]$Limit)
+}
+
+function Receive-LoopbackConnection([Net.Sockets.TcpListener] $Listener, [bool] $Tracker, [Diagnostics.Stopwatch] $Clock) {
 	$client = $Listener.AcceptTcpClient()
 	try {
 		$stream = $client.GetStream()
-		$stream.ReadTimeout = 3000
 		$buffer = [byte[]]::new(4096)
 		$count = 0
 		try {
 			while ($count -lt $buffer.Length) {
+				$remaining = Get-LsdTimeout $Clock 3000
+				if ($remaining -eq 0) { break }
+				$stream.ReadTimeout = $remaining
 				$read = $stream.Read($buffer, $count, $buffer.Length - $count)
 				if ($read -le 0) { break }
 				$count += $read
@@ -170,7 +175,11 @@ function Receive-LoopbackConnection([Net.Sockets.TcpListener] $Listener, [bool] 
 		if ($Tracker) {
 			$body = 'd8:completei0e10:incompletei0e8:intervali1800e5:peers0:e'
 			$reply = $ascii.GetBytes("HTTP/1.0 200 OK`r`nContent-Type: text/plain`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n$body")
-			try { $stream.Write($reply, 0, $reply.Length) } catch { }
+			$remaining = Get-LsdTimeout $Clock 3000
+			if ($remaining -gt 0) {
+				$stream.WriteTimeout = $remaining
+				try { $stream.Write($reply, 0, $reply.Length) } catch { }
+			}
 			$line = ($ascii.GetString($buffer, 0, $count) -split "`r`n")[0]
 			return ($line -replace '(?<=[?&]peer_id=)[^&\s]*', '...')
 		}
@@ -202,7 +211,9 @@ function Invoke-LsdProbe([Diagnostics.Process] $Process) {
 		while ($clock.Elapsed.TotalSeconds -lt $LsdSeconds -and -not $Process.HasExited) {
 			$now = $clock.Elapsed.TotalSeconds
 			if ($publicTorrent.tracker_requests.Count -eq 0 -and $now -ge $nextOpen) {
-				$lsd.public_opens += "DDE $([EnvySmoke.Dde]::Execute('Envy', 'ENVYFORMAT', $publicTorrent.path, 10000)) at $([math]::Round($now)) s"
+				$remaining = Get-LsdTimeout $clock 10000
+				if ($remaining -eq 0) { break }
+				$lsd.public_opens += "DDE $([EnvySmoke.Dde]::Execute('Envy', 'ENVYFORMAT', $publicTorrent.path, $remaining)) at $([math]::Round($now)) s"
 				$nextOpen = $now + 20
 			}
 			if ($now -ge $nextAnnounce) {
@@ -215,12 +226,16 @@ function Invoke-LsdProbe([Diagnostics.Process] $Process) {
 			}
 			foreach ($kind in 'private', 'public') {
 				$torrent = $lsd.torrents[$kind]
-				while ($lsdListeners["$kind-tracker"].Pending()) { $torrent.tracker_requests.Add((Receive-LoopbackConnection $lsdListeners["$kind-tracker"] $true)) }
-				while ($lsdListeners["$kind-peer"].Pending()) { $torrent.peer_connections.Add("$([math]::Round($clock.Elapsed.TotalSeconds)) s: " + (Receive-LoopbackConnection $lsdListeners["$kind-peer"] $false)) }
+				while ($clock.Elapsed.TotalSeconds -lt $LsdSeconds -and $lsdListeners["$kind-tracker"].Pending()) {
+					$torrent.tracker_requests.Add((Receive-LoopbackConnection $lsdListeners["$kind-tracker"] $true $clock))
+				}
+				while ($clock.Elapsed.TotalSeconds -lt $LsdSeconds -and $lsdListeners["$kind-peer"].Pending()) {
+					$torrent.peer_connections.Add("$([math]::Round($clock.Elapsed.TotalSeconds)) s: " + (Receive-LoopbackConnection $lsdListeners["$kind-peer"] $false $clock))
+				}
 			}
 			if ($null -eq $publicAt -and $publicTorrent.peer_connections.Count) { $publicAt = $clock.Elapsed.TotalSeconds }
 			if ($null -ne $publicAt -and ($privateTorrent.peer_connections.Count -or $clock.Elapsed.TotalSeconds -ge $publicAt + 30)) { break }
-			Start-Sleep -Milliseconds 200
+			Start-Sleep -Milliseconds (Get-LsdTimeout $clock 200)
 		}
 	} finally {
 		$udp.Dispose()
@@ -335,23 +350,39 @@ function Test-Responsive([IntPtr] $Handle) {
 
 function Enable-OutboundMonitoring {
 	$state = (wevtutil gl $dnsLog 2>$null) -join "`n"
-	$monitor.dns_was_enabled = $state -match 'enabled:\s*true'
-	wevtutil sl $dnsLog /e:true 2>$null | Out-Null
-	$monitor.dns = $LASTEXITCODE -eq 0
+	if ($LASTEXITCODE -eq 0 -and $state -match '(?m)^\s*enabled:\s*(true|false)\s*$') {
+		$monitor.dns_was_enabled = $Matches[1] -eq 'true'
+		$monitor.dns = $monitor.dns_was_enabled
+		if (-not $monitor.dns) {
+			wevtutil sl $dnsLog /e:true 2>$null | Out-Null
+			$monitor.dns = $LASTEXITCODE -eq 0
+		}
+	}
 	$previous = auditpol /get "/subcategory:$wfpSubcategory" /r 2>$null
 	if ($LASTEXITCODE -eq 0) {
-		$monitor.wfp_previous = ($previous | ConvertFrom-Csv | Select-Object -First 1).'Inclusion Setting'
-		auditpol /set "/subcategory:$wfpSubcategory" /success:enable /failure:enable 2>$null | Out-Null
-		$monitor.wfp = $LASTEXITCODE -eq 0
+		$setting = $previous | ConvertFrom-Csv | Select-Object -First 1 -ExpandProperty 'Inclusion Setting' -ErrorAction SilentlyContinue
+		if ($setting -in 'No Auditing', 'Success', 'Failure', 'Success and Failure') {
+			$monitor.wfp_previous = $setting
+			auditpol /set "/subcategory:$wfpSubcategory" /success:enable /failure:enable 2>$null | Out-Null
+			$monitor.wfp = $LASTEXITCODE -eq 0
+		}
 	}
 }
 
 function Restore-OutboundMonitoring {
-	if ($monitor.dns -and -not $monitor.dns_was_enabled) { wevtutil sl $dnsLog /e:false 2>$null | Out-Null }
+	if ($monitor.dns -and -not $monitor.dns_was_enabled) {
+		try {
+			wevtutil sl $dnsLog /e:false 2>$null | Out-Null
+			if ($LASTEXITCODE -ne 0) { throw "wevtutil exited with $LASTEXITCODE" }
+		} catch { Add-Check 'restore DNS log' 'FAIL' $_.Exception.Message }
+	}
 	if ($monitor.wfp -and $null -ne $monitor.wfp_previous) {
 		$success = if ($monitor.wfp_previous -match 'Success') { 'enable' } else { 'disable' }
 		$failure = if ($monitor.wfp_previous -match 'Failure') { 'enable' } else { 'disable' }
-		auditpol /set "/subcategory:$wfpSubcategory" "/success:$success" "/failure:$failure" 2>$null | Out-Null
+		try {
+			auditpol /set "/subcategory:$wfpSubcategory" "/success:$success" "/failure:$failure" 2>$null | Out-Null
+			if ($LASTEXITCODE -ne 0) { throw "auditpol exited with $LASTEXITCODE" }
+		} catch { Add-Check 'restore audit policy' 'FAIL' $_.Exception.Message }
 	}
 }
 
@@ -361,18 +392,35 @@ function Get-EventField([object] $Record, [string] $Name) {
 	return $field.'#text'
 }
 
+function Read-SmokeEvents([hashtable] $Filter, [string] $Source) {
+	try {
+		Get-WinEvent -FilterHashtable $Filter -ErrorAction Stop
+	} catch {
+		# An empty query is the expected result for offline startup.
+		if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound,*') {
+			# Setup flags also control restoration, so keep read status separate.
+			$script:readable[$Source] = $false
+			Add-Check "read $Source events" 'FAIL' $_.Exception.Message
+		}
+	}
+}
+
 # Names resolved by and connections attempted by one run of the tested process.
 function Get-RunOutbound([object] $RunInfo) {
+	$script:readable = @{ dns = $monitor.dns; wfp = $monitor.wfp }
 	$out = [ordered]@{ dns = @(); connections = @() }
-	if ($null -eq $RunInfo -or $null -eq $RunInfo.pid) { return $out }
+	if ($null -eq $RunInfo -or $null -eq $RunInfo.pid) {
+		$script:readable = @{ dns = $false; wfp = $false }
+		return $out
+	}
 	if ($monitor.dns) {
-		$events = @(Get-WinEvent -FilterHashtable @{ LogName = $dnsLog; Id = 3006; StartTime = $RunInfo.started } -ErrorAction SilentlyContinue |
+		$events = @(Read-SmokeEvents @{ LogName = $dnsLog; Id = 3006; StartTime = $RunInfo.started } 'dns' |
 			Where-Object { $_.ProcessId -eq $RunInfo.pid })
 		$out.dns = @($events | ForEach-Object { Get-EventField $_ 'QueryName' } | Where-Object { $_ } |
 			ForEach-Object { $_.TrimEnd('.').ToLowerInvariant() } | Sort-Object -Unique)
 	}
 	if ($monitor.wfp) {
-		$events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 5156, 5157; StartTime = $RunInfo.started } -ErrorAction SilentlyContinue |
+		$events = @(Read-SmokeEvents @{ LogName = 'Security'; Id = 5156, 5157; StartTime = $RunInfo.started } 'wfp' |
 			Where-Object { "$(Get-EventField $_ 'ProcessID')" -eq "$($RunInfo.pid)" })
 		$out.connections = @($events | ForEach-Object {
 			'{0} {1} {2} {3}:{4}' -f $(if ($_.Id -eq 5156) { 'permitted' } else { 'blocked' }),
@@ -399,10 +447,11 @@ function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 		Add-Check "run $Run debug log" 'FAIL' "no $log (DebugLog = 1)"
 		return
 	}
-	# Envy appends to one log: look only at the lines of this run.
-	$all = @(Get-Content -LiteralPath $log)
-	$lines = @($all | Select-Object -Skip $script:logOffset)
-	$script:logOffset = $all.Count
+	# Each run starts with a fresh log. Include the rotated file, if any.
+	$lines = @(
+		if (Test-Path -LiteralPath "$log.old") { Get-Content -LiteralPath "$log.old" }
+		Get-Content -LiteralPath $log
+	)
 	$fatal = @($lines | Select-String -Pattern 'access violation|unhandled exception')
 	Add-Check "run $Run debug log" ($(if ($lines.Count -gt 0 -and $fatal.Count -eq 0) { 'PASS' } else { 'FAIL' })) "$($lines.Count) line(s), $($fatal.Count) access-violation or unhandled-exception line(s)"
 	$forbidden = @($lines | Select-String -Pattern $forbiddenPattern)
@@ -417,19 +466,19 @@ function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 	$report.outbound.runs += [ordered]@{ run = $Run; dns = $outbound.dns; log_hosts = $logHosts; connections = $outbound.connections }
 	$hosts = @(@($outbound.dns) + $logHosts | Sort-Object -Unique)
 	$bad = @($hosts | Where-Object { $_ -match $ForbiddenHostPattern })
-	Add-Check "run $Run no legacy privacy hosts" ($(if ($bad.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($bad.Count) { "contacted: $($bad -join ', ')" } else { 'none matches the forbidden list' })
+	Add-Check "run $Run no legacy privacy hosts" ($(if ($bad.Count) { 'FAIL' } elseif ($readable.dns) { 'PASS' } else { 'NOT_RUN' })) $(if ($bad.Count) { "contacted: $($bad -join ', ')" } else { 'none matches the forbidden list' })
 	$externalLogHosts = @($logHosts | Where-Object { -not (Test-IsLocalDnsName $_) -and $_ -notmatch '^127\.\d+\.\d+\.\d+$' })
 	Add-Check "run $Run no logged external URL host" ($(if ($externalLogHosts.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($externalLogHosts.Count) { $externalLogHosts -join ', ' } else { 'none outside loopback or localhost' })
 
 	$offLoop = @()
 	$offLoopDetail = 'needs the firewall rule and the Filtering Platform audit (elevated session)'
-	if ($ruleAdded -and $monitor.wfp) {
+	if ($ruleAdded -and $readable.wfp) {
 		$offLoop = @($outbound.connections | Where-Object { -not (Test-ConnectionIsLoopback $_) })
 		$offLoopDetail = if ($offLoop.Count) { "attempts: $($offLoop -join '; ')" } else { 'only loopback connection attempts recorded' }
 	}
-	Add-Check "run $Run no off-loopback attempts" $(if (-not $ruleAdded -or -not $monitor.wfp) { 'NOT_RUN' } elseif ($offLoop.Count -eq 0) { 'PASS' } else { 'FAIL' }) $offLoopDetail
+	Add-Check "run $Run no off-loopback attempts" $(if (-not $ruleAdded -or -not $readable.wfp) { 'NOT_RUN' } elseif ($offLoop.Count -eq 0) { 'PASS' } else { 'FAIL' }) $offLoopDetail
 
-	if (-not $monitor.dns) {
+	if (-not $readable.dns) {
 		Add-Check "run $Run deny-by-default DNS" 'NOT_RUN' 'DNS-Client operational log unavailable'
 	} elseif (-not $lsdScenario) {
 		$dnsCount = @($outbound.dns).Count
@@ -437,14 +486,13 @@ function Test-EnvyLog([int] $Run, [string] $DataDir, [object] $RunInfo) {
 		Add-Check "run $Run deny-by-default DNS" ($(if ($dnsCount -eq 0) { 'PASS' } else { 'FAIL' })) $dnsDetail
 	} else {
 		$foreignDns = @($outbound.dns | Where-Object { -not (Test-IsLocalDnsName $_) })
-		$fqdnDns = @($foreignDns | Where-Object { $_ -match '\.' })
-		$labelDns = @($foreignDns | Where-Object { $_ -notmatch '\.' })
-		if ($fqdnDns.Count -gt 0) {
-			Add-Check "run $Run deny-by-default DNS" 'FAIL' "resolved FQDN(s): $($fqdnDns -join ', ')"
-		} elseif ($labelDns.Count -gt 0 -and $discoveryLines.Count -eq 0 -and $ruleAdded -and $monitor.wfp -and $offLoop.Count -eq 0) {
-			Add-Check "run $Run deny-by-default DNS" 'PASS' "only unqualified hostname lookup during Network.Connect ($($labelDns -join ', ')); no FQDN and no off-loopback attempts"
-		} elseif ($labelDns.Count -gt 0) {
-			Add-Check "run $Run deny-by-default DNS" 'NOT_RUN' "unqualified hostname lookup during Network.Connect ($($labelDns -join ', ')); off-loopback isolation inconclusive"
+		$unexpected = @($foreignDns | Where-Object { $_ -match '\.' -or $_ -ne [Net.Dns]::GetHostName() })
+		if ($unexpected.Count) {
+			Add-Check "run $Run deny-by-default DNS" 'FAIL' "unexpected DNS lookup(s): $($unexpected -join ', ')"
+		} elseif ($foreignDns.Count -and $discoveryLines.Count -eq 0 -and $ruleAdded -and $readable.wfp -and $offLoop.Count -eq 0) {
+			Add-Check "run $Run deny-by-default DNS" 'PASS' 'only the runner hostname was resolved, with no off-loopback attempts'
+		} elseif ($foreignDns.Count) {
+			Add-Check "run $Run deny-by-default DNS" 'NOT_RUN' 'runner hostname resolved, off-loopback isolation inconclusive'
 		} else {
 			Add-Check "run $Run deny-by-default DNS" 'PASS' 'no external FQDN DNS query attributed to the tested process'
 		}
@@ -569,25 +617,51 @@ function Invoke-EnvyRun([int] $Index, [string] $Exe, [string] $WorkDir, [string[
 	return $run
 }
 
-# --- Refuse anything but a fresh profile -------------------------------------
-$source = (Resolve-Path -LiteralPath $PortableDir).Path
-if (-not (Test-Path -LiteralPath (Join-Path $source 'Envy.exe'))) { throw "Envy.exe not found in $source" }
-if (Test-Path -LiteralPath $regRoot) { throw "Refusing to run: $regRoot exists. Use a fresh machine or CI runner; this test never touches an existing Envy profile." }
-if (Test-Path -LiteralPath $appDataProfile) { throw "Refusing to run: $appDataProfile exists." }
-if (Get-Process -Name Envy -ErrorAction SilentlyContinue) { throw 'Refusing to run: an Envy process is already running.' }
+function Assert-FreshProfile {
+	if (Test-Path -LiteralPath $regRoot) { throw 'Refusing to run with an existing registry profile.' }
+	if (Test-Path -LiteralPath $appDataProfile) { throw 'Refusing to run with an existing application data profile.' }
+	if (Get-Process -Name Envy -ErrorAction SilentlyContinue) { throw 'Refusing to run while Envy is running.' }
+}
+
+function Test-SavedCache([string] $Path) {
+	return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-Item -LiteralPath $Path).Length -gt 0
+}
+
+function Remove-SmokeProfile {
+	if (-not $ownsProfile) { return }
+	try {
+		if ((Get-ItemPropertyValue -LiteralPath $regRoot -Name SmokeOwner) -ne $tag -or
+			(Get-Process -Name Envy -ErrorAction SilentlyContinue)) { throw 'Profile ownership is uncertain. Leaving the key intact.' }
+		Remove-Item -LiteralPath $regRoot -Recurse -Force
+	} catch { Add-Check 'profile cleanup' 'FAIL' $_.Exception.Message }
+}
+
+function Remove-SmokeRules {
+	foreach ($rule in $createdRules) {
+		try { Remove-NetFirewallRule -Name $rule.Name -ErrorAction Stop }
+		catch { Add-Check 'firewall cleanup' 'FAIL' $_.Exception.Message }
+	}
+}
+
+function Get-ScenarioResult([bool] $Complete, [string] $Shutdown) {
+	if (-not $Complete -or $Shutdown -ne 'PASS' -or @($checks | Where-Object result -eq 'FAIL').Count) { return 'FAIL' }
+	if ($lsdScenario -and -not @($checks | Where-Object { $_.name -eq $lsdCheck -and $_.result -eq 'PASS' })) { return 'NOT_RUN' }
+	return 'PASS'
+}
 
 $scratchRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
-$tag = [Guid]::NewGuid().ToString('N').Substring(0, 8)
+$tag = [Guid]::NewGuid().ToString('N')
 $work = Join-Path $scratchRoot ("envy-smoke-{0}-{1}" -f $Platform, $tag)
 $ruleName = "envy-startup-smoke-$tag"
 $ruleAdded = $false
-Copy-Item -LiteralPath $source -Destination $work -Recurse
-$exe = Join-Path $work 'Envy.exe'
-$shipped = @(Get-ChildItem -LiteralPath $work -Filter *.dll -File -Recurse | ForEach-Object { $_.Name.ToLowerInvariant() } | Sort-Object -Unique)
+$createdRules = @()
+$ownsWork = $false
+$ownsProfile = $false
+$completed = $false
 $report = [ordered]@{
 	tool = 'scripts/test/startup-smoke.ps1'
 	platform = $Platform
-	runtime_sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+	runtime_sha256 = $null
 	started_utc = [DateTime]::UtcNow.ToString('o')
 	result = 'FAIL'
 	checks = $checks
@@ -602,6 +676,17 @@ $lsdListeners = @{}
 if ($lsdScenario) { $report.lsd = $lsd }
 
 try {
+	$source = (Resolve-Path -LiteralPath $PortableDir).Path
+	Assert-FreshProfile
+	New-Item -ItemType Directory -Path $work | Out-Null
+	$ownsWork = $true
+	Get-ChildItem -LiteralPath $source -Force | Copy-Item -Destination $work -Recurse
+	$exe = Join-Path $work 'Envy.exe'
+	$report.runtime_sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+	$shipped = @(Get-ChildItem -LiteralPath $work -Filter *.dll -File -Recurse | ForEach-Object { $_.Name.ToLowerInvariant() } | Sort-Object -Unique)
+	$dataDir = Join-Path $work 'Data'
+	$cache = Join-Path $dataDir 'HostCache.dat'
+	if (Test-Path -LiteralPath $cache) { throw 'Portable tree already contains a host cache.' }
 	# Offline, dialog-free first start: ordinary settings, written as DWORDs
 	# the way CRegistry stores booleans.
 	$seed = @(
@@ -660,6 +745,11 @@ try {
 			@('Downloads', 'TorrentPath', (Join-Path $lsdDir 'Torrents'))
 		)
 	}
+	# Staging can take time. Claim a fresh key without overwriting an existing one.
+	Assert-FreshProfile
+	New-Item -Path $regRoot -ErrorAction Stop | Out-Null
+	New-ItemProperty -LiteralPath $regRoot -Name SmokeOwner -PropertyType String -Value $tag | Out-Null
+	$ownsProfile = $true
 	foreach ($s in $seed) { if ($s[2] -is [string]) { Set-EnvyString $s[0] $s[1] $s[2] } else { Set-EnvyDword $s[0] $s[1] $s[2] } }
 	$unseeded = @($seed | Where-Object { (Get-EnvyValue $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[0])\$($_[1])" })
 	Add-Check 'test profile seeded' ($(if ($unseeded.Count -eq 0) { 'PASS' } else { 'FAIL' })) $(if ($unseeded.Count) { "not stored: $($unseeded -join ', ')" } else { "$($seed.Count) offline, dialog-free settings stored" })
@@ -671,7 +761,7 @@ try {
 		# The LSD scenario talks to Envy over the loopback only.
 		$remote = if ($lsdScenario) { @('1.0.0.0-126.255.255.255', '128.0.0.0-255.255.255.255', '::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff') } else { @('Any') }
 		foreach ($direction in 'Outbound', 'Inbound') {
-			New-NetFirewallRule -DisplayName $ruleName -Direction $direction -Program $exe -RemoteAddress $remote -Action Block | Out-Null
+			$createdRules += New-NetFirewallRule -DisplayName $ruleName -Direction $direction -Program $exe -RemoteAddress $remote -Action Block
 		}
 		$ruleAdded = $true
 		Add-Check 'network blocked for the tested Envy.exe' 'PASS' ("firewall rule $ruleName blocks it in both directions{0} (DNS goes through the system resolver)" -f $(if ($lsdScenario) { ' for every non-loopback address' } else { '' }))
@@ -683,7 +773,6 @@ try {
 
 	# Never start Envy on a profile that might connect or show first-run dialogs.
 	if ($unseeded.Count -eq 0) {
-		$dataDir = Join-Path $work 'Data'
 		if ($lsdScenario) {
 			$runs.Add((Invoke-EnvyRun 1 $exe $work $shipped @("`"$($lsd.torrents['private'].path)`"") { param($p) Invoke-LsdProbe $p }))
 			Add-LsdCheck
@@ -692,6 +781,8 @@ try {
 		}
 		$firstFiles = @(if (Test-Path -LiteralPath $dataDir) { Get-ChildItem -LiteralPath $dataDir -File | ForEach-Object { $_.Name } | Sort-Object })
 		$report.data_files = $firstFiles
+		$savedCache = Test-SavedCache $cache
+		Add-Check 'host cache saved by Envy' $(if ($savedCache) { 'PASS' } else { 'FAIL' }) 'expected a new, non-empty HostCache.dat after run 1'
 		$smart = Get-EnvyValue 'Settings' 'SmartVersion'
 		Add-Check 'settings saved by Envy' ($(if ($null -ne $smart) { 'PASS' } else { 'FAIL' })) "Settings\SmartVersion = $smart after run 1"
 		Test-EnvyLog 1 $dataDir $runs[0]
@@ -700,34 +791,46 @@ try {
 			Add-Check 'legacy update check turned off' ($(if ($update -eq 0) { 'PASS' } else { 'FAIL' })) "VersionCheck\UpdateCheck = $update after run 1 (seeded 1, expected 0)"
 		}
 
+		# Keep run 1 evidence outside Data so rotation cannot hide run 2 lines.
+		foreach ($name in 'Envy.log', 'Envy.log.old') {
+			$previousLog = Join-Path $dataDir $name
+			if (Test-Path -LiteralPath $previousLog) {
+				Move-Item -LiteralPath $previousLog -Destination ([IO.Path]::ChangeExtension($ReportPath, "run1.$name"))
+			}
+		}
 		$runs.Add((Invoke-EnvyRun 2 $exe $work $shipped))
 		Test-EnvyLog 2 $dataDir $runs[1]
 		$auto = Get-EnvyValue 'Connection' 'AutoConnect'
 		$secondFiles = @(if (Test-Path -LiteralPath $dataDir) { Get-ChildItem -LiteralPath $dataDir -File | ForEach-Object { $_.Name } })
-		$lost = @($firstFiles | Where-Object { $secondFiles -notcontains $_ })
-		$persisted = ($auto -eq 0) -and ($lost.Count -eq 0)
+		$lost = @($firstFiles | Where-Object { $_ -notin 'Envy.log', 'Envy.log.old' -and $secondFiles -notcontains $_ })
+		$persisted = ($auto -eq 0) -and ($lost.Count -eq 0) -and $savedCache -and (Test-SavedCache $cache)
 		Add-Check 'settings and data persist across restart' ($(if ($persisted) { 'PASS' } else { 'FAIL' })) "AutoConnect = $auto; $($firstFiles.Count) data file(s) from run 1, $($lost.Count) missing after run 2"
 		$log = Join-Path $dataDir 'Envy.log'
 		if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination ([IO.Path]::ChangeExtension($ReportPath, '.envy.log')) -Force }
+		$completed = $true
 	}
+}
+catch {
+	Add-Check 'scenario execution' 'FAIL' $_.Exception.Message
 }
 finally {
 	foreach ($process in $started) { Stop-SmokeProcess $process }
 	foreach ($listener in $lsdListeners.Values) { $listener.Stop() }
-	if ($ruleAdded) { Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue }
+	Remove-SmokeRules
 	Restore-OutboundMonitoring
 	if (-not $KeepProfile) {
-		Remove-Item -LiteralPath $regRoot -Recurse -Force -ErrorAction SilentlyContinue
-		Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+		Remove-SmokeProfile
+		if ($ownsWork) {
+			try { Remove-Item -LiteralPath $work -Recurse -Force }
+			catch { Add-Check 'working directory cleanup' 'FAIL' $_.Exception.Message }
+		}
 	}
 	$failed = @($checks | Where-Object { $_.result -eq 'FAIL' })
 	$closeChecks = @($checks | Where-Object { $_.name -like 'run * clean close' })
 	$shutdownFailures = @($failed | Where-Object { $_.name -like 'run * clean close' -or
 		$_.name -like 'run * clean-shutdown flag' -or $_.name -in @('forced termination', 'process cleanup') })
 	$report.shutdown_result = if ($shutdownFailures.Count) { 'FAIL' } elseif ($closeChecks.Count -eq 2) { 'PASS' } else { 'NOT_RUN' }
-	$report.result = if ($checks.Count -gt 0 -and $failed.Count -eq 0) { 'PASS' } else { 'FAIL' }
-	# The LSD scenario passes only on its own verdict.
-	if ($lsdScenario -and $report.result -eq 'PASS' -and -not @($checks | Where-Object { $_.name -eq $lsdCheck -and $_.result -eq 'PASS' })) { $report.result = 'NOT_RUN' }
+	$report.result = Get-ScenarioResult $completed $report.shutdown_result
 	$report.finished_utc = [DateTime]::UtcNow.ToString('o')
 	$report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ReportPath -Encoding utf8
 	if ($env:GITHUB_STEP_SUMMARY) {

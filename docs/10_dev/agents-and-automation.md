@@ -93,11 +93,22 @@ public torrent must connect and the private one must announce to its
 loopback tracker, or the result is NOT_RUN (`startup-smoke-private-lsd.json`).
 
 Use the small `startup-smoke-evidence-<platform>-Release` artifact to inspect
-the provenance manifest and scenario JSON reports. The release artifact also
+the provenance manifest and scenario JSON reports. The separate
+`envytests-log-<platform>-<configuration>` artifact captures test output even
+when the suite fails. The release artifact also
 contains the reports and the runtime and setup binaries used to verify their
 SHA-256 digests.
 
-It refuses to run where a real Envy profile exists. A PASS proves startup and
+Run `pwsh scripts/test/startup-smoke.selftest.ps1` for offline fixtures.
+The smoke test checks for an existing profile again after staging and only
+removes a key with its own marker when Envy is no longer running. Preflight
+refusals, incomplete scenarios, event read errors and failed restoration are
+failures. Only a successful invocation can supply a passing report. Both
+starts must close cleanly, with a new nonempty `HostCache.dat` after the first
+run and a nonempty file after restart. Each run has its own log, including
+rotation. The LSD exception covers only the runner's own unqualified name.
+
+A PASS proves startup and
 shutdown, and for the third run that one discovery source stays closed to a
 private torrent; it covers no other network or protocol behavior and never
 replaces a runtime attestation. Retention is seven days for PR binaries.
