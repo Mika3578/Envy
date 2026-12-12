@@ -5,7 +5,6 @@
 import argparse
 from collections import defaultdict
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
@@ -17,7 +16,9 @@ files(first:100){pageInfo{hasNextPage} nodes{path}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved}}
 commits(last:1){nodes{commit{oid statusCheckRollup{state}}}}
 """
-REFERENCE = re.compile(r"\b(fixes|closes|resolves|related to|depends on|blocked by)\s*:?\s*#(\d+)\b", re.I)
+REFERENCE = re.compile(
+    r"\b(fixes|closes|resolves|related to|depends on|blocked by)\s*(?::\s*)?#([0-9]{1,10})\b", re.I
+)
 PRIORITY = re.compile(r"(?:priority:\s*)?p([0-5])", re.I)
 
 
@@ -180,7 +181,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--live", action="store_true", help="read GitHub with gh and local origin/develop")
-    source.add_argument("--input", type=Path, help="offline item array")
+    source.add_argument("--stdin", action="store_true", help="read an offline JSON item array from standard input")
     parser.add_argument("--owner", action="append", default=[], metavar="NUMBER=SESSION")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
@@ -190,7 +191,7 @@ def main():
         if not number.isdecimal() or not plain(session):
             parser.error("--owner requires NUMBER=SESSION")
         owners[int(number)] = session
-    items = list(live_items()) if args.live else json.loads(args.input.read_text(encoding="utf-8-sig"))
+    items = list(live_items()) if args.live else json.load(sys.stdin)
     if len({item["number"] for item in items}) != len(items):
         parser.error("Duplicate numbers in snapshot, refresh the queue")
     rows = rank(items, owners)

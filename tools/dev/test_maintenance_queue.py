@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Offline fixtures for the read-only work selector."""
 
+import io
+import json
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +54,14 @@ class SelectorTests(unittest.TestCase):
         self.assertEqual(rows[1]["related"], [1])
         cycle = queue.rank([pr(1, body="Depends on #2"), pr(2, body="Depends on #1")])
         self.assertTrue(all(r["blocked"] for r in cycle))
+
+    @patch("sys.argv", ["maintenance_queue.py", "--stdin", "--json"])
+    @patch("sys.stdout", new_callable=io.StringIO)
+    def test_offline_input_and_reference_spacing(self, output):
+        body = "Fixes  :  #1\nRelated to " + " " * 20000 + "text"
+        with patch("sys.stdin", io.StringIO(json.dumps([issue(1), pr(2, body=body)]))):
+            queue.main()
+        self.assertIn("#2", json.loads(output.getvalue())[-1]["blocked"])
 
     def test_stale_success_never_supplies_current_check_state(self):
         item = pr(1, commits={"nodes": [{"commit": {
