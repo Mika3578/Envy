@@ -37,7 +37,7 @@ For AI assistant rules and conventions, see [`AGENTS.md`](./AGENTS.md).
 | --- | --- | --- |
 | zlib | 1.2.10 (2017-01) | Outdated (latest 1.3.1, known CVEs) |
 | sqlite3 | 3.30.0 (2019-10) | Outdated (latest 3.46+) |
-| bzip2 (`Bzlib`) | 1.0.5 (2007) | **Very outdated** (CVE-2016-3189, CVE-2019-12900) |
+| bzip2 (`Bzlib`) | 1.0.8 (2019-07) | Current Sourceware line; CVE-2019-12900 addressed in tree (#400). CVE-2016-3189 targets `bzip2recover`, which Envy does not build. |
 | miniupnpc | unknown | Outdated |
 | UnRAR | 5.30 (2015-11) | Outdated, contains x86 inline ASM |
 | GeoIP | unknown | Legacy MaxMind, should move to libmaxminddb |
