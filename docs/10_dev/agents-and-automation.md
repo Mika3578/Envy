@@ -14,6 +14,13 @@
 
 ## CI architecture (staged pull requests)
 
+The advisory startup smoke runs against the staged portable runtime from the
+Release build. The artifact manifest checks each report against the staged
+binary's SHA-256 and records the shutdown result alongside the scenario.
+A forced termination is a failure. An unavailable Win32 module list is
+reported as NOT_RUN for the DLL-origin check. The maintainer verifies the
+runtime evidence for the current PR head and base.
+
 Repository implementation and external service setup are separate. The
 subscription configuration below is a rollout specification, not evidence that
 Cursor has been configured or that runtime validation has occurred.
@@ -57,7 +64,54 @@ starts a separate fixing agent. Each workflow cancels superseded PR runs.
 
 Live-test and Ready artifacts include the installer/runtime output and
 `artifact-provenance.json` (HEAD, base, built merge commit, run/attempt,
-platform, executable/setup SHA256). Retention is seven days for PR binaries.
+platform, toolset and MSVC tools version, executable/setup SHA256, EnvyTests
+totals, startup smoke result). Release test builds also run the advisory
+`scripts/test/startup-smoke.ps1` against the staged portable tree: it starts
+Envy twice under a throwaway registry key and portable `Data` folder seeded
+offline (no auto-connect, UPnP, firewall change or update check) and, when
+elevated, firewalled off for the run. It checks the main window,
+responsiveness, a clean `WM_CLOSE` exit, the `Running` flag, the debug log (no
+crash, connect, update or firewall lines) and (x64) where shipped DLLs load
+from, then uploads `startup-smoke.json` and the log. When elevated it also
+records, per run, the names the tested process resolves (DNS-Client log) and
+the connections it attempts (Filtering Platform audit). Offline scenarios
+seed every network and Kad/DHT entry point off; the script denies by default
+(no discovery-bootstrap log lines, no attributed DNS on fresh/legacy runs, no
+legacy privacy hosts in the forbidden list, and no off-loopback connection
+attempt including blocked ones). The private-torrent LSD scenario may still
+log an unqualified runner hostname during `Network.Connect`; that counts as
+PASS when no FQDN is resolved and WFP shows no off-loopback attempts. When
+auditing is unavailable, those isolation sub-checks are NOT_RUN rather than
+PASS. It restores both settings. With the
+legacy update channel disabled by #638, a second scenario seeds an upgraded
+profile with update checks on and checks they end off without contacting a
+legacy update host (`startup-smoke-legacy-update.json`). Once the tree gates
+local service discovery for private torrents (#548), a third run opens a
+private and a public test torrent, sends BEP 14 announces for both from the
+loopback and fails if the private torrent connects to an announced peer; the
+public torrent must connect and the private one must announce to its
+loopback tracker, or the result is NOT_RUN (`startup-smoke-private-lsd.json`).
+
+Use the small `startup-smoke-evidence-<platform>-Release` artifact to inspect
+the provenance manifest and scenario JSON reports. The separate
+`envytests-log-<platform>-<configuration>` artifact captures test output even
+when the suite fails. The release artifact also
+contains the reports and the runtime and setup binaries used to verify their
+SHA-256 digests.
+
+Run `pwsh scripts/test/startup-smoke.selftest.ps1` for offline fixtures.
+The smoke test checks for an existing profile again after staging and only
+removes a key with its own marker when Envy is no longer running. Preflight
+refusals, incomplete scenarios, event read errors and failed restoration are
+failures. Only a successful invocation can supply a passing report. Both
+starts must close cleanly, with a new nonempty `HostCache.dat` after the first
+run and a nonempty file after restart. Each run has its own log, including
+rotation. The LSD exception covers only the runner's own unqualified name.
+
+A PASS proves startup and
+shutdown, and for the third run that one discovery source stays closed to a
+private torrent; it covers no other network or protocol behavior and never
+replaces a runtime attestation. Retention is seven days for PR binaries.
 The maintainer records the actual tested artifact and commit in the PR.
 After any push or base update, reassess runtime evidence; repeat live testing
 when behavior or the tested binary changes. A Ready push alone is not a new
