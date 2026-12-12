@@ -108,10 +108,10 @@ jobs:
           if (-not (Test-Path -LiteralPath 'artifacts/portable/Envy.exe')) { throw 'Staged portable Envy.exe is missing.' }
           $reportDir = Join-Path $env:RUNNER_TEMP 'live-evidence'
           New-Item -ItemType Directory -Force -Path $reportDir | Out-Null
-          pwsh -NoProfile -File $harness -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -ReportPath (Join-Path $reportDir 'startup-smoke.json')
-          pwsh -NoProfile -File $harness -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario legacy-update-profile -ReportPath (Join-Path $reportDir 'startup-smoke-legacy-update.json')
+          pwsh -NoProfile -File $harness -CaptureHostedDesktop -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -ReportPath (Join-Path $reportDir 'startup-smoke.json')
+          pwsh -NoProfile -File $harness -CaptureHostedDesktop -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario legacy-update-profile -ReportPath (Join-Path $reportDir 'startup-smoke-legacy-update.json')
           if (Select-String -LiteralPath Envy/Datagrams.cpp -Pattern 'BtAllowsPublicDiscovery' -Quiet) {
-            pwsh -NoProfile -File $harness -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario private-torrent-lsd -ReportPath (Join-Path $reportDir 'startup-smoke-private-lsd.json')
+            pwsh -NoProfile -File $harness -CaptureHostedDesktop -PortableDir artifacts/portable -Platform $env:SMOKE_PLATFORM -Scenario private-torrent-lsd -ReportPath (Join-Path $reportDir 'startup-smoke-private-lsd.json')
           }
 
       - name: Write advisory evidence manifest
@@ -125,7 +125,7 @@ jobs:
         run: |
           $reportDir = Join-Path $env:RUNNER_TEMP 'live-evidence'
           New-Item -ItemType Directory -Force -Path $reportDir | Out-Null
-          $exe = "Envy/Release $env:SMOKE_PLATFORM/Envy.exe"
+          $exe = 'artifacts/portable/Envy.exe'
           $tests = Join-Path $env:RUNNER_TEMP 'envytests.log'
           $testSummary = if (Test-Path -LiteralPath $tests) {
             (Select-String -LiteralPath $tests -Pattern 'Total:\s*\d+\s+Passed:\s*\d+\s+Failed:\s*\d+' | Select-Object -Last 1).Matches.Value
@@ -162,16 +162,8 @@ jobs:
           path: |
             ${{ runner.temp }}/live-evidence/live-test-evidence.json
             ${{ runner.temp }}/live-evidence/startup-smoke*.json
-            ${{ runner.temp }}/live-evidence/startup-smoke*.envy.log
+            ${{ runner.temp }}/live-evidence/startup-smoke*.log
+            ${{ runner.temp }}/live-evidence/startup-smoke*.log.old
             ${{ runner.temp }}/live-evidence/startup-smoke*.png
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Remove leftover test processes
-        if: always()
-        shell: pwsh
-        run: |
-          Get-Process -Name Envy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Remove-Item -LiteralPath 'HKCU:\Software\Envy' -Recurse -Force -ErrorAction SilentlyContinue
-          $profile = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Envy'
-          Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction SilentlyContinue

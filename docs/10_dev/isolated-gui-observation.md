@@ -14,4 +14,15 @@ Each run uploads `live-test-evidence.json` with the pull request number, head SH
 
 The smoke engine starts a clean profile, waits for `EnvyMainWnd`, checks responsiveness, requires `Envy.log`, closes with `WM_CLOSE`, restarts, and checks persistence. A missing main window, an unresponsive window, a missing mandatory log, or a forced kill is an explicit failure. Screenshots are captured for the first main window and when those failures occur. A black capture is recorded as `NOT_RUN` and does not replace the window checks.
 
+Desktop capture requires both the explicit `-CaptureHostedDesktop` switch
+and a GitHub-hosted runner. The manual workflow supplies this switch.
+Ordinary startup checks leave capture off. The smoke engine cleans up its
+own processes and marked temporary profile. The workflow leaves unrelated
+processes and profile directories alone.
+
+The manifest hashes the staged portable executable. A passing scenario
+must match that hash, architecture, expected commit and a clean shutdown.
+Run `pwsh scripts/test/write-live-evidence.selftest.ps1` to check these
+constraints without launching the application.
+
 GitHub exposes a new `workflow_dispatch` workflow in the Actions UI after the workflow file exists on the default branch. Until then, observation of other pull requests stays blocked on that repository setting.

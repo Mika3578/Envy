@@ -35,6 +35,11 @@ function Read-SmokeResult([string] $Path) {
 		return [ordered]@{ result = 'NOT_RUN'; shutdown_result = 'NOT_RUN'; report = [IO.Path]::GetFileName($Path) }
 	}
 	$doc = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+	if ($doc.result -eq 'PASS' -and (-not $binaryHash -or $doc.runtime_sha256 -ne $binaryHash -or
+		$doc.platform -ne $Architecture -or $doc.shutdown_result -ne 'PASS' -or
+		-not $HeadSha -or $HeadSha -ne $BuiltSha)) {
+		throw 'Passing smoke evidence does not match the observed build or clean shutdown.'
+	}
 	$shutdown = 'NOT_RUN'
 	if ($doc.PSObject.Properties.Name -contains 'shutdown_result' -and $doc.shutdown_result) {
 		$shutdown = [string]$doc.shutdown_result
@@ -63,7 +68,8 @@ if ($ReportDir -and (Test-Path -LiteralPath $ReportDir)) {
 	foreach ($name in @('startup-smoke.json', 'startup-smoke-legacy-update.json', 'startup-smoke-private-lsd.json')) {
 		$scenarios[$name] = Read-SmokeResult (Join-Path $ReportDir $name)
 	}
-	$logs = @(Get-ChildItem -LiteralPath $ReportDir -Filter 'startup-smoke*.envy.log' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+	$logs = @(Get-ChildItem -LiteralPath $ReportDir -Filter 'startup-smoke*' -File |
+		Where-Object { $_.Name -match '\.log(\.old)?$' } | ForEach-Object { $_.Name })
 	$screenshots = @(Get-ChildItem -LiteralPath $ReportDir -Filter 'startup-smoke*.png' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
 	$shutdownValues = @($scenarios.Values | ForEach-Object { $_.shutdown_result })
 	if ($shutdownValues -contains 'FAIL') { $shutdown = 'FAIL' }
