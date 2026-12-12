@@ -4,6 +4,31 @@ Last verified: 2026-10-01. Root `AGENTS.md` is canonical. The live Protect devel
 ruleset (16457466) is authoritative; the audit script reports drift without
 applying settings.
 
+## Choosing the next item
+
+After `git fetch origin`, run `python tools/dev/maintenance_queue.py --live`
+in a full Envy clone with GitHub CLI read access. Add `--json` for exact
+weights and the local develop SHA. Use `--owner 123=local-session` to hold
+work already being edited. Owners are explicit and repeatable. CI runs
+only `python tools/dev/test_maintenance_queue.py` against offline fixtures.
+
+Inspect the first row without a hold. An existing PR gets 100 points.
+Only a P0 issue with a security or critical severity label can outrank
+eligible PRs. Priority defaults to P3. Impact labels, evidence keywords,
+review state, conflicts, outstanding threads and the cost of updating a
+large or stale diff adjust the score. Lower item numbers break ties.
+Check the underlying evidence before acting. A cancelled advisory job can
+turn the aggregate red and a deferred Windows build can leave it green.
+
+Dependencies inferred from stacked branches, `Depends on #N`, `Blocked by #N`
+and closing references hold affected items until the referenced work leaves
+the open set. Explicit owner and human holds also move to the end. Shared
+paths and `Related to #N` are hints. The live query reads the first 50 labels,
+100 paths and 100 review threads per item. A trailing `+` marks a lower bound
+for thread counts. JSON flags truncated file lists. A missing local head
+leaves the behind count unknown. Recheck live heads, ownership, the PR
+budget and real review and test evidence before making changes.
+
 ## Lifecycle and merge gates
 
 Branch from the latest `origin/develop`, open Draft, run cheap deterministic
@@ -16,7 +41,9 @@ merge, enable auto-merge, or change rulesets/settings. Ready/live-test run
 real Release x64 and Win32 builds with EnvyTests. Draft deferral is not
 build evidence. Any later push requires reassessment of runtime evidence.
 
-Protect develop requires one non-author APPROVED review, resolved conversations,
+Repository policy requires one non-author APPROVED review. On 2026-12-12
+the live ruleset reported zero required approvals. Maintainers still need
+an independent review under `AGENTS.md`. Protect develop requires resolved conversations,
 strictly current required checks, linear squash-only history, CodeQL/Gitleaks
 code-scanning thresholds, and GitHub Code Quality at severity All. There are no
 bypass actors. Preserve these gates; this PR does not retire them.

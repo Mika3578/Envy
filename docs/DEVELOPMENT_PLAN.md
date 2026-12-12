@@ -1,6 +1,12 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-12
+
+- **Maintenance queue (#504, #596)** — Rank open work before starting another
+  branch. Prefer existing PRs and identify explicit owners, dependencies and
+  shared files. The selector is read-only. Only offline fixtures run in CI.
+  Merge decisions and runtime evidence remain separate maintainer checkpoints.
+  See [PR workflow](10_dev/pr-workflow.md#choosing-the-next-item).
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 
