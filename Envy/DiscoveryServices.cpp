@@ -1754,7 +1754,7 @@ BOOL CDiscoveryServices::RunWebCacheGet(BOOL bCaches)
 					{
 						// "i|access|period|access period"
 						unsigned long nAccessPeriod = 0;
-						if ( GWebCacheParsePeriodValue( oParts[ 3 ], &nAccessPeriod ) )
+						if (GWebCacheParsePeriodValue(oParts[3], &nAccessPeriod))
 							m_pWebCache->m_nAccessPeriod = nAccessPeriod;
 					}
 				}
@@ -1997,16 +1997,16 @@ BOOL CDiscoveryServices::RunWebCacheUpdate()
 				 //_tcsistr( strLine, L"WARNING: You came back too early" ) != NULL )
 				return FALSE;	// Old Beacon Cache type flood warning (404s for 0.4.1+)
 
-			if ( _tcsnicmp( strLine, GWebCacheAccessPeriodPrefix, GWebCachePeriodPrefixLen ) == 0 )
+			if (_tcsnicmp(strLine, GWebCacheAccessPeriodPrefix, GWebCachePeriodPrefixLen) == 0)
 			{
 				unsigned long nAccessPeriod = 0;
-				if ( GWebCacheParsePeriodValue( (LPCTSTR)strLine + GWebCachePeriodPrefixLen, &nAccessPeriod ) )
+				if (GWebCacheParsePeriodValue((LPCTSTR)strLine + GWebCachePeriodPrefixLen, &nAccessPeriod))
 					m_pWebCache->m_nAccessPeriod = nAccessPeriod;
 			}
-			else if ( _tcsnicmp( strLine, GWebCacheUpdatePeriodPrefix, GWebCachePeriodPrefixLen ) == 0 )
+			else if (_tcsnicmp(strLine, GWebCacheUpdatePeriodPrefix, GWebCachePeriodPrefixLen) == 0)
 			{
 				unsigned long nUpdatePeriod = 0;
-				if ( GWebCacheParsePeriodValue( (LPCTSTR)strLine + GWebCachePeriodPrefixLen, &nUpdatePeriod ) )
+				if (GWebCacheParsePeriodValue((LPCTSTR)strLine + GWebCachePeriodPrefixLen, &nUpdatePeriod))
 					m_pWebCache->m_nUpdatePeriod = nUpdatePeriod;
 			}
 		}
