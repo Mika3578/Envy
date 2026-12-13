@@ -49,8 +49,7 @@ bool test_portable_storage_defaults_stay_with_package()
 
 bool test_storage_mode_uses_installer_registration()
 {
-	return !IsPortableStorageMode(true, false) && !IsPortableStorageMode(false, true) &&
-	       IsPortableStorageMode(false, false);
+	return !IsPortableStorageMode(true) && IsPortableStorageMode(false);
 }
 
 bool test_storage_path_join_preserves_drive_root()

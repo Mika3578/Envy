@@ -805,9 +805,8 @@ void CSettings::Load()
 	// A machine-wide install can be launched by a user who has no per-user Path value yet.
 	const CString strBinaryDirectory = theApp.m_strBinaryPath.Left(theApp.m_strBinaryPath.ReverseFind(L'\\'));
 	const CString strMachineInstallPath = CRegistry::GetString(NULL, NULL, NULL, L"Software\\Envy", TRUE);
-	const bool bUserInstallMatches = !General.Path.IsEmpty() && _tcsicmp(General.Path, strBinaryDirectory) == 0;
 	const bool bMachineInstallMatches = !strMachineInstallPath.IsEmpty() && _tcsicmp(strMachineInstallPath, strBinaryDirectory) == 0;
-	const bool bPortableMode = IsPortableStorageMode(bUserInstallMatches, bMachineInstallMatches);
+	const bool bPortableMode = IsPortableStorageMode(bMachineInstallMatches);
 
 	// Set default program and user paths
 	if ( General.Path.IsEmpty() || ! PathFileExists( General.Path ) )

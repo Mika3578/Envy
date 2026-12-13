@@ -312,7 +312,7 @@ BOOL CUploadQueues::Load()
 	CQuickLock oLock( m_pSection );
 
 	CFile pFile;
-	if ( ! pFile.Open( Settings.General.UserPath + L"\\Data\\UploadQueues.dat", CFile::modeRead ) )
+	if ( ! pFile.Open( Settings.General.DataPath + L"UploadQueues.dat", CFile::modeRead ) )
 		return FALSE;
 
 	try
@@ -336,7 +336,7 @@ BOOL CUploadQueues::Save()
 	CQuickLock oLock( m_pSection );
 
 	CFile pFile;
-	if ( ! pFile.Open( Settings.General.UserPath + L"\\Data\\UploadQueues.dat", CFile::modeWrite | CFile::modeCreate ) )
+	if ( ! pFile.Open( Settings.General.DataPath + L"UploadQueues.dat", CFile::modeWrite | CFile::modeCreate ) )
 		return FALSE;
 
 	try

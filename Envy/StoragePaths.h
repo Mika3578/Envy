@@ -58,9 +58,12 @@ inline StoragePathDefaults BuildPortableStoragePathDefaults(
 	return paths;
 }
 
-inline bool IsPortableStorageMode(bool bUserInstallMatches, bool bMachineInstallMatches)
+inline bool IsPortableStorageMode(bool bMachineInstallMatches)
 {
-	return !bUserInstallMatches && !bMachineInstallMatches;
+	// Portable mode is defined by the absence of the installer's machine-wide Path
+	// registration (HKLM\\Software\\Envy). Do not treat persisted General.Path as
+	// proof of installation; portable runs save it beside the executable.
+	return !bMachineInstallMatches;
 }
 
 inline std::wstring ResolveStoragePath(
