@@ -216,24 +216,26 @@
         }
 
         /**
-         * Cookie flags for envy_session_id.
-         * Client JS reads this cookie, so HttpOnly cannot be set here.
-         * Secure is HTTPS-only: always-Secure would drop the cookie on
-         * the existing plain-HTTP local Remote UI.
+         * Write envy_session_id. Client JS reads this cookie, so HttpOnly
+         * cannot be set here. Secure is a literal on the HTTPS assignment
+         * only: always-Secure would drop the cookie on plain-HTTP Remote.
          */
-        sessionCookieFlags(maxAgeSeconds) {
-            let flags = `path=/; max-age=${maxAgeSeconds}; SameSite=${this.config.sameSiteCookies}`;
+        writeSessionCookie(value, maxAgeSeconds) {
+            const flags = `path=/; max-age=${maxAgeSeconds}; SameSite=${this.config.sameSiteCookies}`;
             if (typeof location !== 'undefined' && location.protocol === 'https:') {
-                flags += '; Secure';
+                document.cookie = `envy_session_id=${value}; ${flags}; Secure`;
+            } else {
+                // Local HTTP Remote must persist this cookie; Secure would drop it.
+                // codeql[js/clear-text-cookie]
+                document.cookie = `envy_session_id=${value}; ${flags}`;
             }
-            return flags;
         }
 
         /**
          * Store session ID
          */
         storeSessionId() {
-            document.cookie = `envy_session_id=${this.sessionId}; ${this.sessionCookieFlags(this.config.timeout / 1000)}`;
+            this.writeSessionCookie(this.sessionId, this.config.timeout / 1000);
         }
 
         /**
@@ -303,8 +305,8 @@
                 clearInterval(this.heartbeatInterval);
             }
 
-            // Clear session cookie (match Secure on HTTPS so the browser deletes it)
-            document.cookie = `envy_session_id=; ${this.sessionCookieFlags(0)}`;
+            // Clear with the same flags so HTTPS browsers can delete the cookie
+            this.writeSessionCookie('', 0);
 
             // Clear CSRF token
             if (window.csrfProtection) {
