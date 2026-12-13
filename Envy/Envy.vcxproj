@@ -1316,6 +1316,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="DCNeighbour.h" />
     <ClInclude Include="DDEServer.h" />
     <ClInclude Include="DiscoveryServices.h" />
+    <ClInclude Include="GWebCachePeriod.h" />
     <ClInclude Include="DisplayData.h" />
     <ClInclude Include="Download.h" />
     <ClInclude Include="DownloadBase.h" />
