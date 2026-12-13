@@ -26,6 +26,37 @@
 #include "Download.h"
 #include "Network.h"
 #include "TransferSettingsLimits.h"
+#include "StoragePaths.h"
+
+namespace
+{
+
+CString UploadQueuesDatPath()
+{
+	return CString(JoinStoragePath(std::wstring((LPCTSTR)Settings.General.DataPath), L"UploadQueues.dat").c_str());
+}
+
+CString LegacyUploadQueuesDatPath()
+{
+	const std::wstring strLegacyData = JoinStoragePath(std::wstring((LPCTSTR)Settings.General.UserPath), L"Data");
+	return CString(JoinStoragePath(strLegacyData, L"UploadQueues.dat").c_str());
+}
+
+void MigrateUploadQueuesDatIfNeeded(const CString& strTarget)
+{
+	if (strTarget.IsEmpty() || PathFileExists(strTarget))
+		return;
+
+	const CString strLegacy = LegacyUploadQueuesDatPath();
+	if (strLegacy.IsEmpty() || !PathFileExists(strLegacy))
+		return;
+	if (StoragePathsEqual(std::wstring((LPCTSTR)strTarget), std::wstring((LPCTSTR)strLegacy)))
+		return;
+
+	::CopyFile(strLegacy, strTarget, FALSE);
+}
+
+} // namespace
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -311,8 +342,11 @@ BOOL CUploadQueues::Load()
 {
 	CQuickLock oLock( m_pSection );
 
+	const CString strFile = UploadQueuesDatPath();
+	MigrateUploadQueuesDatIfNeeded(strFile);
+
 	CFile pFile;
-	if (!pFile.Open(Settings.General.DataPath + L"UploadQueues.dat", CFile::modeRead))
+	if (!pFile.Open(strFile, CFile::modeRead))
 		return FALSE;
 
 	try
@@ -335,8 +369,10 @@ BOOL CUploadQueues::Save()
 {
 	CQuickLock oLock( m_pSection );
 
+	const CString strFile = UploadQueuesDatPath();
+
 	CFile pFile;
-	if (!pFile.Open(Settings.General.DataPath + L"UploadQueues.dat", CFile::modeWrite | CFile::modeCreate))
+	if (!pFile.Open(strFile, CFile::modeWrite | CFile::modeCreate))
 		return FALSE;
 
 	try
