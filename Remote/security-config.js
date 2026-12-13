@@ -226,8 +226,7 @@
                 document.cookie = `envy_session_id=${value}; ${flags}; Secure`;
             } else {
                 // Local HTTP Remote must persist this cookie; Secure would drop it.
-                // codeql[js/clear-text-cookie]
-                document.cookie = `envy_session_id=${value}; ${flags}`;
+                document.cookie = `envy_session_id=${value}; ${flags}`; // codeql[js/clear-text-cookie]
             }
         }
 
