@@ -42,18 +42,29 @@ CString LegacyUploadQueuesDatPath()
 	return CString(JoinStoragePath(strLegacyData, L"UploadQueues.dat").c_str());
 }
 
-void MigrateUploadQueuesDatIfNeeded(const CString& strTarget)
+bool OpenUploadQueuesDatFile(CFile& file)
 {
-	if (strTarget.IsEmpty() || PathFileExists(strTarget))
-		return;
-
+	const CString strTarget = UploadQueuesDatPath();
 	const CString strLegacy = LegacyUploadQueuesDatPath();
-	if (strLegacy.IsEmpty() || !PathFileExists(strLegacy))
-		return;
-	if (StoragePathsEqual(std::wstring((LPCTSTR)strTarget), std::wstring((LPCTSTR)strLegacy)))
-		return;
+	const bool bDistinctLegacy = !strLegacy.IsEmpty() && !strTarget.IsEmpty() &&
+	                             !StoragePathsEqual(std::wstring((LPCTSTR)strTarget), std::wstring((LPCTSTR)strLegacy));
 
-	::CopyFile(strLegacy, strTarget, FALSE);
+	if (bDistinctLegacy && !PathFileExists(strTarget) && PathFileExists(strLegacy))
+	{
+		if (!::CopyFile(strLegacy, strTarget, FALSE))
+		{
+			theApp.Message(MSG_WARNING,
+			               L"Could not migrate UploadQueues.dat to %s (Windows error %u). Loading the existing file from %s instead.",
+			               (LPCTSTR)strTarget, ::GetLastError(), (LPCTSTR)strLegacy);
+		}
+	}
+
+	if (!strTarget.IsEmpty() && file.Open(strTarget, CFile::modeRead))
+		return true;
+	if (bDistinctLegacy && file.Open(strLegacy, CFile::modeRead))
+		return true;
+
+	return false;
 }
 
 } // namespace
@@ -332,7 +343,7 @@ void CUploadQueues::Clear()
 
 	for ( POSITION pos = GetIterator(); pos; )
 	{
-		delete GetNext( pos );
+		delete GetNext(pos);
 	}
 
 	m_pList.RemoveAll();
@@ -342,11 +353,8 @@ BOOL CUploadQueues::Load()
 {
 	CQuickLock oLock( m_pSection );
 
-	const CString strFile = UploadQueuesDatPath();
-	MigrateUploadQueuesDatIfNeeded(strFile);
-
 	CFile pFile;
-	if (!pFile.Open(strFile, CFile::modeRead))
+	if (!OpenUploadQueuesDatFile(pFile))
 		return FALSE;
 
 	try
