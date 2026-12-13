@@ -163,7 +163,7 @@ BOOL CSkinDialog::SkinMe(LPCTSTR pszSkin, UINT nIcon, BOOL bLanguage)
 	CRect rc;
 	GetClientRect( &rc );
 
-	CString strSkin = pszSkin ? CString( pszSkin ) : CString( GetRuntimeClass()->m_lpszClassName );
+	CString strSkin = pszSkin ? CString(pszSkin) : CString(GetRuntimeClass()->m_lpszClassName);
 
 	m_pSkin = ::Skin.GetWindowSkin( strSkin );
 	if ( ! m_pSkin )
