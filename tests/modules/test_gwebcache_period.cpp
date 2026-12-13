@@ -51,12 +51,14 @@ static bool test_gwebcache_period_rejects_empty_suffix()
 
 static bool test_gwebcache_period_rejects_non_numeric()
 {
-	unsigned long nSentinel = 0xFFFFFFFFul;
-	unsigned long nPeriod = nSentinel;
-	return !GWebCacheParsePeriodValue(L"not-a-number", &nPeriod) &&
-	       nPeriod == nSentinel &&
-	       !GWebCacheParsePeriodValue(L"abc1800", &nPeriod) &&
-	       nPeriod == nSentinel;
+	const unsigned long nSentinel = 0xFFFFFFFFul;
+	unsigned long nWords = nSentinel;
+	unsigned long nLeadingLetters = nSentinel;
+	const bool bWordsRejected =
+	    !GWebCacheParsePeriodValue(L"not-a-number", &nWords) && nWords == nSentinel;
+	const bool bLeadingLettersRejected =
+	    !GWebCacheParsePeriodValue(L"abc1800", &nLeadingLetters) && nLeadingLetters == nSentinel;
+	return bWordsRejected && bLeadingLettersRejected;
 }
 
 static bool test_gwebcache_period_rejects_nulls()
