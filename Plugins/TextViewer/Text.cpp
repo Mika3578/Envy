@@ -55,7 +55,9 @@ void CText::Clear()
 
 BOOL CText::EnsureRGB(COLORREF crFill)
 {
-	// REMOVE
+	// Stub: RGB conversion not implemented for this plugin path.
+	UNREFERENCED_PARAMETER(crFill);
+	return FALSE;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -63,7 +65,10 @@ BOOL CText::EnsureRGB(COLORREF crFill)
 
 HBITMAP CText::Resample(int nNewWidth, int nNewHeight)
 {
-	// REMOVE
+	// Stub: resampling not implemented for this plugin path.
+	UNREFERENCED_PARAMETER(nNewWidth);
+	UNREFERENCED_PARAMETER(nNewHeight);
+	return NULL;
 }
 
 //////////////////////////////////////////////////////////////////////
