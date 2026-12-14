@@ -189,8 +189,8 @@ void CDownloadWithSearch::MaybeSearchKadSources()
 
 	const DWORD tNow = GetTickCount();
 	const bool bSizeKnown = (m_nSize != SIZE_UNKNOWN);
-	const DWORD nPeriod = Settings.Downloads.SearchPeriod / 4;
-	// Period and feature flags first: avoid taking the Kad lock on every tick.
+	const DWORD nPeriodQuarter = Settings.Downloads.SearchPeriod / 4;
+	// Feature flags + short period first: avoid the Kad lock on every tick.
 	if (!KadSourceSearchScheduleReady(
 	        Settings.eDonkey.EnableKad,
 	        Kademlia.IsInitialized(),
@@ -198,7 +198,7 @@ void CDownloadWithSearch::MaybeSearchKadSources()
 	        bSizeKnown,
 	        tNow,
 	        m_tLastKadSourceSearch,
-	        nPeriod))
+	        nPeriodQuarter))
 		return;
 
 	const uint32_t nContacts = static_cast<uint32_t>(Kademlia.GetTotalContacts());
@@ -209,7 +209,7 @@ void CDownloadWithSearch::MaybeSearchKadSources()
 	        bSizeKnown,
 	        tNow,
 	        m_tLastKadSourceSearch,
-	        nPeriod,
+	        nPeriodQuarter,
 	        nContacts))
 	{
 		// Empty table: do not call SearchSource (no per-download lock work).
@@ -220,11 +220,22 @@ void CDownloadWithSearch::MaybeSearchKadSources()
 		return;
 	}
 
-	// Schedule due and contacts exist - same decision as KadMayTriggerSourceSearch.
+	// Contacts exist: aMule KadSourceReaskMinutes (30) before this download
+	// may start another search, so early downloads do not starve the queue.
+	const DWORD nReask = KadSourceSearchDuePeriodMs(nPeriodQuarter, nContacts);
+	if (m_tLastKadSourceSearch != 0)
+	{
+		const DWORD elapsed = tNow - m_tLastKadSourceSearch;
+		if (elapsed < nReask)
+			return;
+	}
+
+	// SearchSource applies AlreadySearchingFor + concurrent FILE budget + 1 s ask.
 	KadId fileHash{};
 	CopyMemory(fileHash, &m_oED2K[0], KAD_ID_SIZE);
-	Kademlia.SearchSource(fileHash, m_nSize);
-	m_tLastKadSourceSearch = tNow;
+	const KadSourceSearchAdmit admit = Kademlia.SearchSource(fileHash, m_nSize);
+	if (KadSourceSearchAdmitAdvancesPeriod(admit))
+		m_tLastKadSourceSearch = tNow;
 }
 
 //////////////////////////////////////////////////////////////////////

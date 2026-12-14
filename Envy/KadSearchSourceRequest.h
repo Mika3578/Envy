@@ -207,3 +207,92 @@ inline bool KadMayRecordEmptySourceSearchSkip(
 	}
 	return true;
 }
+
+// Contacts-available fairness (aMule PartFile + SearchManager / prefs):
+//   * KadMaxSourceSearches default 30 (clamped 5..50)
+//   * PrepareLookup returns null when AlreadySearchingFor(hash)
+//   * DoKademliaFileRequest spacing KADEMLIAASKTIME = 1 s between starts
+// Envy keeps SearchPeriod/4 as the per-download due period; these gates stop
+// N downloads from emitting N independent SEARCH_SOURCE_REQ fan-outs at once.
+constexpr uint32_t KAD_MAX_CONCURRENT_SOURCE_SEARCHES = 30u;
+constexpr uint32_t KAD_SOURCE_SEARCH_ASK_INTERVAL_MS = 1000u;
+// aMule KadSourceReaskMinutes default (30), as milliseconds. Used as the
+// per-download due period once contacts exist so a completed search does not
+// immediately re-contend with downloads that have not searched yet.
+constexpr uint32_t KAD_SOURCE_SEARCH_REASK_MS = 30u * 60u * 1000u;
+
+inline uint32_t KadSourceSearchDuePeriodMs(uint32_t nSearchPeriodQuarterMs, uint32_t nRoutingContacts)
+{
+	if (nRoutingContacts == 0)
+		return nSearchPeriodQuarterMs;
+	return (nSearchPeriodQuarterMs > KAD_SOURCE_SEARCH_REASK_MS)
+	           ? nSearchPeriodQuarterMs
+	           : KAD_SOURCE_SEARCH_REASK_MS;
+}
+
+enum class KadSourceSearchAdmit : uint8_t
+{
+	Emit = 0,
+	SkipNotDue = 1,
+	DeferEmpty = 2,
+	SkipAlreadyActive = 3,
+	DeferGlobalBudget = 4,
+	DeferAskInterval = 5
+};
+
+// True when the caller should advance its per-download last-trigger stamp.
+// Budget / ask-interval deferrals stay due so later downloads get a fair turn.
+inline bool KadSourceSearchAdmitAdvancesPeriod(KadSourceSearchAdmit admit)
+{
+	return admit == KadSourceSearchAdmit::Emit ||
+	       admit == KadSourceSearchAdmit::DeferEmpty ||
+	       admit == KadSourceSearchAdmit::SkipAlreadyActive;
+}
+
+// Pure admit policy for contacts-available source search. Inputs are snapshots
+// (simulated clock / GetTickCount style); no I/O.
+inline KadSourceSearchAdmit KadAdmitSourceSearch(
+    bool bEnableKad,
+    bool bKadInitialized,
+    bool bHasEd2kHash,
+    bool bSizeKnown,
+    uint32_t tNow,
+    uint32_t tLastTrigger,
+    uint32_t nMinPeriodMs,
+    uint32_t nRoutingContacts,
+    bool bHashAlreadyActive,
+    uint32_t nActiveSourceSearches,
+    uint32_t nMaxConcurrent,
+    uint32_t tLastGlobalAsk,
+    uint32_t nAskIntervalMs)
+{
+	if (!KadSourceSearchScheduleReady(
+	        bEnableKad,
+	        bKadInitialized,
+	        bHasEd2kHash,
+	        bSizeKnown,
+	        tNow,
+	        tLastTrigger,
+	        nMinPeriodMs))
+		return KadSourceSearchAdmit::SkipNotDue;
+
+	if (nRoutingContacts == 0)
+		return KadSourceSearchAdmit::DeferEmpty;
+
+	if (bHashAlreadyActive)
+		return KadSourceSearchAdmit::SkipAlreadyActive;
+
+	const uint32_t nBudget =
+	    (nMaxConcurrent == 0) ? KAD_MAX_CONCURRENT_SOURCE_SEARCHES : nMaxConcurrent;
+	if (nActiveSourceSearches >= nBudget)
+		return KadSourceSearchAdmit::DeferGlobalBudget;
+
+	if (tLastGlobalAsk != 0 && nAskIntervalMs != 0)
+	{
+		const uint32_t elapsed = tNow - tLastGlobalAsk;
+		if (elapsed < nAskIntervalMs)
+			return KadSourceSearchAdmit::DeferAskInterval;
+	}
+
+	return KadSourceSearchAdmit::Emit;
+}

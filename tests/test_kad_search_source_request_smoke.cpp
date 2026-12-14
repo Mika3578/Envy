@@ -3,16 +3,20 @@
 //
 // Deterministic smoke tests for Kad2 SEARCH_SOURCE_REQ framing and the
 // app-trigger policy (#86/#372). Pure helpers only — no live network.
+// Includes a simulated-clock multi-download harness for contacts-available
+// fairness (1 / 10 / 100 / 500 downloads).
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
 //
 
 #include "test_framework.h"
 #include "../Envy/KadSearchSourceRequest.h"
+#include "../Envy/KadSearchResDelivery.h"
 
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 static bool test_encode_kad2_golden_vector()
 {
@@ -238,6 +242,227 @@ static bool test_empty_skip_aggregate_rate_limit()
 	return true;
 }
 
+static bool test_admit_already_active_and_budget()
+{
+	if (KadAdmitSourceSearch(
+	        true, true, true, true, 5000, 0, 1000, 10, true, 0, 30, 0, 1000) !=
+	    KadSourceSearchAdmit::SkipAlreadyActive)
+		return false;
+	if (KadAdmitSourceSearch(
+	        true, true, true, true, 5000, 0, 1000, 10, false, 30, 30, 0, 1000) !=
+	    KadSourceSearchAdmit::DeferGlobalBudget)
+		return false;
+	if (KadAdmitSourceSearch(
+	        true, true, true, true, 5000, 0, 1000, 10, false, 0, 30, 4500, 1000) !=
+	    KadSourceSearchAdmit::DeferAskInterval)
+		return false;
+	return KadAdmitSourceSearch(
+	           true, true, true, true, 5000, 0, 1000, 10, false, 0, 30, 4000, 1000) ==
+	       KadSourceSearchAdmit::Emit;
+}
+
+struct SimDownload
+{
+	std::array<BYTE, KAD_ID_SIZE> hash{};
+	uint32_t tLast = 0;
+	uint32_t emissions = 0;
+	uint32_t deferBudget = 0;
+	uint32_t skipActive = 0;
+};
+
+struct SimKadTransport
+{
+	KadOutstandingSearchMap map;
+	uint32_t tLastAsk = 0;
+	uint32_t schedulerCalls = 0;
+	uint32_t searchStarts = 0;
+	uint32_t udpEmissions = 0;
+	uint32_t peakActive = 0;
+	uint32_t contactsPerSearch = 10;
+};
+
+static void SimKadTickDownloads(
+    SimKadTransport& kad,
+    std::vector<SimDownload>& downloads,
+    uint32_t tNow,
+    uint32_t nPeriodMs,
+    uint32_t nContacts)
+{
+	kad.map.Expire(tNow);
+	for (SimDownload& dl : downloads)
+	{
+		++kad.schedulerCalls;
+		const bool bActive = kad.map.IsActive(KadSearchKind::Source, dl.hash.data(), tNow);
+		const uint32_t nActive = static_cast<uint32_t>(
+		    kad.map.CountActive(KadSearchKind::Source, tNow));
+		const KadSourceSearchAdmit admit = KadAdmitSourceSearch(
+		    true,
+		    true,
+		    true,
+		    true,
+		    tNow,
+		    dl.tLast,
+		    nPeriodMs,
+		    nContacts,
+		    bActive,
+		    nActive,
+		    KAD_MAX_CONCURRENT_SOURCE_SEARCHES,
+		    kad.tLastAsk,
+		    KAD_SOURCE_SEARCH_ASK_INTERVAL_MS);
+
+		if (admit == KadSourceSearchAdmit::SkipNotDue)
+			continue;
+
+		if (admit == KadSourceSearchAdmit::Emit)
+		{
+			if (!kad.map.Register(KadSearchKind::Source, dl.hash.data(), tNow))
+			{
+				++dl.deferBudget;
+				continue;
+			}
+			kad.tLastAsk = tNow ? tNow : 1;
+			++kad.searchStarts;
+			kad.udpEmissions += kad.contactsPerSearch;
+			++dl.emissions;
+			const uint32_t after = static_cast<uint32_t>(
+			    kad.map.CountActive(KadSearchKind::Source, tNow));
+			if (after > kad.peakActive)
+				kad.peakActive = after;
+			dl.tLast = tNow;
+			continue;
+		}
+
+		if (admit == KadSourceSearchAdmit::SkipAlreadyActive)
+		{
+			++dl.skipActive;
+			if (KadSourceSearchAdmitAdvancesPeriod(admit))
+				dl.tLast = tNow;
+			continue;
+		}
+
+		if (admit == KadSourceSearchAdmit::DeferEmpty)
+		{
+			if (KadSourceSearchAdmitAdvancesPeriod(admit))
+				dl.tLast = tNow;
+			continue;
+		}
+
+		if (admit == KadSourceSearchAdmit::DeferGlobalBudget ||
+		    admit == KadSourceSearchAdmit::DeferAskInterval)
+		{
+			++dl.deferBudget;
+			// Stay due: do not advance tLast (fairness).
+			continue;
+		}
+	}
+}
+
+static bool run_contacts_available_scale(size_t nDownloads, uint32_t nContacts)
+{
+	const uint32_t periodQuarter = 30000; // SearchPeriod/4 default
+	const uint32_t period = KadSourceSearchDuePeriodMs(periodQuarter, nContacts);
+	std::vector<SimDownload> downloads(nDownloads);
+	for (size_t i = 0; i < nDownloads; ++i)
+	{
+		downloads[i].hash[0] = static_cast<BYTE>(i & 0xFF);
+		downloads[i].hash[1] = static_cast<BYTE>((i >> 8) & 0xFF);
+		downloads[i].hash[2] = static_cast<BYTE>((i >> 16) & 0xFF);
+		downloads[i].hash[3] = 0xA5;
+	}
+
+	SimKadTransport kad;
+	// Without fairness, schedule-ready + contacts would admit all N on one tick.
+	// With fairness: <=1 start per ask interval, peak active <= 30, no starve.
+
+	uint32_t t = 1000;
+	SimKadTickDownloads(kad, downloads, t, period, nContacts);
+	if (nContacts == 0)
+		return kad.searchStarts == 0 && kad.udpEmissions == 0;
+
+	if (kad.searchStarts != 1 || kad.udpEmissions != kad.contactsPerSearch)
+		return false;
+
+	// Run long enough for every download to obtain at least one start:
+	// 1 Hz ask spacing + 45 s lifetime slots recycling under a 30-search cap.
+	const uint32_t maxSteps = static_cast<uint32_t>(nDownloads) * 3u + 120u;
+	for (uint32_t step = 0; step < maxSteps; ++step)
+	{
+		t += KAD_SOURCE_SEARCH_ASK_INTERVAL_MS;
+		SimKadTickDownloads(kad, downloads, t, period, nContacts);
+		if (kad.peakActive > KAD_MAX_CONCURRENT_SOURCE_SEARCHES)
+			return false;
+
+		bool allStarted = true;
+		for (const SimDownload& dl : downloads)
+		{
+			if (dl.emissions == 0)
+			{
+				allStarted = false;
+				break;
+			}
+		}
+		if (allStarted)
+			break;
+	}
+
+	if (kad.peakActive > KAD_MAX_CONCURRENT_SOURCE_SEARCHES)
+		return false;
+	if (kad.schedulerCalls == 0)
+		return false;
+	for (const SimDownload& dl : downloads)
+	{
+		if (dl.emissions == 0)
+			return false;
+	}
+
+	// Same-hash re-entry while active must not add UDP emissions.
+	const uint32_t udpBefore = kad.udpEmissions;
+	const uint32_t startsBefore = kad.searchStarts;
+	// Force download 0 due while keeping its outstanding entry alive if present.
+	downloads[0].tLast = 0;
+	SimKadTickDownloads(kad, downloads, t, period, nContacts);
+	if (kad.map.IsActive(KadSearchKind::Source, downloads[0].hash.data(), t))
+	{
+		if (kad.searchStarts != startsBefore || kad.udpEmissions != udpBefore)
+			return false;
+	}
+	return true;
+}
+
+static bool test_contacts_available_scale_1()
+{
+	return run_contacts_available_scale(1, 10);
+}
+
+static bool test_contacts_available_scale_10()
+{
+	return run_contacts_available_scale(10, 10);
+}
+
+static bool test_contacts_available_scale_100()
+{
+	return run_contacts_available_scale(100, 10);
+}
+
+static bool test_contacts_available_scale_500()
+{
+	return run_contacts_available_scale(500, 10);
+}
+
+static bool test_legacy_unbounded_would_fan_out()
+{
+	// Document the pre-fix defect: schedule-ready + contacts with no
+	// active/budget gates admits every download on the same tick.
+	const size_t n = 100;
+	uint32_t admits = 0;
+	for (size_t i = 0; i < n; ++i)
+	{
+		if (KadMayTriggerSourceSearch(true, true, true, true, 5000, 0, 1000, 10))
+			++admits;
+	}
+	return admits == n;
+}
+
 void register_kad_search_source_request_smoke_tests(TestSuite& suite)
 {
 	suite.add_test("Kad SEARCH_SOURCE_REQ Kad2 golden vector", test_encode_kad2_golden_vector);
@@ -251,6 +476,12 @@ void register_kad_search_source_request_smoke_tests(TestSuite& suite)
 	suite.add_test("Kad SearchSource app-trigger period throttle", test_policy_period_throttle);
 	suite.add_test("Kad SearchSource empty-table defers without trigger", test_policy_empty_table_defers_without_trigger);
 	suite.add_test("Kad SearchSource empty-skip aggregate rate limit", test_empty_skip_aggregate_rate_limit);
+	suite.add_test("Kad SearchSource admit already-active and budget", test_admit_already_active_and_budget);
+	suite.add_test("Kad SearchSource contacts-available scale 1", test_contacts_available_scale_1);
+	suite.add_test("Kad SearchSource contacts-available scale 10", test_contacts_available_scale_10);
+	suite.add_test("Kad SearchSource contacts-available scale 100", test_contacts_available_scale_100);
+	suite.add_test("Kad SearchSource contacts-available scale 500", test_contacts_available_scale_500);
+	suite.add_test("Kad SearchSource legacy unbounded fan-out contrast", test_legacy_unbounded_would_fan_out);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_kad_search_source_request_smoke_tests);
