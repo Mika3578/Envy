@@ -195,9 +195,9 @@ envy.exe /ed2k=true /kad=true /aich=true /ipv6=false
 ## Support
 
 If you encounter issues:
-1. Check the [Envy FAQ](faq.md)
-2. Visit the [Community Forums](forums.md)
-3. Review the [Troubleshooting Guide](troubleshooting.md)
+1. Start with the [user guide](guide.md) and [configuration](configuration.md)
+2. Open a question in [GitHub Discussions](https://github.com/Mika3578/Envy/discussions) when needed
+3. File defects on [GitHub Issues](https://github.com/Mika3578/Envy/issues)
 4. Enable debug logging for detailed error reports
 
 ---
