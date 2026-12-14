@@ -32,6 +32,7 @@
 #include "KadHello.h"
 #include "Kademlia.h"
 #include "KadUdpObfuscation.h"
+#include "UnknownUdpPacketLog.h"
 #include "DCPacket.h"
 #include "BTPacket.h"
 #include "BTTrackerRequest.h"
@@ -57,6 +58,12 @@ static char THIS_FILE[] = __FILE__;
 #define METER_SECOND	1000
 
 CDatagrams Datagrams;
+
+namespace
+{
+UnknownUdpPacketLogState g_unknownUdpPacketLog;
+constexpr std::uint32_t g_nUnknownUdpPacketLogWindowMs = 60000u;
+} // namespace
 
 
 //////////////////////////////////////////////////////////////////////
@@ -747,15 +754,22 @@ BOOL CDatagrams::TryRead(int nIndex /*0*/)
 
 	if ( ! OnDatagram( &pFrom, m_pReadBuffer, nLength ) )
 	{
-		// Report unknown packets
-		CString strText;
-		for ( int i = 0; i < nLength && i < 80; i++ )
+		// Aggregate unknown datagrams: counts / size class / coarse hint only.
+		// Never log remote IPs or payload bytes (privacy + Debug flood).
+		const BYTE nFirst = (nLength > 0) ? m_pReadBuffer[0] : 0;
+		UnknownUdpPacketLogNote(g_unknownUdpPacketLog, nLength, nFirst);
+
+		UnknownUdpPacketLogSnapshot oSnap;
+		if (UnknownUdpPacketLogTryEmit(
+		        g_unknownUdpPacketLog, tNow, g_nUnknownUdpPacketLogWindowMs, oSnap))
 		{
-			strText += ( ( m_pReadBuffer[ i ] < ' ' ) ? '.' : (char)m_pReadBuffer[ i ] );
+			wchar_t szLine[192] = {};
+			if (UnknownUdpPacketLogFormat(
+			        szLine, 192, oSnap.nCount, oSnap.nSizeClass, oSnap.nHint))
+			{
+				theApp.Message(MSG_DEBUG | MSG_FACILITY_INCOMING, L"%s", szLine);
+			}
 		}
-		theApp.Message( MSG_DEBUG | MSG_FACILITY_INCOMING,
-			L"UDP: Received unknown packet (%i bytes) from %s:  %s",
-			nLength, (LPCTSTR)CString( inet_ntoa( pFrom.sin_addr ) ), strText );
 		return TRUE;
 	}
 
