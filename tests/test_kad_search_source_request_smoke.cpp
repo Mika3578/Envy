@@ -153,24 +153,89 @@ static bool test_decode_boundary_start_and_size()
 
 static bool test_policy_requires_kad_and_hash_and_size()
 {
-	if (KadMayTriggerSourceSearch(false, true, true, true, 1000, 0, 100))
+	if (KadMayTriggerSourceSearch(false, true, true, true, 1000, 0, 100, 1))
 		return false;
-	if (KadMayTriggerSourceSearch(true, false, true, true, 1000, 0, 100))
+	if (KadMayTriggerSourceSearch(true, false, true, true, 1000, 0, 100, 1))
 		return false;
-	if (KadMayTriggerSourceSearch(true, true, false, true, 1000, 0, 100))
+	if (KadMayTriggerSourceSearch(true, true, false, true, 1000, 0, 100, 1))
 		return false;
-	if (KadMayTriggerSourceSearch(true, true, true, false, 1000, 0, 100))
+	if (KadMayTriggerSourceSearch(true, true, true, false, 1000, 0, 100, 1))
 		return false;
-	return KadMayTriggerSourceSearch(true, true, true, true, 1000, 0, 100);
+	return KadMayTriggerSourceSearch(true, true, true, true, 1000, 0, 100, 1);
 }
 
 static bool test_policy_period_throttle()
 {
-	if (!KadMayTriggerSourceSearch(true, true, true, true, 5000, 0, 1000))
+	if (!KadMayTriggerSourceSearch(true, true, true, true, 5000, 0, 1000, 1))
 		return false;
-	if (KadMayTriggerSourceSearch(true, true, true, true, 5500, 5000, 1000))
+	if (KadMayTriggerSourceSearch(true, true, true, true, 5500, 5000, 1000, 1))
 		return false;
-	return KadMayTriggerSourceSearch(true, true, true, true, 6000, 5000, 1000);
+	return KadMayTriggerSourceSearch(true, true, true, true, 6000, 5000, 1000, 1);
+}
+
+// Simulated multi-download empty-table period: schedule is due, but contacts==0
+// must not allow SearchSource; defer path advances the per-download period.
+static bool test_policy_empty_table_defers_without_trigger()
+{
+	const uint32_t period = 1000;
+	uint32_t tLastA = 0;
+	uint32_t tLastB = 0;
+	const uint32_t t0 = 5000;
+
+	if (KadMayTriggerSourceSearch(true, true, true, true, t0, tLastA, period, 0))
+		return false;
+	if (!KadShouldDeferEmptySourceSearch(true, true, true, true, t0, tLastA, period, 0))
+		return false;
+	tLastA = t0;
+	tLastB = t0;
+
+	// Same downloads inside the period: neither trigger nor defer again.
+	if (KadMayTriggerSourceSearch(true, true, true, true, t0 + 500, tLastA, period, 0))
+		return false;
+	if (KadShouldDeferEmptySourceSearch(true, true, true, true, t0 + 500, tLastB, period, 0))
+		return false;
+
+	// Next period while still empty: defer only (no SearchSource).
+	const uint32_t t1 = t0 + period;
+	if (KadMayTriggerSourceSearch(true, true, true, true, t1, tLastA, period, 0))
+		return false;
+	if (!KadShouldDeferEmptySourceSearch(true, true, true, true, t1, tLastA, period, 0))
+		return false;
+	tLastA = t1;
+	tLastB = t1;
+
+	// Contacts appear: normal trigger on the next due slot (no starvation).
+	const uint32_t t2 = t1 + period;
+	if (KadShouldDeferEmptySourceSearch(true, true, true, true, t2, tLastA, period, 3))
+		return false;
+	if (!KadMayTriggerSourceSearch(true, true, true, true, t2, tLastA, period, 3))
+		return false;
+	return true;
+}
+
+static bool test_empty_skip_aggregate_rate_limit()
+{
+	uint32_t tLastRecord = 0;
+	uint32_t nCount = 0;
+	const uint32_t aggPeriod = 60000;
+
+	// Many downloads at the same tick: one aggregate bump only.
+	for (int i = 0; i < 200; ++i)
+	{
+		if (KadMayRecordEmptySourceSearchSkip(1000, tLastRecord, aggPeriod))
+		{
+			tLastRecord = 1000;
+			++nCount;
+		}
+	}
+	if (nCount != 1)
+		return false;
+
+	if (KadMayRecordEmptySourceSearchSkip(1000 + aggPeriod - 1, tLastRecord, aggPeriod))
+		return false;
+	if (!KadMayRecordEmptySourceSearchSkip(1000 + aggPeriod, tLastRecord, aggPeriod))
+		return false;
+	return true;
 }
 
 void register_kad_search_source_request_smoke_tests(TestSuite& suite)
@@ -184,6 +249,8 @@ void register_kad_search_source_request_smoke_tests(TestSuite& suite)
 	suite.add_test("Kad SEARCH_SOURCE_REQ start/size boundaries", test_decode_boundary_start_and_size);
 	suite.add_test("Kad SearchSource app-trigger policy gates", test_policy_requires_kad_and_hash_and_size);
 	suite.add_test("Kad SearchSource app-trigger period throttle", test_policy_period_throttle);
+	suite.add_test("Kad SearchSource empty-table defers without trigger", test_policy_empty_table_defers_without_trigger);
+	suite.add_test("Kad SearchSource empty-skip aggregate rate limit", test_empty_skip_aggregate_rate_limit);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_kad_search_source_request_smoke_tests);

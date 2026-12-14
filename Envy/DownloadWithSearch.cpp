@@ -190,7 +190,8 @@ void CDownloadWithSearch::MaybeSearchKadSources()
 	const DWORD tNow = GetTickCount();
 	const bool bSizeKnown = (m_nSize != SIZE_UNKNOWN);
 	const DWORD nPeriod = Settings.Downloads.SearchPeriod / 4;
-	if (!KadMayTriggerSourceSearch(
+	// Period and feature flags first: avoid taking the Kad lock on every tick.
+	if (!KadSourceSearchScheduleReady(
 	        Settings.eDonkey.EnableKad,
 	        Kademlia.IsInitialized(),
 	        m_oED2K != NULL,
@@ -200,6 +201,26 @@ void CDownloadWithSearch::MaybeSearchKadSources()
 	        nPeriod))
 		return;
 
+	const uint32_t nContacts = static_cast<uint32_t>(Kademlia.GetTotalContacts());
+	if (KadShouldDeferEmptySourceSearch(
+	        Settings.eDonkey.EnableKad,
+	        Kademlia.IsInitialized(),
+	        m_oED2K != NULL,
+	        bSizeKnown,
+	        tNow,
+	        m_tLastKadSourceSearch,
+	        nPeriod,
+	        nContacts))
+	{
+		// Empty table: do not call SearchSource (no per-download lock work).
+		// Advance the period exactly as a prior empty SearchSource did so
+		// post-bootstrap timing stays aligned; aggregate count is rate-limited.
+		Kademlia.NoteSourceSearchNoContacts();
+		m_tLastKadSourceSearch = tNow;
+		return;
+	}
+
+	// Schedule due and contacts exist — same decision as KadMayTriggerSourceSearch.
 	KadId fileHash{};
 	CopyMemory(fileHash, &m_oED2K[0], KAD_ID_SIZE);
 	Kademlia.SearchSource(fileHash, m_nSize);
