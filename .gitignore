@@ -170,16 +170,13 @@ dist/
 Resource.h.bak
 *.res.bak
 
-# COM interface files (generated)
+# COM/MIDL generated outputs (keep .idl/.def/.rgs sources tracked)
 *_i.c
 *_i.h
 *_p.c
 *.tlh
 *.tli
 *.tlb
-*.rgs
-*.idl
-*.def
 
 # COM-generated headers (project specific)
 EnvyOM.h

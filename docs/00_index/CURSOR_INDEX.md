@@ -24,5 +24,5 @@
 - **Bootstrap catalogues:** [bootstrap-sources](../30_protocols/bootstrap-sources.md) (shipped GWC/UHC/`server.met`/hublist/DHT routers ≠ HostCache)
 
 ## Quality
-- [Security audit](../40_quality/security/SECURITY_AUDIT_REPORT.md) · [Performance audit](../40_quality/performance/performance-audit.md) · [Testing schedule](../40_quality/testing/PROTOCOL_TESTING_SCHEDULE.md)
+- [Security improvements](../40_quality/security/security-improvements-summary.md) · [Deployment security checklist](../40_quality/security/DEPLOYMENT_SECURITY_CHECKLIST.md) · [Testing](../TESTING.md)
 - [Crash reporting](../10_dev/crash-reporting.md) · [CI/CD audit 2026-09](../10_dev/CI_AUDIT_2026-09.md) · [DevSecOps map](../10_dev/devsecops-envy.md)
