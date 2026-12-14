@@ -61,7 +61,7 @@ public:
 
 	void erase(std::uint64_t nBegin, std::uint64_t nEnd)
 	{
-		for (auto i = m_set.begin(); i != m_set.end(); )
+		for (auto i = m_set.begin(); i != m_set.end();)
 		{
 			if (nBegin < i->second && nEnd > i->first)
 			{
