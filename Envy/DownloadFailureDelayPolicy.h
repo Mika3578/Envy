@@ -59,27 +59,27 @@ inline DWORD DownloadFailureConnectThrottleDefaultMs()
 
 inline DWORD DownloadFailureDelayFactor(DWORD nBusyCount, DWORD nFailures)
 {
-	const DWORD nBusyFactor = nBusyCount ? ( nBusyCount - 1u ) : 0u;
-	return ( nBusyFactor > nFailures ) ? nBusyFactor : nFailures;
+	const DWORD nBusyFactor = nBusyCount ? (nBusyCount - 1u) : 0u;
+	return (nBusyFactor > nFailures) ? nBusyFactor : nFailures;
 }
 
 inline DWORD DownloadFailureDelayMs(DWORD nRetryDelayMs, DWORD nBusyCount, DWORD nFailures)
 {
-	DWORD nDelayFactor = DownloadFailureDelayFactor( nBusyCount, nFailures );
+	DWORD nDelayFactor = DownloadFailureDelayFactor(nBusyCount, nFailures);
 	// Guard the shift: factor 31+ is undefined for 32-bit left shift.
-	if ( nDelayFactor >= 31u )
+	if (nDelayFactor >= 31u)
 		nDelayFactor = 30u;
 
-	DWORD nDelay = nRetryDelayMs * ( 1u << nDelayFactor );
+	DWORD nDelay = nRetryDelayMs * (1u << nDelayFactor);
 
-	if ( nDelayFactor < 20u )
+	if (nDelayFactor < 20u)
 	{
-		if ( nDelay > 3600000u )
+		if (nDelay > 3600000u)
 			nDelay = 3600000u;
 	}
 	else
 	{
-		if ( nDelay > 72000000u )
+		if (nDelay > 72000000u)
 			nDelay = 72000000u;
 	}
 
@@ -89,27 +89,27 @@ inline DWORD DownloadFailureDelayMs(DWORD nRetryDelayMs, DWORD nBusyCount, DWORD
 // Absolute due tick for the next dial attempt (same return shape as
 // CDownloadSource::CalcFailureDelay).
 inline DWORD DownloadFailureDelayDueTick(
-	DWORD tNowMs,
-	DWORD nRetryAfterSec,
-	bool bPaused,
-	DWORD nConnectThrottleMs,
-	DWORD nRetryDelayMs,
-	DWORD nBusyCount,
-	DWORD nFailures)
+    DWORD tNowMs,
+    DWORD nRetryAfterSec,
+    bool bPaused,
+    DWORD nConnectThrottleMs,
+    DWORD nRetryDelayMs,
+    DWORD nBusyCount,
+    DWORD nFailures)
 {
-	if ( nRetryAfterSec )
+	if (nRetryAfterSec)
 		return tNowMs + nRetryAfterSec * 1000u;
 
-	if ( bPaused )
+	if (bPaused)
 		return nConnectThrottleMs;
 
-	return tNowMs + DownloadFailureDelayMs( nRetryDelayMs, nBusyCount, nFailures );
+	return tNowMs + DownloadFailureDelayMs(nRetryDelayMs, nBusyCount, nFailures);
 }
 
 // StartNewTransfer eligibility for a single idle source's attempt timer.
 inline bool DownloadSourceAttemptMayStart(DWORD tNowMs, DWORD tAttemptMs)
 {
-	if ( tAttemptMs == 0u )
+	if (tAttemptMs == 0u)
 		return true;
 	return tAttemptMs > 0u && tAttemptMs <= tNowMs;
 }
@@ -117,25 +117,25 @@ inline bool DownloadSourceAttemptMayStart(DWORD tNowMs, DWORD tAttemptMs)
 // Destructive connect-fail path: Close(TRI_UNKNOWN) → OnFailure(FALSE).
 // Returns the new failure count and due tick after one destructive failure.
 inline void DownloadDestructiveConnectFailSchedule(
-	DWORD tNowMs,
-	DWORD nRetryDelayMs,
-	DWORD nBusyCount,
-	DWORD nFailuresBefore,
-	DWORD* pnFailuresAfter,
-	DWORD* ptAttemptDue)
+    DWORD tNowMs,
+    DWORD nRetryDelayMs,
+    DWORD nBusyCount,
+    DWORD nFailuresBefore,
+    DWORD* pnFailuresAfter,
+    DWORD* ptAttemptDue)
 {
 	DWORD nFailures = nFailuresBefore + 1u;
-	if ( pnFailuresAfter )
+	if (pnFailuresAfter)
 		*pnFailuresAfter = nFailures;
-	if ( ptAttemptDue )
+	if (ptAttemptDue)
 	{
 		*ptAttemptDue = DownloadFailureDelayDueTick(
-			tNowMs,
-			0u,
-			false,
-			DownloadFailureConnectThrottleDefaultMs(),
-			nRetryDelayMs,
-			nBusyCount,
-			nFailures );
+		    tNowMs,
+		    0u,
+		    false,
+		    DownloadFailureConnectThrottleDefaultMs(),
+		    nRetryDelayMs,
+		    nBusyCount,
+		    nFailures);
 	}
 }

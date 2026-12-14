@@ -628,13 +628,13 @@ void CDownloadSource::OnFailure(BOOL bNondestructive, DWORD nRetryAfter)
 DWORD CDownloadSource::CalcFailureDelay(DWORD nRetryAfter) const
 {
 	return DownloadFailureDelayDueTick(
-		GetTickCount(),
-		nRetryAfter,
-		m_pDownload->IsPaused() != FALSE,
-		Settings.Downloads.ConnectThrottle,
-		Settings.Downloads.RetryDelay,
-		m_nBusyCount,
-		m_nFailures );
+	    GetTickCount(),
+	    nRetryAfter,
+	    m_pDownload->IsPaused() != FALSE,
+	    Settings.Downloads.ConnectThrottle,
+	    Settings.Downloads.RetryDelay,
+	    m_nBusyCount,
+	    m_nFailures);
 }
 
 //////////////////////////////////////////////////////////////////////
