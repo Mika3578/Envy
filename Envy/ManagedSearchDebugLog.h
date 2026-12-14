@@ -49,16 +49,16 @@ inline void ManagedSearchDebugLogNoteEd2k(ManagedSearchDebugLogState& state)
 // unsigned tick wrap (GetTickCount-compatible). On success, clears the
 // pending counters into outSnapshot and advances tLastEmit.
 inline bool ManagedSearchDebugLogTryEmit(
-	ManagedSearchDebugLogState& state,
-	std::uint32_t tNow,
-	std::uint32_t nWindowMs,
-	ManagedSearchDebugLogSnapshot& outSnapshot)
+    ManagedSearchDebugLogState& state,
+    std::uint32_t tNow,
+    std::uint32_t nWindowMs,
+    ManagedSearchDebugLogSnapshot& outSnapshot)
 {
-	if ( state.nG1Multicast == 0 && state.nEd2kUdp == 0 )
+	if (state.nG1Multicast == 0 && state.nEd2kUdp == 0)
 		return false;
 
-	if ( state.bHasEmitted &&
-		 ( tNow - state.tLastEmit ) < nWindowMs )
+	if (state.bHasEmitted &&
+	    (tNow - state.tLastEmit) < nWindowMs)
 		return false;
 
 	outSnapshot.nG1Multicast = state.nG1Multicast;
@@ -77,30 +77,30 @@ inline bool ManagedSearchDebugLogTryEmit(
 // Matches Shareaza's per-search timer + OnRun return-after-success shape;
 // not a new policy knob.
 inline std::uint32_t ManagedSearchMaxG1MulticastSends(
-	std::uint32_t nSearches,
-	std::uint32_t nOnRunIntervalMs,
-	std::uint32_t nPerSearchThrottleMs,
-	std::uint32_t nWindowMs)
+    std::uint32_t nSearches,
+    std::uint32_t nOnRunIntervalMs,
+    std::uint32_t nPerSearchThrottleMs,
+    std::uint32_t nWindowMs)
 {
-	if ( nSearches == 0 || nWindowMs == 0 )
+	if (nSearches == 0 || nWindowMs == 0)
 		return 0;
 
 	const std::uint32_t nOnRunSlots =
-		nOnRunIntervalMs == 0
-			? nWindowMs
-			: ( nWindowMs / nOnRunIntervalMs ) + 1u;
+	    nOnRunIntervalMs == 0
+	        ? nWindowMs
+	        : (nWindowMs / nOnRunIntervalMs) + 1u;
 
 	const std::uint32_t nPerSearch =
-		nPerSearchThrottleMs == 0
-			? nWindowMs
-			: ( nWindowMs / nPerSearchThrottleMs ) + 1u;
+	    nPerSearchThrottleMs == 0
+	        ? nWindowMs
+	        : (nWindowMs / nPerSearchThrottleMs) + 1u;
 
 	const std::uint64_t nBySearch =
-		static_cast< std::uint64_t >( nSearches ) * nPerSearch;
+	    static_cast<std::uint64_t>(nSearches) * nPerSearch;
 	const std::uint64_t nCap = (std::min)(
-		static_cast< std::uint64_t >( nOnRunSlots ),
-		nBySearch );
+	    static_cast<std::uint64_t>(nOnRunSlots),
+	    nBySearch);
 	return nCap > 0xffffffffull
-		? 0xffffffffu
-		: static_cast< std::uint32_t >( nCap );
+	           ? 0xffffffffu
+	           : static_cast<std::uint32_t>(nCap);
 }
