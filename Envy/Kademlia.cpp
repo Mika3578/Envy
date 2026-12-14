@@ -171,10 +171,19 @@ void CKademlia::GenerateOwnKadId()
 
 void CKademlia::Bootstrap()
 {
-	if (!m_bInitialized)
-		return;
+	// Listen and disconnect hold the network lock. Sample between those
+	// transitions without waiting or nesting the network and Kad locks.
+	bool udpReady = false;
+	{
+		CSingleLock networkLock(&Network.m_pSection);
+		if (!networkLock.Lock(0))
+			return;
+		udpReady = Datagrams.IsValid() != FALSE;
+	}
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	if (!m_bInitialized)
+		return;
 	const uint64_t now = KadNowMs();
 	// OnTimer is driven by CMainWnd::OnTimer, which counts whole seconds and
 	// requires `tNow > tLast5SecInterval + 5`: it runs once per six one-second
@@ -186,10 +195,9 @@ void CKademlia::Bootstrap()
 	// 0.25-0.30 requests/s against silent peers. The references send one request
 	// every 2 s while the routing table is empty, so Envy is slower.
 	const bool bColdStart = m_routingTable.GetTotalContacts() == 0;
-	if (m_lastBootstrapTime != 0 && now - m_lastBootstrapTime < (bColdStart ? 5000u : 30000u))
+	if (!KadBeginBootstrapCycle(udpReady, bColdStart, now, m_lastBootstrapTime))
 		return;
 
-	m_lastBootstrapTime = now;
 	CleanupExpiredRequests();
 
 	// Snapshot under the host-cache lock: callers must never retain cache

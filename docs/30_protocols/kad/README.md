@@ -73,6 +73,13 @@ routing/contact admission, and UDP obfuscation are tracked separately
 `KadBootstrapRotation` for bounded, progressively rotating selection, so a
 cold start walks the whole cache instead of re-sampling its leading entries.
 
+**Transport readiness.** Startup may initialize Kad before UDP is bound.
+Bootstrap samples the primary socket under the network lock without waiting.
+A busy network or missing socket leaves the retry clock, candidate cursor and
+request history unchanged. The next ordinary timer tick can retry. If UDP
+closes after the sample, a failed send still cancels the request without
+penalizing the peer. Socket acceptance does not prove delivery.
+
 **Cycle and batch.** The periodic caller is `CKademlia::OnTimer`, driven by
 `CMainWnd::OnTimer`. That code counts whole seconds and runs when
 `tNow > tLast5SecInterval + 5`, i.e. once per six one-second timer ticks: about

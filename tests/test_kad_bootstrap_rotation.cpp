@@ -366,6 +366,24 @@ bool test_backoff_survives_reaching_the_cap()
 	       policy.Tracked() == 0;
 }
 
+bool test_bootstrap_waits_for_udp()
+{
+	uint64_t last = 0;
+	if (KadBeginBootstrapCycle(false, true, 6000, last) || last != 0)
+		return false;
+	if (!KadBeginBootstrapCycle(true, true, 6001, last) || last != 6001)
+		return false;
+
+	// An offline timer tick must not postpone the first eligible retry.
+	if (KadBeginBootstrapCycle(false, true, 12000, last) || last != 6001)
+		return false;
+	if (!KadBeginBootstrapCycle(true, true, 12001, last))
+		return false;
+	return !KadBeginBootstrapCycle(true, true, 17000, last) &&
+	       !KadBeginBootstrapCycle(true, false, 42000, last) &&
+	       KadBeginBootstrapCycle(true, false, 42001, last);
+}
+
 constexpr size_t kOutstandingBudget = 10; // KAD2_MAX_OUTSTANDING_REQUESTS
 
 bool test_batch_limit_bounds_the_budget()
@@ -402,6 +420,7 @@ void register_kad_bootstrap_rotation_tests(TestSuite& suite)
 	suite.add_test("kad_bootstrap_accept_window_any_port", test_accept_window_matches_sender_ip_on_any_port);
 	suite.add_test("kad_bootstrap_accept_window_wraparound", test_accept_window_is_tick_wrap_safe);
 	suite.add_test("kad_bootstrap_accept_clears_one_ip", test_accepted_clears_only_the_answering_ip);
+	suite.add_test("kad_bootstrap_waits_for_udp", test_bootstrap_waits_for_udp);
 	suite.add_test("kad_bootstrap_batch_limit", test_batch_limit_bounds_the_budget);
 	suite.add_test("kad_bootstrap_backoff_survives_cap", test_backoff_survives_reaching_the_cap);
 }

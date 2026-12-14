@@ -64,6 +64,15 @@ inline size_t KadBootstrapBatchLimit(size_t maxBatch, size_t outstanding, size_t
 	return std::min(maxBatch, free);
 }
 
+// Offline ticks must leave the rotation cursor and the next retry unchanged.
+inline bool KadBeginBootstrapCycle(bool udpReady, bool cold, uint64_t now, uint64_t& last)
+{
+	if (!udpReady || (last != 0 && now - last < (cold ? 5000u : 30000u)))
+		return false;
+	last = now;
+	return true;
+}
+
 class KadBootstrapRotation
 {
 public:
