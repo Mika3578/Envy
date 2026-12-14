@@ -220,7 +220,7 @@ void CDownloadWithSearch::MaybeSearchKadSources()
 		return;
 	}
 
-	// Schedule due and contacts exist — same decision as KadMayTriggerSourceSearch.
+	// Schedule due and contacts exist - same decision as KadMayTriggerSourceSearch.
 	KadId fileHash{};
 	CopyMemory(fileHash, &m_oED2K[0], KAD_ID_SIZE);
 	Kademlia.SearchSource(fileHash, m_nSize);
