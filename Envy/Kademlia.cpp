@@ -60,6 +60,8 @@ CKademlia::CKademlia()
     , m_lastBootstrapTime(0)
     , m_lastTimerCall(0)
     , m_lastStatusLog(0)
+    , m_lastSourceNoContactNote(0)
+    , m_lastSourceSearchAsk(0)
     , m_bootstrapCached(0)
     , m_bootstrapDeferred(0)
     , m_bootstrapInvalid(0)
@@ -104,6 +106,8 @@ bool CKademlia::Init()
 	m_lastTimerCall = GetTickCount();
 	m_lastBootstrapTime = 0;
 	m_lastStatusLog = m_lastTimerCall - 60000u;
+	m_lastSourceNoContactNote = 0;
+	m_lastSourceSearchAsk = 0;
 	m_bootstrapRotation.Reset();
 	m_bootstrapCached = m_bootstrapDeferred = m_bootstrapInvalid = 0;
 	m_bootstrapSent = m_bootstrapTimeouts = m_bootstrapResponses = 0;
@@ -1271,32 +1275,86 @@ void CKademlia::SearchKeyword(const KadId& keywordHash)
 		SendSearchKeyRequest(contact, keywordHash);
 }
 
-void CKademlia::SearchSource(const KadId& fileHash, QWORD nFileSize)
+size_t CKademlia::GetTotalContacts()
 {
+	CSingleLock oLock(&m_pKadSection, TRUE);
+	if (!m_bInitialized)
+		return 0;
+	return m_routingTable.GetTotalContacts();
+}
+
+void CKademlia::NoteSourceSearchNoContacts()
+{
+	CSingleLock oLock(&m_pKadSection, TRUE);
 	if (!m_bInitialized)
 		return;
+	if (m_routingTable.GetTotalContacts() != 0)
+		return;
+	const DWORD now = GetTickCount();
+	// Match LogKadStatus cadence: one aggregate bump per minute while empty.
+	if (!KadMayRecordEmptySourceSearchSkip(now, m_lastSourceNoContactNote, 60000u))
+		return;
+	m_lastSourceNoContactNote = now ? now : 1;
+	++m_sourceNoContacts;
+}
+
+KadSourceSearchAdmit CKademlia::SearchSource(const KadId& fileHash, QWORD nFileSize)
+{
+	if (!m_bInitialized)
+		return KadSourceSearchAdmit::SkipNotDue;
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	const DWORD now = GetTickCount();
 	std::vector<KadContact> closest;
 	m_routingTable.FindClosestContacts(fileHash, closest, KAD_K);
 
 	if (closest.empty())
 	{
-		++m_sourceNoContacts;
-		return;
+		// Defense in depth: app-trigger should defer before calling here.
+		if (KadMayRecordEmptySourceSearchSkip(now, m_lastSourceNoContactNote, 60000u))
+		{
+			m_lastSourceNoContactNote = now ? now : 1;
+			++m_sourceNoContacts;
+		}
+		return KadSourceSearchAdmit::DeferEmpty;
 	}
 
-	m_outstandingSearches.Expire(GetTickCount());
-	if (!m_outstandingSearches.Register(KadSearchKind::Source, fileHash, GetTickCount()))
+	m_outstandingSearches.Expire(now);
+
+	const bool bAlreadyActive =
+	    m_outstandingSearches.IsActive(KadSearchKind::Source, fileHash, now);
+	const uint32_t nActive = static_cast<uint32_t>(
+	    m_outstandingSearches.CountActive(KadSearchKind::Source, now));
+	const KadSourceSearchAdmit admit = KadAdmitSourceSearch(
+	    true,
+	    true,
+	    true,
+	    true,
+	    now,
+	    0, // already due when the app trigger calls here
+	    0,
+	    static_cast<uint32_t>(closest.size()),
+	    bAlreadyActive,
+	    nActive,
+	    KAD_MAX_CONCURRENT_SOURCE_SEARCHES,
+	    m_lastSourceSearchAsk,
+	    KAD_SOURCE_SEARCH_ASK_INTERVAL_MS);
+
+	if (admit != KadSourceSearchAdmit::Emit)
+		return admit;
+
+	if (!m_outstandingSearches.Register(KadSearchKind::Source, fileHash, now))
 	{
 		theApp.Message(MSG_DEBUG, L"Kad2: Outstanding source search map full");
-		return;
+		return KadSourceSearchAdmit::DeferGlobalBudget;
 	}
 
+	m_lastSourceSearchAsk = now ? now : 1;
 	theApp.Message(MSG_DEBUG, L"Kad2: Starting source search, querying %d contacts", closest.size());
 
 	for (const auto& contact : closest)
 		SendSearchSourceRequest(contact, fileHash, nFileSize);
+	return KadSourceSearchAdmit::Emit;
 }
 
 //////////////////////////////////////////////////////////////////////

@@ -273,6 +273,34 @@ public:
 		}
 	}
 
+	// aMule AlreadySearchingFor: unexpired entry for this target and kind.
+	bool IsActive(KadSearchKind kind, const BYTE* pTarget, DWORD nowTick) const
+	{
+		if (!pTarget || kind == KadSearchKind::None)
+			return false;
+
+		std::array<BYTE, KAD_ID_SIZE> key{};
+		memcpy(key.data(), pTarget, KAD_ID_SIZE);
+		auto it = m_map.find(key);
+		if (it == m_map.end())
+			return false;
+		if (it->second.kind != kind)
+			return false;
+		return nowTick < it->second.expiresAt;
+	}
+
+	// Count unexpired entries of one kind (aMule GetTotalFile for FILE searches).
+	size_t CountActive(KadSearchKind kind, DWORD nowTick) const
+	{
+		size_t n = 0;
+		for (const auto& entry : m_map)
+		{
+			if (entry.second.kind == kind && nowTick < entry.second.expiresAt)
+				++n;
+		}
+		return n;
+	}
+
 private:
 	void EvictOldestUnlocked()
 	{
