@@ -578,6 +578,16 @@ BOOL CDownloadWithSources::AddSourceInternal(CDownloadSource* pSource)
 			return FALSE;
 		}
 
+		// HighID dial targets: reject multicast / IANA reserved / firewalled-local
+		// the same way URL sources do. LowID/push sources skip this branch so
+		// numeric LowIDs are not mistaken for 0/8 reserved addresses.
+		if ( Network.IsReserved( &pSource->m_pAddress ) ||
+			 Network.IsFirewalledAddress( &pSource->m_pAddress, TRUE ) )
+		{
+			delete pSource;
+			return FALSE;
+		}
+
 		// Reject if source is the local IP/port
 		if ( Network.IsSelfIP( pSource->m_pAddress ) )
 		{
@@ -592,8 +602,9 @@ BOOL CDownloadWithSources::AddSourceInternal(CDownloadSource* pSource)
 	}
 	else if ( pSource->m_nProtocol == PROTOCOL_ED2K )
 	{
-		// Reject invalid server IPs (Sometimes ed2k sends invalid 0.x.x.x sources)
-		if ( pSource->m_pServerAddress.S_un.S_un_b.s_b1 == 0 )
+		// Reject invalid or reserved callback-server IPs (push path dials the server)
+		if ( pSource->m_pServerAddress.S_un.S_un_b.s_b1 == 0 ||
+			 Network.IsReserved( &pSource->m_pServerAddress ) )
 		{
 			delete pSource;
 			return FALSE;

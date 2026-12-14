@@ -11,6 +11,7 @@ This note documents current Envy behavior for Source Exchange v1/v2 packets and 
 - **SX2 answer:** `<Version 1><HASH 16><Count 2>` then version-dependent records (v1 = 12 bytes; v2/v3 = 28 with GUID; v4 = 29 with crypt-options byte parsed but obfuscation not initiated by Envy).
 - Source list entries remain IPv4: `<ClientID 4><Port 2><ServerIP 4><ServerPort 2>[GUID 16][CryptOptions 1]`.
 - SX2 ClientID is ED2K `in_addr.s_addr` for answer versions 1 and 2, and hybrid (byte-swapped HighID) for versions 3 and 4. Receive converts hybrid back to `s_addr`. LowID values are not swapped on read. Legacy ED2K order inside version 3 or 4 answers is not accepted as an alternate encoding.
+- After decode, HighID source addresses that are multicast or otherwise always-reserved (`CNetwork::IsReserved` / `Ed2kSourceAddressPolicy.h`) are rejected at ingest and at `CEDClients::Connect` setup. LowID/push sources keep numeric client IDs and are not filtered as IPv4 reserved; their callback server address is reserved-checked separately.
 
 ## Defensive Parsing
 - Source answer handlers now validate list body length against count and per-entry size before reading any source tuples.

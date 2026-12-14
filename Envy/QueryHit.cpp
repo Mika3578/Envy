@@ -1945,7 +1945,10 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 {
 	DWORD nAddress = m_pAddress.S_un.S_addr = pPacket->ReadLongLE();
-	if ( ! CEDPacket::IsLowID( nAddress ) && Security.IsDenied( (IN_ADDR*)&nAddress ) )
+	// HighID only: LowID values are numeric client IDs, not dialable IPv4.
+	if ( ! CEDPacket::IsLowID( nAddress ) &&
+		 ( Security.IsDenied( (IN_ADDR*)&nAddress ) ||
+		   Network.IsReserved( (IN_ADDR*)&nAddress ) ) )
 		AfxThrowUserException();
 
 	m_nPort = pPacket->ReadShortLE();
