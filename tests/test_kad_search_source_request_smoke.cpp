@@ -11,8 +11,8 @@
 
 #include "test_framework.h"
 #include "../Envy/KadSearchSourceRequest.h"
-#include "../Envy/KadSearchResDelivery.h"
 #include "../Envy/KadBootstrapRotation.h"
+#include "../Envy/KadSearchResDelivery.h"
 
 #include <array>
 #include <cstdint>
