@@ -7,6 +7,7 @@
 //
 
 #include "test_framework.h"
+#include "../Envy/Ed2kSourceAddressPolicy.h"
 #include "../Envy/Ed2kSourceEx2Wire.h"
 
 #include <array>
@@ -601,6 +602,56 @@ static bool test_answer_record_client_id_bytes_v1_to_v4()
 	return true;
 }
 
+// Synthetic HighID ending in .224: mis-reading hybrid wire as ED2K s_addr
+// yields multicast 224.x.x.x. Correct FromWire recovers the unicast address.
+// Addresses are documentation/TEST-NET style only (never real peers).
+static bool test_hybrid_misread_last_octet_224_is_multicast()
+{
+	// 203.0.113.224 as in_addr.s_addr on little-endian.
+	const DWORD kEd2kId_203_0_113_224 = 0xE07100CBu;
+	const DWORD kHybridWire = Ed2kSourceEx2ClientIdToWire(kEd2kId_203_0_113_224, 4);
+	// Without FromWire, storing hybrid as s_addr makes first octet 224.
+	const unsigned char* pMisread = reinterpret_cast<const unsigned char*>(&kHybridWire);
+	if (pMisread[0] != 224)
+		return false;
+	if (!Ed2kIpv4IsAlwaysReserved(kHybridWire))
+		return false;
+	if (Ed2kHighIdMayDirectConnect(kHybridWire))
+		return false;
+
+	const DWORD nRecovered = Ed2kSourceEx2ClientIdFromWire(kHybridWire, 4);
+	return nRecovered == kEd2kId_203_0_113_224
+		&& Ed2kHighIdMayDirectConnect(nRecovered)
+		&& !Ed2kIpv4IsAlwaysReserved(nRecovered);
+}
+
+static bool test_highid_dial_policy_synthetic_addresses()
+{
+	// 224.0.0.1 multicast, 255.255.255.255, loopback 127.0.0.1, TEST-NET-1 192.0.2.1,
+	// and a normal documentation unicast 203.0.113.10 — all synthetic.
+	const DWORD kMulticast = 0x010000E0u;	 // 224.0.0.1
+	const DWORD kBroadcast = 0xFFFFFFFFu;	 // 255.255.255.255
+	const DWORD kLoopback = 0x0100007Fu;	 // 127.0.0.1
+	const DWORD kDocNet = 0x010200C0u;		 // 192.0.2.1 (always reserved)
+	const DWORD kTestNet = 0x0A7100CBu;		 // 203.0.113.10
+	const DWORD kLowId = 3486042u;
+
+	if (!Ed2kIpv4IsAlwaysReserved(kMulticast) || Ed2kHighIdMayDirectConnect(kMulticast))
+		return false;
+	if (!Ed2kIpv4IsAlwaysReserved(kBroadcast) || Ed2kHighIdMayDirectConnect(kBroadcast))
+		return false;
+	if (!Ed2kIpv4IsAlwaysReserved(kLoopback) || Ed2kHighIdMayDirectConnect(kLoopback))
+		return false;
+	if (!Ed2kIpv4IsAlwaysReserved(kDocNet) || Ed2kHighIdMayDirectConnect(kDocNet))
+		return false;
+	if (Ed2kIpv4IsAlwaysReserved(kTestNet) || !Ed2kHighIdMayDirectConnect(kTestNet))
+		return false;
+	// LowID must not be treated as a direct-dial HighID.
+	if (!Ed2kClientIdIsLowId(kLowId) || Ed2kHighIdMayDirectConnect(kLowId))
+		return false;
+	return true;
+}
+
 void register_ed2k_sourceex2_golden_tests(TestSuite& suite)
 {
 	suite.add_test("ed2k_sx2_request_v4_roundtrip", test_request_v4_roundtrip);
@@ -642,6 +693,8 @@ void register_ed2k_sourceex2_golden_tests(TestSuite& suite)
 	suite.add_test("ed2k_sx2_client_id_lowid_read", test_client_id_lowid_unchanged_on_read);
 	suite.add_test("ed2k_sx1_advertised_version_hybrid", test_sx1_advertised_version_selects_hybrid);
 	suite.add_test("ed2k_sx2_client_id_record_bytes_v1_v4", test_answer_record_client_id_bytes_v1_to_v4);
+	suite.add_test("ed2k_sx2_hybrid_misread_octet224_multicast", test_hybrid_misread_last_octet_224_is_multicast);
+	suite.add_test("ed2k_highid_dial_policy_synthetic", test_highid_dial_policy_synthetic_addresses);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_ed2k_sourceex2_golden_tests);

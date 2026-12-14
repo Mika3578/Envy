@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include "Ed2kSourceAddressPolicy.h"
+
 #include <windows.h>
 #include <array>
 #include <cstdint>
@@ -177,8 +179,11 @@ inline bool KadMapSourceCandidateToEd2k(
 	if (!cand.sawSourceIp || cand.sourceIp == 0)
 		return false;
 
-	// Reject 0.x.x.x the same way AddSourceInternal does for non-push sources.
+	// Reject 0.x.x.x and always-reserved HighIDs (multicast/Class E/…) before
+	// AddSourceED2K. Keep LowID/buddy types out via KadSourceTypeIsHighIdDirect.
 	if ((cand.sourceIp & 0xFFu) == 0)
+		return false;
+	if (Ed2kIpv4IsAlwaysReserved(cand.sourceIp))
 		return false;
 
 	out.nClientID = cand.sourceIp;

@@ -1,0 +1,96 @@
+//
+// Ed2kSourceAddressPolicy.h
+//
+// Pure helpers for ED2K HighID dial admission (MFC-free).
+// Align always-reserved IPv4 prefixes with CNetwork::IsReserved in Network.cpp
+// (multicast 224-239/8, Class E 240-255/8, and the fixed IANA cases below).
+// Private/RFC1918 handling stays in CNetwork::IsReserved / IsFirewalledAddress
+// with Settings.Connection.IgnoreLocalIP and Settings.Experimental.LAN_Mode so
+// legitimate LAN discovery is preserved.
+//
+// Callers must not pass LowID client-id values here as dial targets: LowID is
+// push/callback only (CEDPacket::IsLowID). Production gates also call
+// Network.IsReserved on HighID endpoints before ConnectTo.
+//
+// This file is part of Envy (getenvy.com) (C) 2016-2026
+//
+
+#pragma once
+
+#include <cstdint>
+
+#ifndef TRUE
+#define TRUE 1
+#endif
+#ifndef FALSE
+#define FALSE 0
+#endif
+
+// True for IPv4 addresses that must never be used as an ED2K HighID TCP dial
+// target, independent of IgnoreLocalIP / LAN_Mode (multicast, Class E, and the
+// fixed reserved first-octet / documentation prefixes mirrored from
+// CNetwork::IsReserved).
+inline int Ed2kIpv4IsAlwaysReserved(std::uint32_t nSaddr)
+{
+	const unsigned char* ip = reinterpret_cast<const unsigned char*>(&nSaddr);
+	const unsigned char i1 = ip[0];
+	const unsigned char i2 = ip[1];
+	const unsigned char i3 = ip[2];
+
+	// 224-239/8 multicast; 240-255/8 Class E (includes 255.255.255.255)
+	if (i1 >= 224)
+		return TRUE;
+
+	switch (i1)
+	{
+	case 0:		// 0/8
+	case 6:		// USA Army ISC
+	case 7:		// BGP
+	case 11:	// USA DOD legacy
+	case 55:	// USA Armed Forces
+	case 127:	// loopback
+		return TRUE;
+
+	case 192:
+		// 192.0.2.0/24 documentation; 192.88.99.0/24 6to4 anycast
+		if (i2 == 0 && i3 == 2)
+			return TRUE;
+		if (i2 == 88 && i3 == 99)
+			return TRUE;
+		break;
+
+	case 198:
+		// 198.18.0.0/15 benchmark (Network.cpp checks i3 1..64 on 198.18)
+		if (i2 == 18 && i3 >= 1 && i3 <= 64)
+			return TRUE;
+		break;
+
+	case 204:
+		if (i2 == 152 && (i3 == 64 || i3 == 65))
+			return TRUE;
+		break;
+
+	default:
+		break;
+	}
+
+	return FALSE;
+}
+
+// LowID threshold matches CEDPacket::IsLowID / eMule IsLowID.
+inline int Ed2kClientIdIsLowId(std::uint32_t nClientId)
+{
+	return nClientId > 0 && nClientId < 16777216u ? TRUE : FALSE;
+}
+
+// Whether an ED2K client-id DWORD in in_addr.s_addr form may be used for a
+// direct TCP dial. LowID returns FALSE (push path). Always-reserved HighIDs
+// return FALSE. Private ranges are not decided here — use Network helpers.
+inline int Ed2kHighIdMayDirectConnect(std::uint32_t nClientIdAsSaddr)
+{
+	if (Ed2kClientIdIsLowId(nClientIdAsSaddr))
+		return FALSE;
+	if (nClientIdAsSaddr == 0)
+		return FALSE;
+	return Ed2kIpv4IsAlwaysReserved(nClientIdAsSaddr) ? FALSE : TRUE;
+}
