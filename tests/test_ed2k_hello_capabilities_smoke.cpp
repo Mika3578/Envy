@@ -43,7 +43,7 @@ static bool test_pack_opt1_matches_honest_defaults()
 		2,	// ED2K_VERSION_UDP (Envy/EDPacket.h)
 		1,	// ED2K_VERSION_COMPRESSION
 		Ed2kSecureIdentAdvertisedVersion(),
-		2,	// SourceEx
+		3,	// SourceEx (hybrid ID era; eMule announces 4)
 		2,	// ExtReq
 		1,	// Comments
 		TRUE );
@@ -52,7 +52,7 @@ static bool test_pack_opt1_matches_honest_defaults()
 		&& Ed2kFeatureVersions1SecureIdent(nOpt1) == 0
 		&& ( ( nOpt1 >> 28 ) & 0x01 ) == 1	// Unicode
 		&& ( ( nOpt1 >> 24 ) & 0x0F ) == 2	// UDP nibble
-		&& ( ( nOpt1 >> 12 ) & 0x0F ) == 2	// SourceEx
+		&& ( ( nOpt1 >> 12 ) & 0x0F ) == 3	// SourceEx
 		&& ( nOpt1 & 0x01 ) == 1;			// Preview
 }
 

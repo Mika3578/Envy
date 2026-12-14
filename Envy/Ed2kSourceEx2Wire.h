@@ -13,6 +13,7 @@
 //   v1:  IPv4 client + port + server + port (12)
 //   v2/v3: v1 + user hash 16 (28)
 //   v4: v2/v3 + crypt-options byte (29) — parsed only; obfuscation not initiated here.
+// Client ID field: ED2K s_addr for v1/v2; hybrid (byte-swapped HighID) for v3/v4.
 //
 // Shared by EDClient handlers and EnvyTests golden vectors.
 //
@@ -226,6 +227,51 @@ inline DWORD Ed2kSourceEx2WriteRequest(BYTE* pOut, DWORD nCapacity, BYTE nVersio
 	pOut[2] = (BYTE)((nOptions >> 8) & 0xFF);
 	memcpy(pOut + 3, pHash16, 16);
 	return Ed2kSourceEx2RequestMinBytes();
+}
+
+// ---------------------------------------------------------------------------
+// Client ID hybrid encoding (SourceEx2 answer records)
+//
+// Oracle: eMule Community (irwir/eMule) PartFile.cpp — emit uses packet
+// version >= 3 to write GetUserIDHybrid(), else ntohl(hybrid); receive uses
+// packet version >= 3 to treat the field as hybrid (ctor ed2kID=false /
+// ntohl for IP checks). aMule-org PartFile.cpp matches that packet-version
+// rule. Frozen aMule-project chose emit by the peer SX1 nibble instead; Envy
+// advertises SX1 >= 3 so that path also emits hybrid toward us.
+//
+// ED2K form is in_addr.s_addr. Hybrid is the byte-swapped HighID so addresses
+// ending in .0 are not mistaken for LowID. LowID numeric values are identical
+// in both forms and must not be swapped on read.
+// ---------------------------------------------------------------------------
+
+inline DWORD Ed2kSourceEx2SwapU32(DWORD nValue)
+{
+	return ((nValue & 0x000000FFu) << 24) | ((nValue & 0x0000FF00u) << 8) | ((nValue & 0x00FF0000u) >> 8) | ((nValue & 0xFF000000u) >> 24);
+}
+
+inline BOOL Ed2kSourceEx2UsesHybridClientId(BYTE nVersion)
+{
+	return nVersion >= 3;
+}
+
+// nEd2kClientId is HighID in_addr.s_addr (callers skip LowID/push sources).
+inline DWORD Ed2kSourceEx2ClientIdToWire(DWORD nEd2kClientId, BYTE nVersion)
+{
+	if (Ed2kSourceEx2UsesHybridClientId(nVersion))
+		return Ed2kSourceEx2SwapU32(nEd2kClientId);
+	return nEd2kClientId;
+}
+
+inline DWORD Ed2kSourceEx2ClientIdFromWire(DWORD nWireClientId, BYTE nVersion)
+{
+	if (!Ed2kSourceEx2UsesHybridClientId(nVersion))
+		return nWireClientId;
+
+	// LowID threshold matches CEDPacket::IsLowID / eMule IsLowID.
+	if (nWireClientId > 0 && nWireClientId < 16777216u)
+		return nWireClientId;
+
+	return Ed2kSourceEx2SwapU32(nWireClientId);
 }
 
 // Legacy Envy REQUESTSOURCES2 used hash-first framing with a 32-bit or 64-bit file size

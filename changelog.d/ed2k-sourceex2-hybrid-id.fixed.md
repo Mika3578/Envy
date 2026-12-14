@@ -1,0 +1,1 @@
+**ED2K SourceEx2 hybrid client IDs** - Encode and decode HighID client addresses in hybrid form for SourceEx2 answer versions 3 and 4, and for SourceEx answers while SX1 version 3 is advertised, matching eMule Community / aMule-org. Reject multicast and always-reserved HighID dial targets (and reserved LowID callback servers) at source ingest and EDClients connect setup.

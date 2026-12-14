@@ -96,6 +96,20 @@ static bool test_map_zero_octet_ip_rejected()
 	return !KadMapSourceCandidateToEd2k(cand, params);
 }
 
+static bool test_map_multicast_ip_rejected()
+{
+	KadSourceCandidate cand{};
+	cand.sawSourceType = true;
+	cand.sourceType = KAD_SOURCE_TYPE_HIGHID;
+	cand.sawSourceIp = true;
+	cand.sourceIp = 0x010000E0u; // synthetic 224.0.0.1
+	cand.sawTcpPort = true;
+	cand.tcpPort = 4662;
+
+	KadEd2kSourceParams params;
+	return !KadMapSourceCandidateToEd2k(cand, params);
+}
+
 static bool test_map_buddy_type_not_deliverable()
 {
 	KadSourceCandidate cand{};
@@ -378,6 +392,7 @@ void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_map_zero_port_rejected", test_map_zero_port_rejected);
 	suite.add_test("kad_map_missing_ip_rejected", test_map_missing_ip_rejected);
 	suite.add_test("kad_map_zero_octet_ip_rejected", test_map_zero_octet_ip_rejected);
+	suite.add_test("kad_map_multicast_ip_rejected", test_map_multicast_ip_rejected);
 	suite.add_test("kad_map_buddy_type_not_deliverable", test_map_buddy_type_not_deliverable);
 	suite.add_test("kad_map_type6_not_deliverable", test_map_type6_not_deliverable);
 	suite.add_test("kad_parse_valid_single_source", test_parse_valid_single_source);
