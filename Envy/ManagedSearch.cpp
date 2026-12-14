@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "ManagedSearch.h"
+#include "ManagedSearchDebugLog.h"
 #include "QuerySearch.h"
 #include "SearchManager.h"
 #include "Network.h"
@@ -42,6 +43,25 @@
 static char THIS_FILE[] = __FILE__;
 #define new DEBUG_NEW
 #endif	// Debug
+
+namespace
+{
+	// Process-wide DEBUG aggregator: many managed searches share one window.
+	ManagedSearchDebugLogState g_managedSearchDebugLog;
+	const DWORD g_nManagedSearchDebugWindowMs = 60 * 1000;
+
+	void ManagedSearchDebugFlush(const DWORD tNow)
+	{
+		ManagedSearchDebugLogSnapshot oSnap;
+		if ( ! ManagedSearchDebugLogTryEmit(
+				g_managedSearchDebugLog, tNow, g_nManagedSearchDebugWindowMs, oSnap ) )
+			return;
+
+		theApp.Message( MSG_DEBUG | MSG_FACILITY_SEARCH,
+			L"Managed search UDP sends: g1_multicast=%u ed2k_server=%u",
+			oSnap.nG1Multicast, oSnap.nEd2kUdp );
+	}
+}
 
 IMPLEMENT_DYNAMIC(CManagedSearch, CComObject)
 
@@ -404,9 +424,14 @@ BOOL CManagedSearch::ExecuteG1Mesh(const DWORD /*tTicks*/, const DWORD /*tSecs*/
 {
 	ASSUME_LOCK( SearchManager.m_pSection );
 
-	theApp.Message( MSG_DEBUG | MSG_FACILITY_SEARCH, L"Multicast querying Gnutella neighbours" );	// protocolNames[ PROTOCOL_G1 ]
-
-	Neighbours.SendQuery( m_pSearch );
+	// Log only after a multicast datagram is handed off, and only through the
+	// process-wide aggregator (counts, no endpoints). Per-search QueryGlobalThrottle
+	// already gates this path; SearchManager::OnRun paces successful Executes.
+	if ( Neighbours.SendQuery( m_pSearch ) )
+	{
+		ManagedSearchDebugLogNoteG1( g_managedSearchDebugLog );
+		ManagedSearchDebugFlush( GetTickCount() );
+	}
 
 	return TRUE;
 }
@@ -662,7 +687,9 @@ BOOL CManagedSearch::ExecuteDonkeyMesh(const DWORD /*tTicks*/, const DWORD tSecs
 			// Send the datagram if possible
 			if ( Datagrams.Send( &pHost->m_pAddress, pHost->m_nPort + 4, pPacket, TRUE ) )
 			{
-				theApp.Message( MSG_DEBUG | MSG_FACILITY_SEARCH, L"Sending UDP query to %s", (LPCTSTR)CString( inet_ntoa( pHost->m_pAddress ) ) );
+				// Aggregate DEBUG only (no server endpoints in exported logs).
+				ManagedSearchDebugLogNoteEd2k( g_managedSearchDebugLog );
+				ManagedSearchDebugFlush( GetTickCount() );
 
 				// Record search GUID for UDP query tracking
 				// Determine opcode from packet type
