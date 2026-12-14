@@ -77,12 +77,26 @@ ctest --test-dir build
   size-only (24-byte) tails, fail-closed malformed lengths, and the
   EnableKad / initialized / ED2K / size-known / period policy for calling
   `SearchSource` from downloads, empty-routing-table deferral, the
-  process-wide empty-skip aggregate rate limit, and contacts-available
-  fairness (already-active hash, concurrent FILE budget 30, 1 s ask spacing,
-  30-minute reask) with a simulated clock/transport for 1 / 10 / 100 / 500
-  downloads measuring scheduler calls, active searches, and UDP emissions.
-  These tests cover the helpers used by the production sender, not a
-  `CEDPacket` / `CKademlia` fixture.
+  process-wide empty-skip aggregate rate limit, empty-to-populated transitions,
+  failed and partial sends, first response accounting, expiry and cancellation.
+  The simulated queue runs 1 / 10 / 100 / 500 downloads with instant socket
+  availability. A separate fixed-order run covers 100 downloads with silent
+  peers and a full shared budget for 30 s at a time. The native bootstrap
+  fixture tests one-use source request correlation by endpoint and target.
+  Live packet delivery and a fixed maximum queue wait remain unverified.
+
+  For a live check, run x64 Debug with ED2K and Kad for at least 35 minutes.
+  Use an empty routing table with a valid bootstrap cache and multiple eligible
+  downloads. Pause one download, reconnect once and observe the next due pass.
+  Compare deltas of the cumulative `Kad2 sources` summary. `planned` counts
+  admitted nonempty batches, `started` those with a socket acceptance,
+  `datagrams` individual full socket sends and `send_failed` failed attempts
+  including packet construction. `answered` counts the first correlated reply
+  for a target, even if it supplies no usable source. Additional replies can
+  still be delivered. `expired` and `cancelled` count unanswered contexts at
+  the 45 s deadline or disconnect. A request slot times out separately at 30 s.
+  The aggregate `source_no_contacts` records at most one empty interval per
+  minute. Never infer remote receipt from a local socket result.
 
 ## Skin engine P0 smoke tests
 - `tests/test_skin_engine_p0_smoke.cpp` exercises `Envy/SkinEngineP0.h`:

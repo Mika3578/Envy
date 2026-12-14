@@ -43,7 +43,6 @@ CDownloadWithSearch::CDownloadWithSearch()
     , m_tSearchCheck(0)
     , m_tLastED2KGlobal(0)
     , m_tLastED2KLocal(0)
-    , m_tLastKadSourceSearch(0)
 {
 }
 
@@ -177,7 +176,7 @@ BOOL CDownloadWithSearch::CanSearch() const
 
 void CDownloadWithSearch::MaybeSearchKadSources()
 {
-	if (IsMoving() || IsCompleted())
+	if (IsPaused() || IsMoving() || IsCompleted())
 		return;
 	// BEP 27: a private torrent must not be searched for on other networks;
 	// a Kad source query leaks interest in its hash and the returned
@@ -188,54 +187,22 @@ void CDownloadWithSearch::MaybeSearchKadSources()
 		return;
 
 	const DWORD tNow = GetTickCount();
-	const bool bSizeKnown = (m_nSize != SIZE_UNKNOWN);
-	const DWORD nPeriodQuarter = Settings.Downloads.SearchPeriod / 4;
-	// Feature flags + short period first: avoid the Kad lock on every tick.
-	if (!KadSourceSearchScheduleReady(
-	        Settings.eDonkey.EnableKad,
-	        Kademlia.IsInitialized(),
-	        m_oED2K != NULL,
-	        bSizeKnown,
-	        tNow,
-	        m_tLastKadSourceSearch,
-	        nPeriodQuarter))
+	if (!KadSourceSearchScheduleReady(Settings.eDonkey.EnableKad, Kademlia.IsInitialized(),
+	                                  m_oED2K != NULL, m_nSize != SIZE_UNKNOWN, tNow, 0, 0))
+		return;
+	if (!m_oKadSourceSearch.Due(tNow, Settings.Downloads.SearchPeriod / 4))
 		return;
 
-	const uint32_t nContacts = static_cast<uint32_t>(Kademlia.GetTotalContacts());
-	if (KadShouldDeferEmptySourceSearch(
-	        Settings.eDonkey.EnableKad,
-	        Kademlia.IsInitialized(),
-	        m_oED2K != NULL,
-	        bSizeKnown,
-	        tNow,
-	        m_tLastKadSourceSearch,
-	        nPeriodQuarter,
-	        nContacts))
+	if (Kademlia.GetTotalContacts() == 0)
 	{
-		// Empty table: do not call SearchSource (no per-download lock work).
-		// Advance the period exactly as a prior empty SearchSource did so
-		// post-bootstrap timing stays aligned; aggregate count is rate-limited.
 		Kademlia.NoteSourceSearchNoContacts();
-		m_tLastKadSourceSearch = tNow;
+		m_oKadSourceSearch.Record(tNow, KadSourceSearchAdmit::DeferEmpty);
 		return;
 	}
 
-	// Contacts exist: aMule KadSourceReaskMinutes (30) before this download
-	// may start another search, so early downloads do not starve the queue.
-	const DWORD nReask = KadSourceSearchDuePeriodMs(nPeriodQuarter, nContacts);
-	if (m_tLastKadSourceSearch != 0)
-	{
-		const DWORD elapsed = tNow - m_tLastKadSourceSearch;
-		if (elapsed < nReask)
-			return;
-	}
-
-	// SearchSource applies AlreadySearchingFor + concurrent FILE budget + 1 s ask.
 	KadId fileHash{};
 	CopyMemory(fileHash, &m_oED2K[0], KAD_ID_SIZE);
-	const KadSourceSearchAdmit admit = Kademlia.SearchSource(fileHash, m_nSize);
-	if (KadSourceSearchAdmitAdvancesPeriod(admit))
-		m_tLastKadSourceSearch = tNow;
+	m_oKadSourceSearch.Record(tNow, Kademlia.SearchSource(fileHash, m_nSize, m_oKadSourceSearch.IsReask()));
 }
 
 //////////////////////////////////////////////////////////////////////
