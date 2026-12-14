@@ -26,6 +26,7 @@
 #include "KadBootstrapRotation.h"
 #include "KadOutstandingRequest.h"
 #include "KadSearchResDelivery.h"
+#include "KadSearchSourceRequest.h"
 #include "KadFirewallCheck.h"
 #include "KadUdpFirewallTester.h"
 #include "KadHello.h"
@@ -161,7 +162,9 @@ public:
 	void SearchKeyword(const KadId& keywordHash);
 
 	// Search for file sources in DHT (FileSize required on SEARCH_SOURCE_REQ).
-	void SearchSource(const KadId& fileHash, QWORD nFileSize);
+	// Returns the admit outcome so the app trigger can advance or hold the
+	// per-download period (budget/ask deferrals stay due for fairness).
+	KadSourceSearchAdmit SearchSource(const KadId& fileHash, QWORD nFileSize);
 
 	// Routing-table size for app-trigger gating (0 while bootstrapping).
 	size_t GetTotalContacts();
@@ -230,6 +233,7 @@ private:
 	DWORD m_lastTimerCall;
 	DWORD m_lastStatusLog;
 	DWORD m_lastSourceNoContactNote;
+	DWORD m_lastSourceSearchAsk; // GetTickCount; 0 = never started a search
 	KadBootstrapRotation m_bootstrapRotation;
 
 	// Aggregate diagnostics: no endpoints, IDs or payloads are logged.
