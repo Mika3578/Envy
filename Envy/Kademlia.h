@@ -177,13 +177,14 @@ public:
 	// Search for file sources in DHT (FileSize required on SEARCH_SOURCE_REQ).
 	// Returns the admit outcome so the app trigger can advance or hold the
 	// per-download period (budget/ask deferrals stay due for fairness).
-	KadSourceSearchAdmit SearchSource(const KadId& fileHash, QWORD nFileSize);
+	KadSourceSearchAdmit SearchSource(const KadId& fileHash, QWORD nFileSize, bool reask);
 
 	// Routing-table size for app-trigger gating (0 while bootstrapping).
 	size_t GetTotalContacts();
 
 	// Rate-limited empty-table source-search skip for the once-per-minute status line.
 	void NoteSourceSearchNoContacts();
+	void CancelSourceSearches();
 
 	// Get total stored DHT entries
 	size_t GetStoredEntryCount() const;
@@ -216,7 +217,7 @@ private:
 
 	// Send search/publish packets to a contact
 	void SendSearchKeyRequest(const KadContact& contact, const KadId& targetId);
-	void SendSearchSourceRequest(const KadContact& contact, const KadId& targetId, QWORD nFileSize);
+	bool SendSearchSourceRequest(const KadContact& contact, const KadId& targetId, QWORD nFileSize);
 
 	// Store management
 	bool StoreEntry(const KadIdKey& key, const KadStoredEntry& entry);
@@ -266,6 +267,8 @@ private:
 	uint32_t m_bootstrapSendFailed;
 	uint32_t m_bootstrapBlocked;
 	uint32_t m_sourceNoContacts;
+	KadSourceSearchStats m_sourceStats;
+	KadSourceSearchPriority m_sourcePriority;
 
 	// Request tracking
 	std::map<DWORD, KadOutstandingRequest> m_outstandingRequests; // Key is request ID

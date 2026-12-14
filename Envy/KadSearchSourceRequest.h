@@ -212,23 +212,12 @@ inline bool KadMayRecordEmptySourceSearchSkip(
 //   * KadMaxSourceSearches default 30 (clamped 5..50)
 //   * PrepareLookup returns null when AlreadySearchingFor(hash)
 //   * DoKademliaFileRequest spacing KADEMLIAASKTIME = 1 s between starts
-// Envy keeps SearchPeriod/4 as the per-download due period; these gates stop
-// N downloads from emitting N independent SEARCH_SOURCE_REQ fan-outs at once.
 constexpr uint32_t KAD_MAX_CONCURRENT_SOURCE_SEARCHES = 30u;
 constexpr uint32_t KAD_SOURCE_SEARCH_ASK_INTERVAL_MS = 1000u;
 // aMule KadSourceReaskMinutes default (30), as milliseconds. Used as the
 // per-download due period once contacts exist so a completed search does not
 // immediately re-contend with downloads that have not searched yet.
 constexpr uint32_t KAD_SOURCE_SEARCH_REASK_MS = 30u * 60u * 1000u;
-
-inline uint32_t KadSourceSearchDuePeriodMs(uint32_t nSearchPeriodQuarterMs, uint32_t nRoutingContacts)
-{
-	if (nRoutingContacts == 0)
-		return nSearchPeriodQuarterMs;
-	return (nSearchPeriodQuarterMs > KAD_SOURCE_SEARCH_REASK_MS)
-	           ? nSearchPeriodQuarterMs
-	           : KAD_SOURCE_SEARCH_REASK_MS;
-}
 
 enum class KadSourceSearchAdmit : uint8_t
 {
@@ -237,16 +226,93 @@ enum class KadSourceSearchAdmit : uint8_t
 	DeferEmpty = 2,
 	SkipAlreadyActive = 3,
 	DeferGlobalBudget = 4,
-	DeferAskInterval = 5
+	DeferAskInterval = 5,
+	DeferTransport = 6
 };
 
-// True when the caller should advance its per-download last-trigger stamp.
-// Budget / ask-interval deferrals stay due so later downloads get a fair turn.
-inline bool KadSourceSearchAdmitAdvancesPeriod(KadSourceSearchAdmit admit)
+// The previous outcome determines the wait. Contacts appearing after an
+// empty tick must not turn a short retry into a full file reask.
+struct KadSourceSearchSchedule
 {
-	return admit == KadSourceSearchAdmit::Emit ||
-	       admit == KadSourceSearchAdmit::DeferEmpty ||
-	       admit == KadSourceSearchAdmit::SkipAlreadyActive;
+	uint32_t last = 0;
+	KadSourceSearchAdmit previous = KadSourceSearchAdmit::SkipNotDue;
+
+	bool IsReask() const
+	{
+		return previous == KadSourceSearchAdmit::Emit || previous == KadSourceSearchAdmit::SkipAlreadyActive;
+	}
+
+	bool Due(uint32_t now, uint32_t quarter) const
+	{
+		if (previous == KadSourceSearchAdmit::SkipNotDue)
+			return true;
+		const uint32_t wait = IsReask() && quarter < KAD_SOURCE_SEARCH_REASK_MS
+		                          ? KAD_SOURCE_SEARCH_REASK_MS
+		                          : quarter;
+		return now - last >= wait;
+	}
+
+	void Record(uint32_t now, KadSourceSearchAdmit outcome)
+	{
+		if (outcome == KadSourceSearchAdmit::DeferGlobalBudget ||
+		    outcome == KadSourceSearchAdmit::DeferAskInterval ||
+		    outcome == KadSourceSearchAdmit::SkipNotDue)
+			return;
+		last = now;
+		previous = outcome;
+	}
+};
+
+// A silent network can hold all request slots for longer than a queue
+// sweep. Give first attempts priority over repeats while they are being
+// observed. A removed or paused download cannot leave a permanent claim.
+struct KadSourceSearchPriority
+{
+	uint32_t lastFirst = 0;
+	bool seen = false;
+
+	bool Allow(uint32_t now, bool reask)
+	{
+		if (!reask)
+		{
+			lastFirst = now;
+			seen = true;
+			return true;
+		}
+		return !seen || now - lastFirst >= 5000u;
+	}
+};
+
+struct KadSourceSearchStats
+{
+	uint32_t planned = 0;
+	uint32_t started = 0;
+	uint32_t datagrams = 0;
+	uint32_t sendFailed = 0;
+	uint32_t answered = 0;
+	uint32_t expired = 0;
+	uint32_t cancelled = 0;
+};
+
+// One socket acceptance is enough to keep the context for replies. A
+// completely failed batch must not consume the long per-file reask.
+template<typename Send>
+KadSourceSearchAdmit KadDispatchSourceSearch(size_t count, Send send, KadSourceSearchStats& stats)
+{
+	++stats.planned;
+	uint32_t sent = 0;
+	for (size_t i = 0; i < count; ++i)
+	{
+		if (send(i))
+			++sent;
+		else
+			++stats.sendFailed;
+	}
+	if (!sent)
+		return KadSourceSearchAdmit::DeferTransport;
+	++stats.started;
+	stats.datagrams += sent;
+	return KadSourceSearchAdmit::Emit;
 }
 
 // Pure admit policy for contacts-available source search. Inputs are snapshots
