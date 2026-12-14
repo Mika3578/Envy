@@ -118,10 +118,10 @@ inline bool KadDecodeSearchSourceRequestTail(
 	return false;
 }
 
-// App-trigger policy for calling SearchSource from ED2K download source
-// acquisition. Period is wall-clock ms (GetTickCount style); tLastTrigger==0
-// means never triggered. Size must be known — FileSize is required on the wire.
-inline bool KadMayTriggerSourceSearch(
+// Feature flags and per-download period only (no routing-table lock).
+// Period is wall-clock ms (GetTickCount style); tLastTrigger==0 means never
+// triggered. Size must be known — FileSize is required on the wire.
+inline bool KadSourceSearchScheduleReady(
     bool bEnableKad,
     bool bKadInitialized,
     bool bHasEd2kHash,
@@ -135,6 +135,73 @@ inline bool KadMayTriggerSourceSearch(
 	if (tLastTrigger != 0)
 	{
 		const uint32_t elapsed = tNow - tLastTrigger;
+		if (elapsed < nMinPeriodMs)
+			return false;
+	}
+	return true;
+}
+
+// App-trigger policy for calling SearchSource from ED2K download source
+// acquisition. Requires a non-empty routing table so empty-table periods do
+// not fan out one SearchSource call per download.
+inline bool KadMayTriggerSourceSearch(
+    bool bEnableKad,
+    bool bKadInitialized,
+    bool bHasEd2kHash,
+    bool bSizeKnown,
+    uint32_t tNow,
+    uint32_t tLastTrigger,
+    uint32_t nMinPeriodMs,
+    uint32_t nRoutingContacts)
+{
+	if (!KadSourceSearchScheduleReady(
+	        bEnableKad,
+	        bKadInitialized,
+	        bHasEd2kHash,
+	        bSizeKnown,
+	        tNow,
+	        tLastTrigger,
+	        nMinPeriodMs))
+		return false;
+	return nRoutingContacts != 0;
+}
+
+// True when the schedule is due but the routing table is empty: the caller
+// should advance its per-download period (same timing as a prior empty
+// SearchSource) and may bump the process-wide empty-skip aggregate.
+inline bool KadShouldDeferEmptySourceSearch(
+    bool bEnableKad,
+    bool bKadInitialized,
+    bool bHasEd2kHash,
+    bool bSizeKnown,
+    uint32_t tNow,
+    uint32_t tLastTrigger,
+    uint32_t nMinPeriodMs,
+    uint32_t nRoutingContacts)
+{
+	if (nRoutingContacts != 0)
+		return false;
+	return KadSourceSearchScheduleReady(
+	    bEnableKad,
+	    bKadInitialized,
+	    bHasEd2kHash,
+	    bSizeKnown,
+	    tNow,
+	    tLastTrigger,
+	    nMinPeriodMs);
+}
+
+// Process-wide aggregate empty-skip counter: at most once per nMinPeriodMs
+// (simulated clock / GetTickCount style). Keeps one status-line bump instead
+// of one increment per download.
+inline bool KadMayRecordEmptySourceSearchSkip(
+    uint32_t tNow,
+    uint32_t tLastRecord,
+    uint32_t nMinPeriodMs)
+{
+	if (tLastRecord != 0)
+	{
+		const uint32_t elapsed = tNow - tLastRecord;
 		if (elapsed < nMinPeriodMs)
 			return false;
 	}

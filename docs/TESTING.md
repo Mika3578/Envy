@@ -76,8 +76,10 @@ ctest --test-dir build
   15-bit StartPosition masking, exact legacy hash-only (16-byte) and
   size-only (24-byte) tails, fail-closed malformed lengths, and the
   EnableKad / initialized / ED2K / size-known / period policy for calling
-  `SearchSource` from downloads. These tests cover the helper used by the
-  production sender, not a `CEDPacket` / `CKademlia` fixture.
+  `SearchSource` from downloads, plus empty-routing-table deferral and the
+  process-wide empty-skip aggregate rate limit (simulated clock, no live
+  network). These tests cover the helper used by the production sender, not
+  a `CEDPacket` / `CKademlia` fixture.
 
 ## Skin engine P0 smoke tests
 - `tests/test_skin_engine_p0_smoke.cpp` exercises `Envy/SkinEngineP0.h`:
