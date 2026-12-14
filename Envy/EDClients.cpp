@@ -188,7 +188,7 @@ CEDClient* CEDClients::Connect(DWORD nClientID, WORD nClientPort, IN_ADDR* pServ
 				return NULL;
 
 			// Callback server must be a routable unicast address.
-			if ( Network.IsReserved( pServerAddress ) )
+			if (Network.IsReserved(pServerAddress))
 				return NULL;
 
 			pClient = GetByID( nClientID, pServerAddress, oGUID );
@@ -199,7 +199,7 @@ CEDClient* CEDClients::Connect(DWORD nClientID, WORD nClientPort, IN_ADDR* pServ
 				return NULL;
 
 			// HighID is dialed as IPv4; refuse multicast / IANA reserved.
-			if ( Network.IsReserved( (IN_ADDR*)&nClientID ) )
+			if (Network.IsReserved((IN_ADDR*)&nClientID))
 				return NULL;
 
 			pClient = GetByID( nClientID, NULL, oGUID );
