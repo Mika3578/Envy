@@ -43,12 +43,12 @@ inline int Ed2kIpv4IsAlwaysReserved(std::uint32_t nSaddr)
 
 	switch (i1)
 	{
-	case 0:		// 0/8
-	case 6:		// USA Army ISC
-	case 7:		// BGP
-	case 11:	// USA DOD legacy
-	case 55:	// USA Armed Forces
-	case 127:	// loopback
+	case 0:   // 0/8
+	case 6:   // USA Army ISC
+	case 7:   // BGP
+	case 11:  // USA DOD legacy
+	case 55:  // USA Armed Forces
+	case 127: // loopback
 		return TRUE;
 
 	case 192:
