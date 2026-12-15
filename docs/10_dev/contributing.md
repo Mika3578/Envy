@@ -19,7 +19,7 @@ Thank you for your interest in contributing to Envy! This guide explains how to 
 ## 🚀 Getting Started
 
 ### 1. Choose an Issue
-- Check [GitHub Issues](../../issues) for open tasks
+- Check [GitHub Issues](https://github.com/Mika3578/Envy/issues) for open tasks
 - Look for issues labeled `good first issue` or `help wanted`
 - Comment on the issue to indicate you're working on it
 
@@ -151,7 +151,7 @@ See [Code Standards](standards.md) for complete guidelines.
 ## 🐛 Reporting Bugs
 
 ### Bug Report Template
-Use the [bug report template](../../issues/new?template=bug_report.yml) and include:
+Use the [bug report template](https://github.com/Mika3578/Envy/issues/new?template=bug_report.yml) and include:
 
 - **Clear title** describing the issue
 - **Steps to reproduce** the problem
@@ -222,8 +222,8 @@ Contributors are recognized through:
 ## 📞 Support
 
 ### For Contributors
-- **General questions**: [GitHub Discussions](../../discussions)
-- **Technical issues**: [GitHub Issues](../../issues)
+- **General questions**: [GitHub Discussions](https://github.com/Mika3578/Envy/discussions)
+- **Technical issues**: [GitHub Issues](https://github.com/Mika3578/Envy/issues)
 - **Security issues**: Contact maintainers privately
 
 ### For Maintainers

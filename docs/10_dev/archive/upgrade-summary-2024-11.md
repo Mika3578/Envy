@@ -491,8 +491,8 @@ All changes maintain backward compatibility and respect the project's legacy whi
 For questions about these changes:
 - Read the documentation in this PR
 - Open a [Discussion](https://github.com/Mika3578/Envy/discussions)
-- Review the [DEVELOPMENT.md](../DEVELOPMENT.md) guide
-- Check the [CONTRIBUTING.md](../CONTRIBUTING.md) guide
+- Review the [DEVELOPMENT.md](../guide.md) guide
+- Check the [CONTRIBUTING.md](../../../.github/CONTRIBUTING.md) guide
 
 ---
 

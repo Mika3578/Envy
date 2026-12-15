@@ -6,7 +6,7 @@ Welcome to Envy! This guide will help you get started with the multi-network P2P
 
 ### Installation
 
-1. **Download** the latest release from the [releases page](../../releases)
+1. **Download** the latest release from the [releases page](https://github.com/Mika3578/Envy/releases)
 2. **Run the installer** and follow the setup wizard
 3. **Launch Envy** from your desktop or start menu
 
