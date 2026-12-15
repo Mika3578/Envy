@@ -47,6 +47,13 @@ updates must not be dismissed or ignored to make the alert count look clean. An
 alert is fixed only when the vulnerable version leaves the affected dependency
 graph or when a technical non-applicability conclusion is documented.
 
+When a patched transitive release falls outside every range its parents accept,
+Dependabot cannot open a security update. `Remote/tests/package.json` then pins
+the patched line through npm `overrides` (currently `glob` and `minimatch`,
+which Jest 30.5 still requests as `glob@^13` / `minimatch@^10`). Remove an
+override once the upstream ranges admit the patched release, and check with
+`npm explain <package>` and `npm audit` that no vulnerable copy remains.
+
 GitHub Actions remain pinned to full commit SHAs with human-readable version
 comments. Dependabot is allowed to update those pinned references; do not replace
 them with floating `@main`, `@master`, or mutable `@vN` references.
