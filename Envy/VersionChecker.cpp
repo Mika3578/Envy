@@ -237,7 +237,7 @@ void CVersionChecker::ProcessResponse()
 		{
 			CString strLine	= strValue.SpanExcluding( L"\r\n" );
 			strValue		= strValue.Mid( strLine.GetLength() + 1 );
-			if ( ! strLine.IsEmpty() ) theApp.Message( MSG_NOTICE, (LPCTSTR)strLine );
+			if ( ! strLine.IsEmpty() ) theApp.Message( MSG_NOTICE, L"%s", (LPCTSTR)strLine );  // server text is data, never a format
 		}
 	}
 
