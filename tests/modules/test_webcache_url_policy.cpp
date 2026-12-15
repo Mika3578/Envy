@@ -6,24 +6,24 @@
 static bool test_public_cache_urls_allowed()
 {
 	using WebCacheUrlPolicy::IsLocalOrPrivateTarget;
-	return !IsLocalOrPrivateTarget(L"http://gwc.example.org/gwc.php") &&
-	       !IsLocalOrPrivateTarget(L"http://203.0.113.9:8080/gwc.php") &&
-	       !IsLocalOrPrivateTarget(L"http://172.32.0.1/gwc.php") &&
-	       !IsLocalOrPrivateTarget(L"http://192.169.1.1/gwc.php");
+	return !IsLocalOrPrivateTarget(L"http://gwc.example.org/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLocalOrPrivateTarget(L"http://203.0.113.9:8080/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLocalOrPrivateTarget(L"http://172.32.0.1/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLocalOrPrivateTarget(L"http://192.169.1.1/gwc.php"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 }
 
 static bool test_local_and_private_cache_urls_rejected()
 {
 	using WebCacheUrlPolicy::IsLocalOrPrivateTarget;
-	return IsLocalOrPrivateTarget(L"http://127.0.0.1/gwc.php") &&
-	       IsLocalOrPrivateTarget(L"http://127.1.2.3:8080/") &&
-	       IsLocalOrPrivateTarget(L"http://10.0.0.5/gwc.php") &&
-	       IsLocalOrPrivateTarget(L"http://172.16.0.1/gwc.php") &&
-	       IsLocalOrPrivateTarget(L"http://172.31.255.255/gwc.php") &&
-	       IsLocalOrPrivateTarget(L"http://192.168.1.1/gwc.php") &&
-	       IsLocalOrPrivateTarget(L"http://169.254.10.10/gwc.php") &&
-	       IsLocalOrPrivateTarget(L"http://0.0.0.0/gwc.php") &&
-	       IsLocalOrPrivateTarget(L"HTTP://LocalHost/gwc.php");
+	return IsLocalOrPrivateTarget(L"http://127.0.0.1/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://127.1.2.3:8080/") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://10.0.0.5/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://172.16.0.1/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://172.31.255.255/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://192.168.1.1/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://169.254.10.10/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://0.0.0.0/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"HTTP://LocalHost/gwc.php"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 }
 
 static bool test_malformed_cache_urls_rejected()
@@ -31,12 +31,12 @@ static bool test_malformed_cache_urls_rejected()
 	using WebCacheUrlPolicy::IsLocalOrPrivateTarget;
 	return IsLocalOrPrivateTarget(L"") &&
 	       IsLocalOrPrivateTarget(L"http://") &&
-	       IsLocalOrPrivateTarget(L"http://user@203.0.113.9/") &&
-	       IsLocalOrPrivateTarget(L"http://192.168.1.1@203.0.113.9/") &&
-	       IsLocalOrPrivateTarget(L"http://[::1]/gwc.php") &&
-	       IsLocalOrPrivateTarget(L"http://192.168.1.256/") &&
-	       IsLocalOrPrivateTarget(L"http://192.168.1/") &&
-	       IsLocalOrPrivateTarget(L"http://192.168.1.1 /");
+	       IsLocalOrPrivateTarget(L"http://user@203.0.113.9/") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://192.168.1.1@203.0.113.9/") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://[::1]/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://192.168.1.256/") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://192.168.1/") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://192.168.1.1 /"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 }
 
 void register_webcache_url_policy_tests(TestSuite& suite)
