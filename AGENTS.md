@@ -192,14 +192,15 @@ Branch model:
     **Never** bypass GitHub rulesets, required checks, or branch
     protections (`--admin`, elevated PATs, force-push to protected refs).
     Never push to `main`/`develop`/`legacy` directly.
-13. **Soft target of 5 active development PRs**. Before opening a new PR, count
-    open **development** PRs (Dependabot/Renovate PRs do **not** count).
-    Prefer staying at or below **5**. Opening a sixth (or more) is allowed only
-    with a concrete documented reason in the PR body (for example a blocking
-    reliability or security fix, a required CI hotfix, or a dependency that
-    cannot wait for an existing PR to merge). Prefer finishing or merging
-    existing PRs first. Overflow is not a loophole for unbounded parallel work,
-    and “small/quick/tooling” is not by itself a reason.
+13. **PR freshness, not a PR count.** There is no cap on the number of open
+    development PRs. Keep work that is not ready for maintainer validation in
+    **Draft**. A development PR with no commit, review reply or comment for
+    about **30 days** is either rebased onto current `develop` (cherry-pick
+    its own commits when the branch shares no merge base) or proposed for
+    closure; agents ask the maintainer before closing any PR. Before opening a
+    new PR, check that no open PR already covers the change and prefer
+    finishing an existing PR on the same topic. The `stale` workflow is only a
+    backstop and does not replace this review.
 14. **EnvyCore portability (new interfaces only).** New APIs that belong
     to the future portable core must not expose MFC or Win32 types when a
     reasonable portable abstraction exists (`CString`, `CFile`, MFC
@@ -503,8 +504,8 @@ When you take on a task you are expected to:
 3. **Open a draft PR** if one does not exist. Match the PR template at
    `.github/pull_request_template.md`. Do **not** apply `stage:live-test`,
    mark Ready, or enable squash auto-merge (maintainer-only; rule 16).
-4. **Respect the soft target of 5 development PRs** (hard rule 13) before
-   opening anything new. Overflow needs a documented reason in the PR body.
+4. **Apply the PR freshness rule** (hard rule 13) before opening anything
+   new: look for an open PR on the same topic and for stale PRs to rebase.
 5. **Tick the checkboxes** in the PR template that genuinely apply -
    don't blanket-check them.
 6. **CI wait (no arbitrary sleeps).** After any push tied to a PR, never
@@ -546,9 +547,11 @@ When you take on a task you are expected to:
    See `docs/10_dev/development-environment.md` and issue #350.
 11. **Keep documentation truthful in the same PR.** Update docs when behavior,
     APIs, protocol handling, UI/config, build/CI, security, performance, or
-    troubleshooting changes. Update `CHANGELOG.md` for release/user-visible
-    changes; update `docs/DEVELOPMENT_PLAN.md` for strategic scope,
-    sequencing, decisions, or blockers. Do not create duplicate status docs.
+    troubleshooting changes. Record release/user-visible changes as a
+    `changelog.d/<PR-or-issue>.<category>.md` fragment (see
+    `changelog.d/README.md`); do not edit `CHANGELOG.md` outside a release
+    PR. Update `docs/DEVELOPMENT_PLAN.md` for strategic scope, sequencing,
+    decisions, or blockers. Do not create duplicate status docs.
     If no documentation change is required, state why in the PR/final report.
 12. **Do not silently remove validation or compatibility assets.** Tests,
     coverage, workflows, fixtures, protocol evidence, docs, runtime resources,

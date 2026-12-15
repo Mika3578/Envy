@@ -215,15 +215,14 @@ comparison notes.
    - Copilot ruleset: review new pushes **off**; review drafts **off**
 6. Labels: keep `vcpkg`, `npm`, `github-actions`, `major`, `dependencies`, `ci`.
 
-## Agent PR back-pressure
+## Agent PR freshness
 
-
-Soft target of **5** active development PRs (canonical rule in `AGENTS.md`).
-Prefer finishing or merging existing PRs first. Opening a sixth (or more)
-needs a concrete documented reason in the PR body (blocking reliability or
-security fix, required CI hotfix, or a dependency that cannot wait). Overflow
-is not a loophole for unbounded parallel work, and “small/quick/tooling” is
-not by itself a reason. Dependabot PRs are outside the agent target but should
+There is no cap on open development PRs (canonical rule: `AGENTS.md` hard
+rule 13, decision D-026). Work that is not ready for maintainer validation
+stays in Draft. A development PR with no activity for about 30 days is rebased
+onto current `develop` or proposed for closure; agents ask the maintainer
+before closing any PR. Before opening a PR, check for an open PR on the same
+topic. The `stale` workflow (45 + 21 days) is only a backstop. Dependabot PRs
 stay grouped.
 
 ## Related
