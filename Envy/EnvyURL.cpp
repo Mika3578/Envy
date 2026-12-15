@@ -853,7 +853,7 @@ BOOL CEnvyURL::ParseMagnet(LPCTSTR pszURL)
 #ifdef _DEBUG
 		else	// Unknown key
 		{
-			theApp.Message( MSG_INFO, L"%s: Unknown Magnet Key", (LPCTSTR)strKey );  // link key is data, never a format
+			theApp.Message(MSG_INFO, L"%s: Unknown Magnet Key", (LPCTSTR)strKey); // link key is data, never a format
 		}
 #endif // Debug
 	}
