@@ -46,4 +46,4 @@ Issue reference: `Fixes #...` / `Closes #...` / `Related to #...` / `None`
 - [ ] No personal emails; no forged bot identities; avoid AI promo signatures (`AGENTS.md` rule 16)
 - [ ] Tests added/updated where practical
 - [ ] Documentation updated when behavior or policy changed
-- [ ] Changelog updated for user-visible changes
+- [ ] `changelog.d/` fragment added for user-visible changes (no direct `CHANGELOG.md` edit)

@@ -16,16 +16,16 @@ merge, enable auto-merge, or change rulesets/settings. Ready/live-test run
 real Release x64 and Win32 builds with EnvyTests. Draft deferral is not
 build evidence. Any later push requires reassessment of runtime evidence.
 
-Protect develop requires one non-author APPROVED review, resolved conversations,
+Protect develop requires no approving review (D-027), resolved conversations,
 strictly current required checks, linear squash-only history, CodeQL/Gitleaks
 code-scanning thresholds, and GitHub Code Quality at severity All. There are no
 bypass actors. Preserve these gates; this PR does not retire them.
 
 ## Required checks and reviews
 
-The eight required contexts are Build x64 Release, Build Win32 Release, Lint
+The nine required contexts are Build x64 Release, Build Win32 Release, Lint
 build files, Vcpkg manifest sanity, Format Check, secret-scan, Analyze (c-cpp),
-and SonarCloud Code Analysis. Code scanning and GitHub Code Quality are additional
+SonarCloud Code Analysis and Dependency review. Code scanning and GitHub Code Quality are additional
 native rules, not replacements for those status contexts.
 
 After every push, use `gh pr checks NUMBER --repo Mika3578/Envy --required
@@ -33,11 +33,9 @@ After every push, use `gh pr checks NUMBER --repo Mika3578/Envy --required
 fixing. Run applicable Remote JS, dependency, parser and workflow regressions
 even when they are not named required contexts.
 
-Copilot may satisfy the approval count only when repository settings permit
-approval/counting, the path policy covers the entire diff, and GitHub records
-APPROVED. A COMMENTED review, quota error, summary heading or CLEAN outcome is
-not an approval. Governance/workflow/ruleset changes require explicit human
-review; use a non-author human reviewer when Copilot is unavailable or ineligible.
+Copilot and other review bots are advisory; no approval is counted. An active
+CHANGES_REQUESTED review still blocks the merge. Governance/workflow/ruleset
+changes require the maintainer to review the diff before merging.
 Read every finding, including resolved threads and overview text, at current HEAD.
 
 ## Correction ownership and trust
