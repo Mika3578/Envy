@@ -32,6 +32,7 @@
 #include "Library.h"
 #include "SharedFile.h"
 #include "BTInfo.h"
+#include "Ed2kHashsetPolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -327,7 +328,10 @@ BOOL CDownloadWithTiger::NeedHashset() const
 {
 	CQuickLock oLock( m_pTigerSection );
 
-	return ( m_nSize < SIZE_UNKNOWN && m_pHashset.IsAvailable() == FALSE );
+	// A root-only placeholder does not count once the file spans a full part
+	return (m_nSize < SIZE_UNKNOWN &&
+	        (m_pHashset.IsAvailable() == FALSE ||
+	         !Ed2kPartHashsetComplete(m_nSize, m_pHashset.GetBlockCount())));
 }
 
 BOOL CDownloadWithTiger::SetHashset(BYTE* pSource, DWORD nSource)
@@ -335,7 +339,29 @@ BOOL CDownloadWithTiger::SetHashset(BYTE* pSource, DWORD nSource)
 	CQuickLock oLock( m_pTigerSection );
 
 	if ( m_nSize == SIZE_UNKNOWN ) return FALSE;
-	if ( m_pHashset.IsAvailable() ) return TRUE;
+	if (m_pHashset.IsAvailable() && Ed2kPartHashsetComplete(m_nSize, m_pHashset.GetBlockCount())) return TRUE;
+
+	// From one full part upwards only a complete part hashset can verify the
+	// data. Reject an empty (root-only) or short payload before touching the
+	// current list, so it can neither open the block gate nor drop a list.
+	if (!Ed2kPartHashsetPayloadComplete(m_nSize, nSource)) return FALSE;
+
+	if (m_pHashset.IsAvailable())
+	{
+		// Replace an incomplete placeholder (root-only list from an older
+		// source or saved state) with the complete hashset.
+		if (m_nVerifyHash == HASH_ED2K)
+		{
+			m_pHashset.FinishBlockTest(m_nVerifyBlock);
+			m_nVerifyHash = HASH_NULL;
+			m_nVerifyBlock = 0xFFFFFFFF;
+		}
+		m_pHashset.Clear();
+		delete[] m_pHashsetBlock;
+		m_pHashsetBlock = NULL;
+		m_nHashsetBlock = 0;
+		m_nHashsetSuccess = 0;
+	}
 
 	if ( nSource == 0 && m_oED2K )
 	{

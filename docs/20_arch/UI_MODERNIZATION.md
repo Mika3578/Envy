@@ -377,9 +377,9 @@ Apply per phase; do not regress:
 
 Follow live Protect develop ruleset and AGENTS.md:
 
-- Squash-only, signed commits, ≥1 non-author APPROVED review
+- Squash-only, no required approving review (D-027)
 - Required checks green; no ruleset bypass
-- Soft open development PR target of 5 (historical hard max-3 superseded by #293)
+- PR freshness rule instead of an open PR count cap (D-026)
 - After push: `gh pr checks <PR> --repo Mika3578/Envy --required --watch --fail-fast --interval 5`
 
 ---
