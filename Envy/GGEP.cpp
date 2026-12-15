@@ -139,11 +139,11 @@ BOOL CGGEPBlock::ReadInternal()
 
 		// Check the item limit before ReadItem() hands over an owned item,
 		// otherwise a rejected item would be leaked.
-		if ( m_nItemCount >= GGEP_ITEM_COUNT_MAX )
+		if (m_nItemCount >= GGEP_ITEM_COUNT_MAX)
 			return FALSE;
 
-		CGGEPItem* pItem = ReadItem( nFlags );
-		if ( ! pItem )
+		CGGEPItem* pItem = ReadItem(nFlags);
+		if (!pItem)
 			return FALSE;
 
 		if ( ! m_pFirst ) m_pFirst = pItem;
