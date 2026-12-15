@@ -530,9 +530,9 @@ void CBTTrackerRequest::ProcessHTTP()
 {
 	// The tracker URL comes from the .torrent or magnet link: never announce to
 	// this machine through it.
-	if ( TrackerUrlPolicy::IsLoopbackHttpTracker( std::wstring_view( m_sURL ) ) )
+	if (TrackerUrlPolicy::IsLoopbackHttpTracker(std::wstring_view(m_sURL)))
 	{
-		theApp.Message( MSG_DEBUG, L"[BT] Tracker refused, local address: %s", (LPCTSTR)CString( m_sAddress, (int)BtTrackerLogLength( m_sAddress ) ) );
+		theApp.Message(MSG_DEBUG, L"[BT] Tracker refused, local address: %s", (LPCTSTR)CString(m_sAddress, (int)BtTrackerLogLength(m_sAddress)));
 		return;
 	}
 
