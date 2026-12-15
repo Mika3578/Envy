@@ -1736,6 +1736,9 @@
     <ClInclude Include="DiscoveryServices.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="GWebCachePeriod.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="DisplayData.h">
       <Filter>Header Files</Filter>
     </ClInclude>
