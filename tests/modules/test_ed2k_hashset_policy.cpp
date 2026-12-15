@@ -11,6 +11,11 @@
 #include "../test_framework.h"
 #include "../../Envy/Ed2kHashsetPolicy.h"
 
+#include <array>
+#include <fstream>
+#include <iterator>
+#include <string>
+
 static bool test_single_part_file_needs_no_hashset()
 {
 	return !Ed2kSizeNeedsPartHashset(0) &&
@@ -50,6 +55,105 @@ static bool test_constants_match_hashlib_and_stdafx()
 	       kEd2kHashsetSizeUnknown == 0xFFFFFFFFFFFFFFFFull;
 }
 
+static bool test_expected_part_hash_count()
+{
+	const std::uint64_t P = kEd2kHashsetPartSize;
+	return Ed2kExpectedPartHashCount(1) == 1 &&
+	       Ed2kExpectedPartHashCount(P - 1) == 1 &&
+	       Ed2kExpectedPartHashCount(P) == 2 && // part + empty trailing part
+	       Ed2kExpectedPartHashCount(P + 1) == 2 &&
+	       Ed2kExpectedPartHashCount(2 * P - 1) == 2 &&
+	       Ed2kExpectedPartHashCount(2 * P) == 3 &&
+	       Ed2kExpectedPartHashCount(2 * P + 1) == 3;
+}
+
+static bool test_root_only_list_does_not_complete_multi_part()
+{
+	// A THEX md4 record with an empty body used to install a one-entry list,
+	// which made NeedHashset() false and opened the block gate.
+	const std::uint64_t P = kEd2kHashsetPartSize;
+	return !Ed2kPartHashsetComplete(P, 1) &&
+	       !Ed2kPartHashsetComplete(P + 1, 1) &&
+	       Ed2kPartHashsetComplete(P + 1, 2) &&
+	       !Ed2kPartHashsetComplete(P + 1, 3) &&
+	       Ed2kPartHashsetComplete(P - 1, 1) &&
+	       !Ed2kPartHashsetComplete(P - 1, 0);
+}
+
+static bool test_hashset_payload_size()
+{
+	const std::uint64_t P = kEd2kHashsetPartSize;
+	return Ed2kPartHashsetPayloadComplete(P - 1, 0) &&   // root alone is enough
+	       !Ed2kPartHashsetPayloadComplete(P + 1, 0) &&  // empty body rejected
+	       !Ed2kPartHashsetPayloadComplete(P + 1, 16) && // root-only rejected
+	       Ed2kPartHashsetPayloadComplete(P + 1, 32) &&
+	       !Ed2kPartHashsetPayloadComplete(P + 1, 48) &&
+	       Ed2kPartHashsetPayloadComplete(P, 32);
+}
+
+static std::string read_source(const char* szName)
+{
+	const std::array<std::string, 4> prefixes = { "../Envy/", "../../Envy/", "Envy/", "../../../Envy/" };
+	for (const std::string& prefix : prefixes)
+	{
+		std::ifstream in(prefix + szName, std::ios::in | std::ios::binary);
+		if (in)
+			return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	}
+	return std::string();
+}
+
+// Body of a top-level function: from its definition to the first closing
+// brace at column 0.
+static std::string function_body(const std::string& content, const char* szDefinition)
+{
+	const size_t nStart = content.find(szDefinition);
+	if (nStart == std::string::npos)
+		return std::string();
+	const size_t nEnd = content.find("\n}", nStart);
+	return content.substr(nStart, (nEnd == std::string::npos ? content.size() : nEnd) - nStart);
+}
+
+static bool test_fragment_requests_wait_for_hashset()
+{
+	const std::string content = read_source("DownloadTransferED2K.cpp");
+	const std::string body = function_body(content, "bool CDownloadTransferED2K::SendFragmentRequests()");
+	if (body.empty())
+		return false;
+
+	const size_t nGate = body.find("BlocksAllowed()");
+	const size_t nAsk = body.find("SendSecondaryRequest()", nGate);
+	const size_t nNoHashset = body.find("m_bHashset", nGate);
+	const size_t nRequest = body.find("ED2K_C2C_REQUESTPARTS");
+	return nGate != std::string::npos &&
+	       nNoHashset != std::string::npos && nAsk != std::string::npos &&
+	       nRequest != std::string::npos &&
+	       nGate < nNoHashset && nNoHashset < nAsk && nAsk < nRequest;
+}
+
+static bool test_block_data_handlers_check_gate_before_reading()
+{
+	const std::string content = read_source("DownloadTransferED2K.cpp");
+	const std::array<const char*, 4> handlers = {
+		"BOOL CDownloadTransferED2K::OnSendingPart(",
+		"BOOL CDownloadTransferED2K::OnCompressedPart(",
+		"BOOL CDownloadTransferED2K::OnSendingPart64(",
+		"BOOL CDownloadTransferED2K::OnCompressedPart64("
+	};
+	for (const char* szHandler : handlers)
+	{
+		const std::string body = function_body(content, szHandler);
+		const size_t nGate = body.find("if (!BlocksAllowed())");
+		const size_t nOffset = body.find("ReadLongLE()");
+		if (body.empty() || nGate == std::string::npos || nOffset == std::string::npos || nGate > nOffset)
+			return false;
+		if (body.compare(nGate, std::string("if (!BlocksAllowed())\n\t\treturn TRUE;").size(),
+		                 "if (!BlocksAllowed())\n\t\treturn TRUE;") != 0)
+			return false;
+	}
+	return true;
+}
+
 void register_ed2k_hashset_policy_tests(TestSuite& suite)
 {
 	suite.add_test("ed2k_hashset_single_part_not_gated", test_single_part_file_needs_no_hashset);
@@ -57,6 +161,11 @@ void register_ed2k_hashset_policy_tests(TestSuite& suite)
 	suite.add_test("ed2k_hashset_multi_part_waits", test_multi_part_file_waits_for_hashset);
 	suite.add_test("ed2k_hashset_unknown_size_not_gated", test_unknown_size_is_not_gated);
 	suite.add_test("ed2k_hashset_constants", test_constants_match_hashlib_and_stdafx);
+	suite.add_test("ed2k_hashset_expected_part_count", test_expected_part_hash_count);
+	suite.add_test("ed2k_hashset_root_only_not_complete", test_root_only_list_does_not_complete_multi_part);
+	suite.add_test("ed2k_hashset_payload_size", test_hashset_payload_size);
+	suite.add_test("ed2k_hashset_fragment_requests_gated", test_fragment_requests_wait_for_hashset);
+	suite.add_test("ed2k_hashset_block_handlers_gated", test_block_data_handlers_check_gate_before_reading);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_ed2k_hashset_policy_tests);
