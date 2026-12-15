@@ -1176,6 +1176,7 @@ BOOL CDownloadTransferHTTP::OnHeaderLine(CString& strHeader, CString& strValue)
 		{
 			ToLower( strValue );
 
+			m_nQueueLen = 0; // A total from an earlier response must not survive a position-only header (#325)
 			int nPos = strValue.Find( L"position=" );
 			if ( nPos >= 0 )
 				_stscanf( strValue.Mid( nPos + 9 ), L"%lu", &m_nQueuePos );

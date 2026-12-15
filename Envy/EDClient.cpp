@@ -3673,6 +3673,7 @@ BOOL CEDClient::OnUdpReaskAck(CEDPacket* pPacket)
 		return FALSE;
 
 	int nRank = pPacket->ReadShortLE();
+	m_pDownloadTransfer->m_nQueueLen = 0; // The reask ACK carries a rank only; drop any stale OP_QUEUERANKING total (#325)
 	m_pDownloadTransfer->SetQueueRank( nRank );
 
 	return TRUE;
