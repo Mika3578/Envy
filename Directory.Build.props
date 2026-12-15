@@ -15,9 +15,9 @@
       - WindowsTargetPlatformVersion "10.0" means "latest installed
         Windows 10/11 SDK", which is what all current projects pin.
 
-      Deliberately NOT centralized here: LanguageStandard (per-config
-      C++17/C++20 transition is owned by the C++20 override-removal
-      change), ConformanceMode, SDLCheck, warning level - these differ
+      Deliberately NOT centralized here: LanguageStandard (first-party
+      Release|x64 uses stdcpp20 in the .vcxproj files; legacy plugins stay
+      on stdcpp17), ConformanceMode, SDLCheck, warning level - these differ
       between first-party, vendored, and template projects and should
       move here only per project family after a real build validates it.
   -->
