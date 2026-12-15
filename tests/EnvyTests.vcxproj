@@ -301,6 +301,13 @@
     <Error Condition="'$(VSInstallDir)'==''" Text="VSInstallDir is not set; run from a Visual Studio Developer prompt or set VSInstallDir so VsDevCmd.bat can be located." />
     <Exec WorkingDirectory="$(ProjectDir).." Command="call &quot;$(VSInstallDir)Common7\Tools\VsDevCmd.bat&quot; -no_logo -arch=$(BufferGrowthArch) &amp;&amp; set &quot;ENVY_BUFFER_GROWTH_CONFIGURATION=$(Configuration)&quot; &amp;&amp; python &quot;$(ProjectDir)run_buffer_growth_tests.py&quot;" />
   </Target>
+  <!-- Bzlib.dll for tests/modules/test_bzlib_dll_smoke.cpp (#400). -->
+  <ItemGroup>
+    <ProjectReference Include="..\Services\Bzlib\Bzlib.vcxproj">
+      <Project>{A14F5E46-C04C-4F32-9985-2E15819A722A}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

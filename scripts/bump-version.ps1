@@ -68,27 +68,28 @@ try {
         }
     }
 
-    # Build the command
-    $command = "& '$VersionScript'"
+    # Bind arguments as parameters: the label is user input and must not be
+    # re-parsed as PowerShell source.
+    $params = @{}
 
     switch ($Type) {
-        "patch" { $command += " -IncrementPatch" }
-        "minor" { $command += " -IncrementMinor" }
-        "major" { $command += " -IncrementMajor" }
+        "patch" { $params.IncrementPatch = $true }
+        "minor" { $params.IncrementMinor = $true }
+        "major" { $params.IncrementMajor = $true }
         "prerelease" {
-            $command += " -PreRelease -PreReleaseLabel '$PreReleaseLabel'"
+            $params.PreRelease = $true
+            $params.PreReleaseLabel = $PreReleaseLabel
         }
     }
 
     if ($UpdateFiles) {
-        $command += " -UpdateFiles"
+        $params.UpdateFiles = $true
     }
 
-    Write-Host "Executing: $command" -ForegroundColor Yellow
+    Write-Host "Executing: $VersionScript -$($params.Keys -join ' -')" -ForegroundColor Yellow
     Write-Host ""
 
-    # Execute the command
-    Invoke-Expression $command
+    & $VersionScript @params
 
     # Show final version
     if (Test-Path "version.json") {

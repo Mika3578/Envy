@@ -1376,6 +1376,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="Ed2kCompressedUpload.h" />
     <ClInclude Include="Ed2kLowIdCallback.h" />
     <ClInclude Include="Ed2kKadSettingsPolicy.h" />
+    <ClInclude Include="Ed2kHashsetPolicy.h" />
     <ClInclude Include="DcHublistSources.h" />
     <ClInclude Include="TransferConnectionCapacity.h" />
     <ClInclude Include="TransferSettingsLimits.h" />
