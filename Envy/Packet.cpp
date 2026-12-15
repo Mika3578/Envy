@@ -501,8 +501,14 @@ CPacketPool::CPacketPool()
 // Delete this packet pool
 CPacketPool::~CPacketPool()
 {
-	// Free all the packets in this pool before the destructor frees this packet pool object itself
-	Clear();
+	// CERT OOP50-CPP: FreePoolImpl is pure virtual on CPacketPool. Calling
+	// Clear() here would dispatch with this class's vtable and hit _purecall.
+	// Derived pools (G1, G2, ED, DC, BT, BTTracker) call Clear() in their own
+	// destructor while the vtable is still derived. After that the pool list
+	// must already be empty.
+	ASSERT(m_pPools.GetSize() == 0);
+	ASSERT(m_pFree == NULL);
+	ASSERT(m_nFree == 0);
 }
 
 //////////////////////////////////////////////////////////////////////

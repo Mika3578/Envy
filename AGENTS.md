@@ -112,19 +112,15 @@ Branch model:
     automation path can set the squash body without dumping the full PR text.
     GitHub will merge only when the live **Protect develop** ruleset is
     satisfied, including:
-    - at least one GitHub review with state **APPROVED** from a reviewer
-      other than the PR author (Protect develop live requirement). In this
-      solo-maintainer repository, **GitHub Copilot Code Review may satisfy
-      that approval** only when repository Copilot settings allow Copilot to
-      approve **and** count toward merge requirements, the path allowlist
-      matches every changed file (privileged governance paths must stay
-      outside that allowlist — see below), and GitHub records an actual
-      `APPROVED` review. An approval *assessment* or an AI comment
-      (CodeRabbit, Amazon Q, Sourcery, Copilot summary, etc.) is not an
-      approval. A Copilot `APPROVED` review is not proof of correctness;
-      required CI and security checks stay independent. Never manufacture
-      approval with GitHub Actions or a self-approval workflow. Copilot
-      cloud-agent PRs still need a non-Copilot reviewer;
+    - **no required approving review** (live `required_approving_review_count:
+      0`, decision D-027). This is a solo-maintainer repository and Copilot
+      Code Review is not a ruleset rule. The compensating controls are: only
+      the maintainer marks Ready and merges; assistants never approve,
+      dismiss reviews, or merge; the maintainer reviews the diff of every
+      privileged governance path (see below) before merging. An AI comment
+      or approval *assessment* (CodeRabbit, Sourcery, Copilot summary, etc.)
+      is advisory. Never manufacture approval with GitHub Actions or a
+      self-approval workflow;
     - Request **GitHub Copilot Code Review** only when the pull request is
       **mergeable** toward `develop` (not a draft — assistants and correction
       agents must not request Copilot or any other review product in Draft;
@@ -135,18 +131,12 @@ Branch model:
       and required CI are complete again — do not re-request Copilot while
       threads are still open or between partial fix batches. Follow
       `.github/skills/code-review/SKILL.md`.
-    - When Copilot reviews that head and finds **no blocking defects** under
-      the skill **and** no privileged governance path changed, it must
-      submit a GitHub review with state **APPROVED** — not comment-only and
-      not an approval assessment alone. If privileged governance paths
-      changed, leave `COMMENTED`/`CHANGES_REQUESTED` and require a human.
-      If it finds blocking issues, use `CHANGES_REQUESTED` or actionable
-      inline comments; after fixes land and mergeability returns, re-review
-      and **`APPROVED` when nothing blocking remains** (still subject to
-      the privileged-path rule);
-    - stale approvals are dismissed when new commits are pushed
-      (`require_last_push_approval` remains **off** so a valid non-author
-      approval, including Copilot when enabled, can satisfy the count);
+    - Copilot review is optional and advisory. When it finds blocking
+      issues it uses `CHANGES_REQUESTED` or actionable inline comments, and
+      an active `CHANGES_REQUESTED` still blocks the merge until it is
+      treated;
+    - stale reviews are dismissed when new commits are pushed
+      (`require_last_push_approval` is **off**);
     - if the live ruleset differs from documentation, treat the live ruleset
       as the enforceable state, record the mismatch, and update docs — do not
       claim a setting is enforced until the ruleset confirms it;
@@ -176,30 +166,27 @@ Branch model:
     (`AGENTS.md`, `.github/copilot-instructions.md`, `.github/skills/**`,
     `.github/settings.yml`, `.github/workflows/**`, `.github/rulesets/**`,
     and gate scripts under `.github/scripts/` that define merge/review
-    policy) are high-risk: do not reduce required approvals, required
-    checks, or self-approval bans through those edits. Copilot must **not**
-    be the sole counted approval on a pull request that changes any of
-    those paths — Copilot reads instructions and the review skill from the
-    PR head, so a blank path allowlist would let a governance PR rewrite
-    the rules used to judge its own `APPROVED`. Keep those paths outside
-    the repository Copilot path allowlist (see
-    `docs/10_dev/devsecops-envy.md`), and require an independent human
-    (non-Copilot) `APPROVED` for them. `.github/skills/code-review/SKILL.md`
-    must not submit `APPROVED` when privileged governance paths change.
+    policy) are high-risk: do not reduce required checks or self-approval
+    bans through those edits, and do not change the approval count except
+    through a recorded decision (D-027). Bots read instructions and the
+    review skill from the PR head, so a governance PR can rewrite the rules
+    used to judge it: the maintainer reviews these diffs before merging,
+    and no bot review counts for them.
     Weakening governance remains `CHANGES_REQUESTED`; tightening or
     clarifying is OK. Squash merge stays **manual** with a curated body
     (rule 16).
     **Never** bypass GitHub rulesets, required checks, or branch
     protections (`--admin`, elevated PATs, force-push to protected refs).
     Never push to `main`/`develop`/`legacy` directly.
-13. **Soft target of 5 active development PRs**. Before opening a new PR, count
-    open **development** PRs (Dependabot/Renovate PRs do **not** count).
-    Prefer staying at or below **5**. Opening a sixth (or more) is allowed only
-    with a concrete documented reason in the PR body (for example a blocking
-    reliability or security fix, a required CI hotfix, or a dependency that
-    cannot wait for an existing PR to merge). Prefer finishing or merging
-    existing PRs first. Overflow is not a loophole for unbounded parallel work,
-    and “small/quick/tooling” is not by itself a reason.
+13. **PR freshness, not a PR count.** There is no cap on the number of open
+    development PRs. Keep work that is not ready for maintainer validation in
+    **Draft**. A development PR with no commit, review reply or comment for
+    about **30 days** is either rebased onto current `develop` (cherry-pick
+    its own commits when the branch shares no merge base) or proposed for
+    closure; agents ask the maintainer before closing any PR. Before opening a
+    new PR, check that no open PR already covers the change and prefer
+    finishing an existing PR on the same topic. The `stale` workflow is only a
+    backstop and does not replace this review.
 14. **EnvyCore portability (new interfaces only).** New APIs that belong
     to the future portable core must not expose MFC or Win32 types when a
     reasonable portable abstraction exists (`CString`, `CFile`, MFC
@@ -463,8 +450,8 @@ run*) and §5 *Review comment handling* above are satisfied: not Draft,
 required checks green, mergeable toward `develop`, every thread treated and
 resolved, no mid-batch re-request. Correction agents must not request any
 review product while the PR is Draft and must not approve or merge.
-Privileged governance paths need an independent human `APPROVED` (`AGENTS.md`
-rule 12; skill Risk class).
+Privileged governance paths need maintainer diff review before merge
+(`AGENTS.md` rule 12; skill Risk class).
 
 ### Mandatory preflight before editing
 
@@ -503,8 +490,8 @@ When you take on a task you are expected to:
 3. **Open a draft PR** if one does not exist. Match the PR template at
    `.github/pull_request_template.md`. Do **not** apply `stage:live-test`,
    mark Ready, or enable squash auto-merge (maintainer-only; rule 16).
-4. **Respect the soft target of 5 development PRs** (hard rule 13) before
-   opening anything new. Overflow needs a documented reason in the PR body.
+4. **Apply the PR freshness rule** (hard rule 13) before opening anything
+   new: look for an open PR on the same topic and for stale PRs to rebase.
 5. **Tick the checkboxes** in the PR template that genuinely apply -
    don't blanket-check them.
 6. **CI wait (no arbitrary sleeps).** After any push tied to a PR, never
@@ -546,9 +533,11 @@ When you take on a task you are expected to:
    See `docs/10_dev/development-environment.md` and issue #350.
 11. **Keep documentation truthful in the same PR.** Update docs when behavior,
     APIs, protocol handling, UI/config, build/CI, security, performance, or
-    troubleshooting changes. Update `CHANGELOG.md` for release/user-visible
-    changes; update `docs/DEVELOPMENT_PLAN.md` for strategic scope,
-    sequencing, decisions, or blockers. Do not create duplicate status docs.
+    troubleshooting changes. Record release/user-visible changes as a
+    `changelog.d/<PR-or-issue>.<category>.md` fragment (see
+    `changelog.d/README.md`); do not edit `CHANGELOG.md` outside a release
+    PR. Update `docs/DEVELOPMENT_PLAN.md` for strategic scope, sequencing,
+    decisions, or blockers. Do not create duplicate status docs.
     If no documentation change is required, state why in the PR/final report.
 12. **Do not silently remove validation or compatibility assets.** Tests,
     coverage, workflows, fixtures, protocol evidence, docs, runtime resources,
@@ -625,7 +614,7 @@ rules.
 - `.github/copilot-instructions.md`, `CLAUDE.md`, `.clinerules`,
   `.windsurfrules`, and `.continue/rules/*.md` are thin adapters/pointers.
 - Copilot Code Review also reads `.github/skills/code-review/SKILL.md`
-  (approve only with a real `APPROVED` review when settings allow it).
+  (its reviews are advisory; no approval is required, D-027).
 - `.aider.conf.yml` explicitly loads this file.
 
 ### Model and token economy (all AI on this repository)
@@ -644,8 +633,7 @@ acceptable engineering quality:
 - Prefer **targeted** context (search, small reads, one correction batch per
   push) over full-repo sweeps and repeated identical analysis.
 - **GitHub Copilot Code Review** model choice is controlled by GitHub; still
-  follow mergeable-request and **`APPROVED`-when-clean** policy to avoid extra
-  review rounds. **Do not request any review product while the PR is Draft.**
+  request it only on mergeable heads to avoid extra review rounds. **Do not request any review product while the PR is Draft.**
   Do not treat advisory bots (CodeRabbit, Sourcery, etc.) as
   substitutes for required gates.
 - Escalate to a more capable model only when a cheaper approach has failed with

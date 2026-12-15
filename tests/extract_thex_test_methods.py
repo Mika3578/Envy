@@ -31,7 +31,7 @@ def main():
     methods = {
         "Envy/Buffer.cpp": [
             "CBuffer::CBuffer()", "CBuffer::~CBuffer()",
-            "void CBuffer::Add(", "void CBuffer::Remove(",
+            "bool CBuffer::Add(", "void CBuffer::Remove(",
             "bool CBuffer::EnsureBuffer(", "CString CBuffer::ReadString(",
             "void CBuffer::WriteDIME(", "BOOL CBuffer::ReadDIME(",
             "BOOL CBuffer::PeekDIME(",
