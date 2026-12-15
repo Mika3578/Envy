@@ -1663,7 +1663,7 @@ BOOL CDiscoveryServices::RunWebCacheGet(BOOL bCaches)
 			if ( _tcsnicmp( oParts[ 1 ], L"http://", 7 ) == 0 )
 			{
 				// A cache server must not send us to this machine or a LAN host.
-				if ( WebCacheUrlPolicy::IsLocalOrPrivateTarget( std::wstring_view( oParts[ 1 ] ) ) )
+				if (WebCacheUrlPolicy::IsLocalOrPrivateTarget(std::wstring_view(oParts[1])))
 					continue;
 				if ( Add( oParts[ 1 ], CDiscoveryService::dsWebCache, m_nLastQueryProtocol ) )
 				{
