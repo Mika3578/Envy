@@ -41,6 +41,9 @@
 #define KADEMLIA2_PING 0x60               // <TagList>
 #define KADEMLIA2_PONG 0x61               // <TagList>
 #define KADEMLIA2_FIREWALLUDP 0x62        // <errorcode 1><UDPPort_Used 2> UDP firewall-check result (eMule opcodes.h)
+#define KADEMLIA_FINDBUDDY_REQ 0x51       // <BuddyID 16><ClientHash 16><TCPPort 2> firewalled node seeks a buddy
+#define KADEMLIA_CALLBACK_REQ 0x52        // <KadCheck 16><FileHash 16><TCPPort 2> callback via the target's buddy
+#define KADEMLIA_FINDBUDDY_RES 0x5A       // <BuddyID 16><ClientHash 16><TCPPort 2>[<ConnectOptions 1>]
 
 // KADEMLIA2_REQ type value (not an opcode)
 #define KADEMLIA_FIND_VALUE 0x02 // Search for values/files in DHT
@@ -76,6 +79,9 @@ constexpr KadUdpOpcodeDisposition KadUdpOpcodeDispositionOf(std::uint8_t nOpcode
 	case KADEMLIA2_FIREWALLED_RES:
 	case KADEMLIA2_FIREWALLED_ACK_RES:
 	case KADEMLIA2_FIREWALLUDP:
+	case KADEMLIA_FINDBUDDY_REQ:
+	case KADEMLIA_CALLBACK_REQ:
+	case KADEMLIA_FINDBUDDY_RES:
 		return KadUdpOpcodeDisposition::Dispatched;
 	case KADEMLIA2_HELLO_RES_ACK:
 	case KADEMLIA2_SEARCH_NOTES_REQ:
