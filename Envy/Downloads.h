@@ -134,10 +134,11 @@ private:
 //	void		PurgePreviews();	// Use public PurgeFiles()
 
 	// Verification events deferred when the Transfers lock was too busy.
-	// Keyed by library path so no CLibraryFile pointer outlives its owner.
+	// Retain the library index and path without holding a CLibraryFile pointer.
 	struct DeferredVerify
 	{
 		CString sPath;
+		DWORD nLibraryIndex;
 		TRISTATE bVerified;
 	};
 
