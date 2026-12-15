@@ -1272,6 +1272,7 @@ void CDownloads::DeferVerifyEvent(const CLibraryFile* pFile, TRISTATE bVerified)
 
 	DeferredVerify ev;
 	ev.sPath = pFile->GetPath();
+	ev.nLibraryIndex = pFile->m_nIndex;
 	ev.bVerified = bVerified;
 
 	// Every deferral counts, same-path refreshes included, so the throttled
@@ -1295,7 +1296,7 @@ void CDownloads::DeferVerifyEvent(const CLibraryFile* pFile, TRISTATE bVerified)
 		DeferredVerify& rOld = m_pDeferredVerifies.GetNext(pos);
 		if (rOld.sPath == ev.sPath)
 		{
-			rOld.bVerified = bVerified;
+			rOld = ev;
 			return;
 		}
 	}
@@ -1347,9 +1348,9 @@ void CDownloads::ReplayDeferredVerifies()
 	{
 		const DeferredVerify ev = m_pDeferredVerifies.RemoveHead();
 
-		// A deleted library file makes the event moot; drop it rather than
-		// fabricate state.
-		if (CLibraryFile* pFile = LibraryMaps.LookupFileByPath(ev.sPath))
+		// A replacement at the same path must not inherit the old result.
+		CLibraryFile* pFile = LibraryMaps.LookupFileByPath(ev.sPath);
+		if (pFile && pFile->m_nIndex == ev.nLibraryIndex)
 		{
 			for (POSITION pos = GetIterator(); pos;)
 			{
