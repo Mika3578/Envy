@@ -773,7 +773,7 @@ static bool test_ggep_readinternal_limit_checked_before_item_read()
 
 	const std::string body = impl.substr( nBegin, nEnd - nBegin );
 	const size_t nLimit = body.find( "m_nItemCount >= GGEP_ITEM_COUNT_MAX" );
-	const size_t nRead = body.find( "= ReadItem( nFlags )" );
+	const size_t nRead = body.find( "= ReadItem(nFlags)" );
 	return nLimit != std::string::npos && nRead != std::string::npos && nLimit < nRead;
 }
 
