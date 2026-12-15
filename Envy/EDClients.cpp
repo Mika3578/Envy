@@ -353,6 +353,9 @@ void CEDClients::OnRun()
 	if ( tNow < m_tLastRun + Settings.eDonkey.PacketThrottle )
 		return;
 
+	// Timed dual hold (unlocked start): EDClients then Transfers, 250 ms each.
+	// Opposite of the blocking dual-hold order in Ed2kLockOrder.h; the timeout
+	// avoids a permanent wait against nested Transfers-then-EDClients work.
 	CSingleLock oCEDClientsLock( &m_pSection );
 	if ( ! oCEDClientsLock.Lock( 250 ) )
 		return;
@@ -418,7 +421,9 @@ BOOL CEDClients::OnAccept(CConnection* pConnection)
 		return FALSE;
 	}
 
-	// Lock order: EDClients then Transfers (see Ed2kLockOrder.h / #92)
+	// Timed dual hold (unlocked start): EDClients then Transfers, 250 ms each.
+	// Opposite of the blocking dual-hold order in Ed2kLockOrder.h; the timeout
+	// avoids a permanent wait against nested Transfers-then-EDClients work.
 	CSingleLock oEDClientsLock( &m_pSection );
 	if ( ! oEDClientsLock.Lock( 250 ) )
 	{
@@ -498,7 +503,9 @@ BOOL CEDClients::OnPacket(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 	}
 	else
 	{
-		// Lock order: EDClients then Transfers (see Ed2kLockOrder.h / #92)
+		// Timed dual hold (unlocked start): EDClients then Transfers, 250 ms each.
+		// Opposite of the blocking dual-hold order in Ed2kLockOrder.h; the timeout
+		// avoids a permanent wait against nested Transfers-then-EDClients work.
 		CSingleLock oEDClientsLock( &m_pSection );
 		if ( ! oEDClientsLock.Lock( 250 ) )
 		{
