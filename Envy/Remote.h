@@ -62,6 +62,7 @@ protected:
 	CString			GetKey(LPCTSTR pszName);
 	BOOL			CheckCookie();
 	BOOL			RemoveCookie();
+	BOOL			IsSecureConnection() const;	// HTTPS via X-Forwarded-Proto / Forwarded
 	CString			GetCSRFToken();  // Get CSRF token for current session
 	void			Prepare(LPCTSTR pszPrefix = NULL);
 	void			Add(LPCTSTR pszKey, LPCTSTR pszValue);		// HTML-escaped (#76)

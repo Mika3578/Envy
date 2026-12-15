@@ -201,32 +201,66 @@
         }
 
         /**
-         * Get stored session ID
+         * True when the Remote page is served over HTTPS.
          */
-        getStoredSessionId() {
-            const cookieName = 'envy_session_id';
-            const cookies = document.cookie.split(';');
-            for (let cookie of cookies) {
-                const [name, value] = cookie.trim().split('=');
-                if (name === cookieName) {
-                    return value;
-                }
-            }
-            return null;
+        isHttpsPage() {
+            return typeof location !== 'undefined' && location.protocol === 'https:';
         }
 
         /**
-         * Write envy_session_id. Client JS reads this cookie, so HttpOnly
-         * cannot be set here. Secure is a literal on the HTTPS assignment
-         * only: always-Secure would drop the cookie on plain-HTTP Remote.
+         * Get stored session ID.
+         * HTTPS uses a Secure cookie; plain HTTP uses sessionStorage so the
+         * client never writes a clear-text session cookie (CodeQL js/clear-text-cookie).
+         */
+        getStoredSessionId() {
+            if (this.isHttpsPage()) {
+                const cookieName = 'envy_session_id';
+                const cookies = document.cookie.split(';');
+                for (let cookie of cookies) {
+                    const [name, value] = cookie.trim().split('=');
+                    if (name === cookieName) {
+                        return value;
+                    }
+                }
+                return null;
+            }
+            try {
+                const store = (typeof window !== 'undefined' && window.sessionStorage)
+                    ? window.sessionStorage
+                    : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+                return store ? store.getItem('envy_session_id') : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        /**
+         * Persist envy_session_id. Client JS reads this value, so HttpOnly
+         * cannot be set here. On HTTPS write a Secure cookie; on plain HTTP
+         * use sessionStorage instead of document.cookie (Secure would drop
+         * the cookie, and a non-Secure cookie triggers clear-text-cookie).
          */
         writeSessionCookie(value, maxAgeSeconds) {
-            const flags = `path=/; max-age=${maxAgeSeconds}; SameSite=${this.config.sameSiteCookies}`;
-            if (typeof location !== 'undefined' && location.protocol === 'https:') {
-                document.cookie = `envy_session_id=${value}; ${flags}; Secure`;
-            } else {
-                // Local HTTP Remote must persist this cookie; Secure would drop it.
-                document.cookie = `envy_session_id=${value}; ${flags}`; // codeql[js/clear-text-cookie]
+            if (this.isHttpsPage()) {
+                const flags = `path=/; max-age=${maxAgeSeconds}; SameSite=${this.config.sameSiteCookies}; Secure`;
+                document.cookie = `envy_session_id=${value}; ${flags}`;
+                return;
+            }
+            try {
+                const store = (typeof window !== 'undefined' && window.sessionStorage)
+                    ? window.sessionStorage
+                    : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+                if (!store) {
+                    return;
+                }
+                if (value && maxAgeSeconds > 0) {
+                    store.setItem('envy_session_id', value);
+                } else {
+                    store.removeItem('envy_session_id');
+                }
+            } catch (e) {
+                // sessionStorage may be unavailable; local HTTP Remote then
+                // relies on the server HttpOnly EnvyRemote cookie alone.
             }
         }
 

@@ -91,12 +91,14 @@ describe('security-config', () => {
     expect(write).not.toMatch(/HttpOnly/i);
   });
 
-  test('HTTP session cookie write omits Secure so local Remote can persist the session', () => {
+  test('HTTP session id uses sessionStorage, not a clear-text cookie', () => {
     const ctx = loadSecurityContext('http://127.0.0.1/remote/home');
     ctx.window.EnvySecurity.initializeSession();
-    const write = latestSessionCookieWrite(ctx);
-    expect(write).toMatch(/SameSite=strict/i);
-    expect(write.toLowerCase()).not.toMatch(/;\s*secure(?:\s|;|$)/);
+    const cookieWrites = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
+    expect(cookieWrites).toHaveLength(0);
+    const stored = ctx.window.sessionStorage.getItem('envy_session_id');
+    expect(stored).toBeTruthy();
+    expect(stored).toMatch(/^[0-9a-f]+$/i);
   });
 
   test('HTTPS logout cookie write includes Secure so the session cookie is cleared', () => {
@@ -109,13 +111,14 @@ describe('security-config', () => {
     expect(write).toMatch(/;\s*Secure(?:\s|;|$)/i);
   });
 
-  test('HTTP logout cookie write omits Secure', () => {
+  test('HTTP logout clears sessionStorage and does not write a session cookie', () => {
     const ctx = loadSecurityContext('http://127.0.0.1/remote/home');
     ctx.window.EnvySecurity.initializeSession();
+    expect(ctx.window.sessionStorage.getItem('envy_session_id')).toBeTruthy();
     ctx.__cookieWrites.length = 0;
     ctx.window.EnvySecurity.logout();
-    const write = latestSessionCookieWrite(ctx);
-    expect(write).toMatch(/max-age=0/i);
-    expect(write.toLowerCase()).not.toMatch(/;\s*secure(?:\s|;|$)/);
+    const cookieWrites = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
+    expect(cookieWrites).toHaveLength(0);
+    expect(ctx.window.sessionStorage.getItem('envy_session_id')).toBeNull();
   });
 });
