@@ -14,7 +14,7 @@ Cursor Agent → PR → CodeRabbit (advisory)
                   → reviewdog/clang-tidy (advisory)
                   → MSVC + EnvyTests + Format
                   → CodeQL + Sonar + gitleaks
-                  → independent APPROVED review + resolved threads
+                  → resolved threads (no required approval, D-027)
                   → maintainer manual squash (curated body; auto-merge off)
                   → develop
 ```
@@ -52,11 +52,10 @@ flags never skip those Ready/live-test jobs.
 
 BLOCK (native GitHub review rules on Protect develop):
 
-- **Live Protect develop (re-verified 2026-09-20):** ≥ **1** approving GitHub
-  review from a reviewer other than the PR author. GitHub Copilot Code Review
-  may satisfy the approval only when repository Copilot settings allow Copilot
-  approvals to count and GitHub records an actual `APPROVED` review. Never
-  manufacture approval with Actions/self-approval.
+- **Live Protect develop (re-verified 2026-12-15):** **0** required approving
+  reviews (D-027). The maintainer marks Ready, reviews privileged governance
+  diffs and merges; bot reviews are advisory. Never manufacture approval with
+  Actions/self-approval.
 - Dismiss stale reviews on new commits (**on**)
 - Require approval of the most recent reviewable push (**off** — intentional)
 - Resolve all review conversations / threads
@@ -89,7 +88,7 @@ exact non-overlap boundary.
 
 | Tool | Role | Cost posture |
 | --- | --- | --- |
-| GitHub Copilot Code Review | Required approval reviewer when auto-approval/counting are enabled | Balanced review effort recommended |
+| GitHub Copilot Code Review | Advisory reviewer (no approval required, D-027) | Balanced review effort recommended |
 | CodeRabbit | Advisory automatic/manual review | Free for public OSS — install GitHub App |
 | reviewdog + clang-tidy | Advisory line annotations on PR diffs | Free Actions minutes |
 | Qodo / PR-Agent | Manual on high-risk PRs only | Optional |
@@ -100,9 +99,6 @@ exact non-overlap boundary.
 - GitHub default: one review per PR unless ruleset **Review new pushes** is on
   ([Configure code review](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-code-review)).
   Envy keeps review-on-push **off** on Protect develop.
-- Auto-approval and **count toward merge requirements** must be enabled for a
-  real `APPROVED` state; assessment-only output does not satisfy Protect develop
-  ([Using Copilot code review](https://docs.github.com/en/copilot/how-tos/agents/copilot-code-review/using-copilot-code-review)).
 - Agents: treat and **resolve** all threads, batch fixes, then **one** Copilot
   request per stable head — not per thread, not during Draft correction batches.
 - OSS pattern: PR readiness checklist before any sponsored review (CI green,
@@ -118,7 +114,8 @@ comparison notes.
 1. **CodeRabbit GitHub App** — If reviews do not appear on ready (non-draft) PRs, open
    GitHub → Settings → Applications → Installed GitHub Apps → **CodeRabbit** → Configure → **Mika3578/Envy**.
    Config: `.coderabbit.yaml` (`drafts: false`, advisory only). Repos with fewer than 10 stars may require a manual `@coderabbitai review` / checkbox trigger.
-2. **GitHub Copilot Code Review (safe AI approval)** — Repository
+2. **GitHub Copilot Code Review (historical, D-025; optional since D-027)** —
+   Only needed if a required approval is reintroduced. Repository
    Settings → Copilot → Code review (UI-only; not in the ruleset API):
    - Review effort: **Balanced**
    - **Allow Copilot to approve pull requests:** ON
@@ -190,14 +187,13 @@ comparison notes.
    **Org/enterprise:** If counting stays off, check organization Copilot policy
    (“Count Copilot approvals toward merge requirements”) is not **Disabled
    everywhere** for this repository.
-4. **Merge Queue** — **Optional** on personal accounts. Do not treat Merge Queue as required for an operational workflow. Use **manual squash merge** (curated squash body; live `squash_merge_commit_message: BLANK`), update-branch, strict required checks, and **≥1 GitHub `APPROVED` review** on `Protect develop`. Do **not** enable squash auto-merge when a curated squash body is required (`AGENTS.md` rule 16).
-5. **Protect develop (live, re-verified 2026-11-26)** — Source of truth is
+4. **Merge Queue** — **Optional** on personal accounts. Do not treat Merge Queue as required for an operational workflow. Use **manual squash merge** (curated squash body; live `squash_merge_commit_message: BLANK`), update-branch, strict required checks, and resolved threads on `Protect develop` (no required approval, D-027). Do **not** enable squash auto-merge when a curated squash body is required (`AGENTS.md` rule 16).
+5. **Protect develop (live, re-verified 2026-12-15)** — Source of truth is
    **Settings → Rules → Protect develop** (re-check via API before changing
    docs):
-   - Required approvals: **1** live (`required_approving_review_count: 1`,
-     raised from 0; verified 2026-11-26 / D-025). Privileged governance
-     paths still need an independent human `APPROVED` (process rule —
-     Sourcery is not path-gated by the ruleset; see `#555`).
+   - Required approvals: **0** live (`required_approving_review_count: 0`,
+     D-027, superseding D-025). Privileged governance paths need
+     maintainer diff review before merge (process rule).
    - Dismiss stale pull request approvals when new commits are pushed: **on**
    - Require approval of the most recent reviewable push: **off**
    - Require conversation resolution before merging: **on**
