@@ -7,6 +7,7 @@
 
 #include "StdAfx.h"
 #include "RemoteSecurity.h"
+#include "RemoteCidrPrefix.h"
 #include "RemoteAccessValidate.h"
 #include "RemoteBase64.h"
 #include "RemotePasswordPolicy.h"
@@ -177,9 +178,10 @@ bool CRemoteSecurity::IsIPInCIDR(const IN_ADDR& ip, const CString& cidr)
 	CString networkStr = cidr.Left(slashPos);
 	CString prefixStr = cidr.Mid(slashPos + 1);
 
-	// Parse prefix length
-	int prefixLen = _ttoi(prefixStr);
-	if (prefixLen < 0 || prefixLen > 32) {
+	// Parse prefix length strictly: a malformed suffix must not become /0.
+	const int prefixLen = ParseRemoteCidrPrefix(prefixStr);
+	if (prefixLen < 0)
+	{
 		return false; // Invalid prefix length
 	}
 
