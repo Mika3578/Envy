@@ -13,6 +13,20 @@
 // TAG_SOURCEPORT 0xFD, TAG_SOURCEUPORT 0xFC, TAG_SERVERIP 0xFB,
 // TAG_SERVERPORT 0xFA, TAG_BUDDYHASH 0xF8, TAG_ENCRYPTION 0xF3.
 //
+// Framing compatibility:
+// - Envy↔eMule / Envy↔aMule (inbound): consume the Kad2 layout above; fail closed
+//   when declared Count does not consume the whole body (no trailing-byte smuggle).
+//   No parser fallback to any other body layout.
+// - Envy producer (OnSearchKeyRequest / OnSearchSourceRequest): still emits a
+//   non-Kad2 private body (<TargetID 16><Count uint8> then legacy WriteEntryTags
+//   slices with fixed IP/UDP/TCP fields). That dialect is NOT accepted by this
+//   parser, so Envy↔Envy SEARCH_RES delivery can drop results until the producer
+//   is aligned (issue #427 / branch fix/kad-search-res-producer-framing). Do not
+//   add an inbound fallback for that private layout.
+// - Delivery also requires an outstanding request for the same peer, kind, and
+//   TargetID (FIND_NODE-style), so a peer asked for one hash cannot deliver
+//   results claimed for another.
+//
 // Search kind is taken from outstanding outbound search context, never inferred
 // solely from which tags happen to be present.
 //
@@ -106,7 +120,7 @@ struct KadOutstandingSearch
 {
 	KadSearchKind kind = KadSearchKind::None;
 	std::array<BYTE, KAD_ID_SIZE> target{};
-	DWORD expiresAt = 0;
+	DWORD registeredAt = 0;
 };
 
 struct KadSourceCandidate
@@ -215,12 +229,12 @@ public:
 		if (it != m_map.end())
 		{
 			it->second.kind = kind;
-			it->second.expiresAt = nowTick + KAD_SEARCH_CONTEXT_LIFETIME_MS;
+			it->second.registeredAt = nowTick;
 			return true;
 		}
 
 		if (m_map.size() >= KAD_OUTSTANDING_SEARCH_MAX)
-			EvictOldestUnlocked();
+			EvictOldestUnlocked(nowTick);
 
 		if (m_map.size() >= KAD_OUTSTANDING_SEARCH_MAX)
 			return false;
@@ -228,7 +242,7 @@ public:
 		KadOutstandingSearch entry;
 		entry.kind = kind;
 		entry.target = key;
-		entry.expiresAt = nowTick + KAD_SEARCH_CONTEXT_LIFETIME_MS;
+		entry.registeredAt = nowTick;
 		m_map.emplace(key, entry);
 		return true;
 	}
@@ -252,8 +266,8 @@ public:
 			return false;
 
 		out = it->second;
-		if (nowTick >= out.expiresAt)
-			bExpired = true;
+		// Elapsed subtraction stays correct across GetTickCount() wrap.
+		bExpired = (nowTick - out.registeredAt) >= KAD_SEARCH_CONTEXT_LIFETIME_MS;
 		return true;
 	}
 
@@ -261,7 +275,7 @@ public:
 	{
 		for (auto it = m_map.begin(); it != m_map.end();)
 		{
-			if (nowTick >= it->second.expiresAt)
+			if ((nowTick - it->second.registeredAt) >= KAD_SEARCH_CONTEXT_LIFETIME_MS)
 				it = m_map.erase(it);
 			else
 				++it;
@@ -269,12 +283,12 @@ public:
 	}
 
 private:
-	void EvictOldestUnlocked()
+	void EvictOldestUnlocked(DWORD nowTick)
 	{
 		auto oldest = m_map.begin();
 		for (auto it = m_map.begin(); it != m_map.end(); ++it)
 		{
-			if (it->second.expiresAt < oldest->second.expiresAt)
+			if (nowTick - it->second.registeredAt > nowTick - oldest->second.registeredAt)
 				oldest = it;
 		}
 		if (oldest != m_map.end())
@@ -605,7 +619,10 @@ inline bool KadParseSearchResBody(
 		if (pEntriesOut)
 			pEntriesOut->push_back(cand);
 	}
-	return true;
+
+	// Fail closed when the declared entry count does not consume the whole
+	// body: trailing bytes mean a malformed or smuggled frame.
+	return cur.Remaining() == 0;
 }
 
 // Append a compact UINT8/UINT16/INT name-ID tag (type|0x80, key, value).
