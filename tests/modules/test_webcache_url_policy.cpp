@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+#include "../test_framework.h"
+#include "../../Envy/WebCacheUrlPolicy.h"
+
+static bool test_public_cache_urls_allowed()
+{
+	using WebCacheUrlPolicy::IsLocalOrPrivateTarget;
+	return !IsLocalOrPrivateTarget(L"http://gwc.example.org/gwc.php") &&
+	       !IsLocalOrPrivateTarget(L"http://203.0.113.9:8080/gwc.php") &&
+	       !IsLocalOrPrivateTarget(L"http://172.32.0.1/gwc.php") &&
+	       !IsLocalOrPrivateTarget(L"http://192.169.1.1/gwc.php");
+}
+
+static bool test_local_and_private_cache_urls_rejected()
+{
+	using WebCacheUrlPolicy::IsLocalOrPrivateTarget;
+	return IsLocalOrPrivateTarget(L"http://127.0.0.1/gwc.php") &&
+	       IsLocalOrPrivateTarget(L"http://127.1.2.3:8080/") &&
+	       IsLocalOrPrivateTarget(L"http://10.0.0.5/gwc.php") &&
+	       IsLocalOrPrivateTarget(L"http://172.16.0.1/gwc.php") &&
+	       IsLocalOrPrivateTarget(L"http://172.31.255.255/gwc.php") &&
+	       IsLocalOrPrivateTarget(L"http://192.168.1.1/gwc.php") &&
+	       IsLocalOrPrivateTarget(L"http://169.254.10.10/gwc.php") &&
+	       IsLocalOrPrivateTarget(L"http://0.0.0.0/gwc.php") &&
+	       IsLocalOrPrivateTarget(L"HTTP://LocalHost/gwc.php");
+}
+
+static bool test_malformed_cache_urls_rejected()
+{
+	using WebCacheUrlPolicy::IsLocalOrPrivateTarget;
+	return IsLocalOrPrivateTarget(L"") &&
+	       IsLocalOrPrivateTarget(L"http://") &&
+	       IsLocalOrPrivateTarget(L"http://user@203.0.113.9/") &&
+	       IsLocalOrPrivateTarget(L"http://192.168.1.1@203.0.113.9/") &&
+	       IsLocalOrPrivateTarget(L"http://[::1]/gwc.php") &&
+	       IsLocalOrPrivateTarget(L"http://192.168.1.256/") &&
+	       IsLocalOrPrivateTarget(L"http://192.168.1/") &&
+	       IsLocalOrPrivateTarget(L"http://192.168.1.1 /");
+}
+
+void register_webcache_url_policy_tests(TestSuite& suite)
+{
+	suite.add_test("webcache_public_urls_allowed", test_public_cache_urls_allowed);
+	suite.add_test("webcache_local_private_urls_rejected", test_local_and_private_cache_urls_rejected);
+	suite.add_test("webcache_malformed_urls_rejected", test_malformed_cache_urls_rejected);
+}
+
+ENVY_REGISTER_TEST_MODULE(register_webcache_url_policy_tests);
