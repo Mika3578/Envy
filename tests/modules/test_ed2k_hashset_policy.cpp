@@ -121,14 +121,18 @@ static bool test_fragment_requests_wait_for_hashset()
 	if (body.empty())
 		return false;
 
-	const size_t nGate = body.find("BlocksAllowed()");
-	const size_t nAsk = body.find("SendSecondaryRequest()", nGate);
-	const size_t nNoHashset = body.find("m_bHashset", nGate);
+	// Exact negated conditions: the gate branch runs only when blocks are not
+	// allowed, and it asks for the hashset only when none was requested yet.
+	const std::string kGate = "if (!BlocksAllowed())\n\t{";
+	const std::string kAsk = "if (!m_bHashset)\n\t\t\treturn SendSecondaryRequest() != FALSE;";
+	const size_t nGate = body.find(kGate);
+	const size_t nGateEnd = nGate == std::string::npos ? std::string::npos : body.find("\n\t}", nGate);
+	const size_t nAsk = body.find(kAsk, nGate == std::string::npos ? 0 : nGate);
 	const size_t nRequest = body.find("ED2K_C2C_REQUESTPARTS");
-	return nGate != std::string::npos &&
-	       nNoHashset != std::string::npos && nAsk != std::string::npos &&
-	       nRequest != std::string::npos &&
-	       nGate < nNoHashset && nNoHashset < nAsk && nAsk < nRequest;
+	return nGate != std::string::npos && nGateEnd != std::string::npos &&
+	       nAsk != std::string::npos && nRequest != std::string::npos &&
+	       nGate < nAsk && nAsk < nGateEnd && nGateEnd < nRequest &&
+	       body.find("BlocksAllowed()") == nGate + 5;  // no earlier, unnegated use
 }
 
 static bool test_block_data_handlers_check_gate_before_reading()
