@@ -12,7 +12,11 @@ param(
     [switch]$IncrementMajor,
     [Parameter(Mandatory=$false)]
     [switch]$PreRelease,
+    # SemVer 2.0 pre-release identifiers: the label is written into version
+    # metadata and project files, so reject anything outside [0-9A-Za-z-].
+    # \z rather than $: .NET $ also matches before a trailing newline.
     [Parameter(Mandatory=$false)]
+    [ValidatePattern('^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*\z')]
     [string]$PreReleaseLabel = "dev",
     [Parameter(Mandatory=$false)]
     [switch]$UpdateFiles
