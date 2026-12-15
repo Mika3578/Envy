@@ -10,8 +10,9 @@ Use this playbook to keep PRs small, reviewable, and operationally safe.
   - testing not performed
   - environment limitations
 - Never silently remove tests, coverage, workflows, docs, artifacts, or legacy files.
-- Update `CHANGELOG.md` under `[Unreleased]` for release/user-visible
-  behavior. Docs/rules/CI-only PRs may skip it when the PR states why
+- Add a `changelog.d/<PR-or-issue>.<category>.md` fragment for
+  release/user-visible behavior (never edit `CHANGELOG.md` outside a
+  release PR). Docs/rules/CI-only PRs may skip it when the PR states why
   and still updates `docs/DEVELOPMENT_PLAN.md` for strategic scope.
 - Update `docs/DEVELOPMENT_PLAN.md` for strategic/scope decisions.
 - Record session notes in `.local/DEV_TRACKER.md` (gitignored).
@@ -25,7 +26,8 @@ Use `.github/CONTRIBUTING.md` as the canonical source for the linear-history wor
 Canonical policy: [`docs/10_dev/pr-workflow.md`](10_dev/pr-workflow.md) and
 [`AGENTS.md`](../AGENTS.md). Use the PR title as the squash title; keep the PR
 description current (audit record). Required CI green, threads resolved, no
-active changes requested. A real non-author approval remains mandatory.
+active changes requested. No approving review is required (D-027); the
+maintainer reviews the diff before merging.
 The maintainer performs a manual squash merge with the curated Squash Commit
 Summary; do not enable auto-merge while that body must be supplied manually.
 

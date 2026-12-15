@@ -17,6 +17,7 @@
 //
 
 #include "StdAfx.h"
+#include "Ed2kHashsetPolicy.h"
 #include "Ed2kSourceEx2Wire.h"
 #include "Settings.h"
 #include "Envy.h"
@@ -396,22 +397,19 @@ BOOL CDownloadTransferED2K::OnHashsetAnswer(CEDPacket* pPacket)
 
 BOOL CDownloadTransferED2K::ApplyHashsetBlocks(CEDPacket* pPacket, DWORD nBlocks)
 {
-	bool bNullBlock = ( m_pDownload->m_nSize % ED2K_PART_SIZE == 0 && m_pDownload->m_nSize );
-	QWORD nBlocksFromSize = ( m_pDownload->m_nSize + ED2K_PART_SIZE - 1 ) / ED2K_PART_SIZE;
+	static_assert(ED2K_HASHSET_PART_BYTES == ED2K_PART_SIZE,
+	              "PacketLengthValidate.h must use the HashLib ED2K part size");
 
-	if ( bNullBlock )
-		nBlocksFromSize++;
+	const Ed2kHashsetAnswer nAnswer =
+	    Ed2kCheckHashsetAnswer(m_pDownload->m_nSize, nBlocks, pPacket->GetRemaining());
 
-	if ( nBlocks == 0 )
-		nBlocks = 1;
-
-	if ( nBlocks != nBlocksFromSize )
+	if (nAnswer == Ed2kHashsetAnswer::CountMismatch)
 	{
 		theApp.Message( MSG_ERROR, IDS_DOWNLOAD_HASHSET_ERROR, (LPCTSTR)m_sAddress );
 		return FALSE;
 	}
 
-	if ( ! Ed2kHashsetPayloadFits( nBlocks, pPacket->GetRemaining() ) )
+	if (nAnswer != Ed2kHashsetAnswer::Ok)
 	{
 		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
 		return FALSE;
@@ -593,6 +591,9 @@ BOOL CDownloadTransferED2K::OnSendingPart(CEDPacket* pPacket)
 		return TRUE;
 	}
 
+	if (!BlocksAllowed())
+		return TRUE;
+
 	QWORD nOffset = pPacket->ReadLongLE();
 	QWORD nLength = pPacket->ReadLongLE();
 
@@ -645,6 +646,9 @@ BOOL CDownloadTransferED2K::OnCompressedPart(CEDPacket* pPacket)
 		// return FALSE;
 		return TRUE;
 	}
+
+	if (!BlocksAllowed())
+		return TRUE;
 
 	QWORD nBaseOffset = pPacket->ReadLongLE();
 	QWORD nBaseLength = pPacket->ReadLongLE();
@@ -810,6 +814,18 @@ BOOL CDownloadTransferED2K::SendSecondaryRequest()
 }
 
 //////////////////////////////////////////////////////////////////////
+// CDownloadTransferED2K part-hashset gate
+
+bool CDownloadTransferED2K::BlocksAllowed() const
+{
+	if (Ed2kMayTransferBlocks(m_pDownload->m_nSize, !m_pDownload->NeedHashset()))
+		return true;
+
+	theApp.Message(MSG_DEBUG, L"[ED2K] %s: Part hashset missing, block data not requested or accepted", (LPCTSTR)m_sAddress);
+	return false;
+}
+
+//////////////////////////////////////////////////////////////////////
 // CDownloadTransferED2K fragment request manager
 
 bool CDownloadTransferED2K::SendFragmentRequests()
@@ -822,6 +838,17 @@ bool CDownloadTransferED2K::SendFragmentRequests()
 	{
 		theApp.Message( MSG_DEBUG, L"[ED2K] %s: SendFragmentRequests() called but state=%d (not downloading)", (LPCTSTR)m_sAddress, m_nState );
 		return TRUE;
+	}
+
+	if (!BlocksAllowed())
+	{
+		// The source granted a slot before this download had its part hashset.
+		// Ask for the hashset first; block requests resume once it is applied.
+		if (!m_bHashset)
+			return SendSecondaryRequest() != FALSE;
+
+		Close(TRI_UNKNOWN);
+		return false;
 	}
 
 	if ( m_oRequested.size() >= (int)Settings.eDonkey.RequestPipe )
@@ -1176,6 +1203,9 @@ BOOL CDownloadTransferED2K::OnSendingPart64(CEDPacket* pPacket)
 		return TRUE;
 	}
 
+	if (!BlocksAllowed())
+		return TRUE;
+
 	QWORD nOffset = pPacket->ReadLongLE();
 		  nOffset = ( (QWORD)pPacket->ReadLongLE() << 32 ) | nOffset;
 
@@ -1233,6 +1263,9 @@ BOOL CDownloadTransferED2K::OnCompressedPart64(CEDPacket* pPacket)
 		// return FALSE;
 		return TRUE;
 	}
+
+	if (!BlocksAllowed())
+		return TRUE;
 
 	QWORD nBaseOffset = pPacket->ReadLongLE();
 		  nBaseOffset = ( (QWORD)pPacket->ReadLongLE() << 32 ) | nBaseOffset;

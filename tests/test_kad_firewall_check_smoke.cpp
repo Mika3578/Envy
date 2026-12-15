@@ -192,6 +192,102 @@ static bool test_test_starts_and_context()
 	return fw.TcpState() == KadTcpFirewallState::Testing && fw.OutstandingCount() == 1 && fw.HasOutboundCheck(kPeerA, kUdp);
 }
 
+// A duplicate Begin for a peer that already has an outstanding check must be
+// refused without consuming a second slot.
+static bool test_duplicate_begin_keeps_single_slot()
+{
+	KadFirewallCheck fw;
+	fw.OnKadStart(1, kTcp);
+	if (!fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 10))
+		return false;
+	if (fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 11))
+		return false;
+	return fw.OutstandingCount() == 1;
+}
+
+// Uses the same KadFwTryBeginOutboundAfterPacketAlloc helper as
+// CKademlia::SendFirewalledRequest when CEDPacket::New returns null.
+static bool test_packet_alloc_failure_reserves_no_slot()
+{
+	KadFirewallCheck fw;
+	fw.OnKadStart(1, kTcp);
+	bool began = false;
+	bool released = false;
+	const bool ok = KadFwTryBeginOutboundAfterPacketAlloc(
+	    false,
+	    [&]()
+	    {
+		    began = true;
+		    return fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 10);
+	    },
+	    [&]() { released = true; });
+	return !ok && !began && !released && fw.OutstandingCount() == 0 &&
+	       !fw.HasOutboundCheck(kPeerA, kUdp) && fw.WantsNewOutboundCheck(10);
+}
+
+// Allocation succeeded but BeginOutboundCheck refused: the production helper
+// must release the packet and leave no outstanding slot.
+static bool test_begin_rejected_after_alloc_releases_without_slot()
+{
+	KadFirewallCheck fw;
+	fw.OnKadStart(1, kTcp);
+	bool packetHeld = true;
+	KadFwPeerCandidate rejected = make_peer(kPeerA, kUdp);
+	rejected.verified = false; // BeginOutboundCheck requires verified peers
+	const bool ok = KadFwTryBeginOutboundAfterPacketAlloc(
+	    true,
+	    [&]() { return fw.BeginOutboundCheck(rejected, 10); },
+	    [&]() { packetHeld = false; });
+	return !ok && !packetHeld && fw.OutstandingCount() == 0 && !fw.HasOutboundCheck(kPeerA, kUdp);
+}
+
+// After an allocation-failure path (no Begin), a later successful probe may
+// still reserve a slot for the same peer through the production helper.
+static bool test_retry_begin_after_alloc_failure_path()
+{
+	KadFirewallCheck fw;
+	fw.OnKadStart(1, kTcp);
+	bool released = false;
+	if (KadFwTryBeginOutboundAfterPacketAlloc(
+	        false, [&]() { return fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 10); },
+	        [&]() { released = true; }))
+		return false;
+	if (released || fw.OutstandingCount() != 0)
+		return false;
+	return KadFwTryBeginOutboundAfterPacketAlloc(
+	           true, [&]() { return fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 20); },
+	           [&]() { released = true; }) &&
+	       !released && fw.OutstandingCount() == 1 && fw.HasOutboundCheck(kPeerA, kUdp);
+}
+
+// TTL expiry clears the outstanding slot so a new Begin can succeed without
+// leaking the previous check context.
+static bool test_slot_expires_then_retry_succeeds()
+{
+	KadFirewallCheck fw;
+	fw.OnKadStart(1, kTcp);
+	if (!fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 10))
+		return false;
+	fw.OnTimer(10 + KAD_FW_CHECK_TTL_MS);
+	if (fw.OutstandingCount() != 0 || fw.HasOutboundCheck(kPeerA, kUdp))
+		return false;
+	return fw.BeginOutboundCheck(make_peer(kPeerB, kUdp), 10 + KAD_FW_CHECK_TTL_MS + 1) &&
+	       fw.OutstandingCount() == 1 && fw.HasOutboundCheck(kPeerB, kUdp);
+}
+
+// Happy path through the production helper: Begin commits exactly one slot.
+static bool test_begin_after_successful_alloc_commits_one_slot()
+{
+	KadFirewallCheck fw;
+	fw.OnKadStart(1, kTcp);
+	bool released = false;
+	const bool ok = KadFwTryBeginOutboundAfterPacketAlloc(
+	    true, [&]() { return fw.BeginOutboundCheck(make_peer(kPeerA, kUdp), 10); },
+	    [&]() { released = true; });
+	return ok && !released && fw.OutstandingCount() == 1 && fw.HasOutboundCheck(kPeerA, kUdp);
+}
+
+
 static BYTE* write_res(BYTE* buf, DWORD ip)
 {
 	KadWriteU32LE(buf, ip);
@@ -667,6 +763,14 @@ void register_kad_firewall_check_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_fw2_min_19", test_fw2_min_19);
 	suite.add_test("kad_fw_initial_unknown", test_initial_unknown);
 	suite.add_test("kad_fw_test_starts_context", test_test_starts_and_context);
+	suite.add_test("kad_fw_duplicate_begin_keeps_single_slot", test_duplicate_begin_keeps_single_slot);
+	suite.add_test("kad_fw_packet_alloc_failure_reserves_no_slot", test_packet_alloc_failure_reserves_no_slot);
+	suite.add_test("kad_fw_begin_rejected_after_alloc_releases_without_slot",
+	               test_begin_rejected_after_alloc_releases_without_slot);
+	suite.add_test("kad_fw_retry_begin_after_alloc_failure_path", test_retry_begin_after_alloc_failure_path);
+	suite.add_test("kad_fw_slot_expires_then_retry_succeeds", test_slot_expires_then_retry_succeeds);
+	suite.add_test("kad_fw_begin_after_successful_alloc_commits_one_slot",
+	               test_begin_after_successful_alloc_commits_one_slot);
 	suite.add_test("kad_fw_valid_matching_res", test_valid_matching_res);
 	suite.add_test("kad_fw_unsolicited_res", test_unsolicited_res_ignored);
 	suite.add_test("kad_fw_stale_res", test_stale_res_ignored);
