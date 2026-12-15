@@ -30,7 +30,7 @@ static bool test_malformed_cache_urls_rejected()
 {
 	using WebCacheUrlPolicy::IsLocalOrPrivateTarget;
 	return IsLocalOrPrivateTarget(L"") &&
-	       IsLocalOrPrivateTarget(L"http://") &&
+	       IsLocalOrPrivateTarget(L"http://") && // NOSONAR cpp:S5332 - test input, no request is made
 	       IsLocalOrPrivateTarget(L"http://user@203.0.113.9/") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       IsLocalOrPrivateTarget(L"http://192.168.1.1@203.0.113.9/") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       IsLocalOrPrivateTarget(L"http://[::1]/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
