@@ -11,6 +11,7 @@
 #include "../test_framework.h"
 #include "../../Envy/Ed2kHashsetPolicy.h"
 
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <iterator>
@@ -97,8 +98,12 @@ static std::string read_source(const char* szName)
 	for (const std::string& prefix : prefixes)
 	{
 		std::ifstream in(prefix + szName, std::ios::in | std::ios::binary);
-		if (in)
-			return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		if (!in)
+			continue;
+		std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		// Windows checkouts may use CRLF; the patterns below expect LF.
+		content.erase(std::remove(content.begin(), content.end(), '\r'), content.end());
+		return content;
 	}
 	return std::string();
 }
