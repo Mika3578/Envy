@@ -38,6 +38,7 @@ static char THIS_FILE[] = __FILE__;
 #define new DEBUG_NEW
 #endif	// Debug
 
+// clang-format off
 namespace
 {
 	CString MiniUPnPErrorText( int nResult )
@@ -153,7 +154,6 @@ namespace
 		return kTypes;
 	}
 
-// clang-format off
 	// Consume pRootList (always freed). Sets *pnResult to GetValidIGD code,
 	// or UPNP_UNKNOWN_DEVICE for non-IGD / 0 when no candidate remained
 	// after filtering.
@@ -202,8 +202,8 @@ namespace
 		*pnResult = UPNP_UNKNOWN_DEVICE;
 		return false;
 	}
-// clang-format on
 }
+// clang-format on
 
 
 CMiniUPnP::CMiniUPnP()
