@@ -1,6 +1,6 @@
 # Repository Labels
 
-This document defines Envy's proposed GitHub label policy. The inventory snapshot and rollback data were captured on 2026-12-15. The target settings contain all 69 labels currently returned by GitHub plus proposed priority labels P3-P5. This proposal has not been applied to live labels.
+This document records the proposed GitHub label policy and the audit findings from 2026-12-15. This documentation-only change does not update .github/settings.yml or live GitHub labels. The current settings file declares 35 labels while GitHub returned 69. A proposed configuration update remains a separate follow-up.
 
 ## Categories and assignment
 
@@ -56,4 +56,4 @@ Do not delete an unused label automatically. Deprecate it first, keep history, c
 
 ## Synchronization status
 
-The current live inventory has 69 labels. Proposed settings contain those 69 plus P3-P5 and update descriptions/colors. This file is not authorization to apply the change. No labels have been created, renamed, recolored, reclassified, merged, or deleted on GitHub. Phase C requires explicit maintainer authorization after review of the full migration matrix and association backup.
+The current live inventory snapshot has 69 labels. This branch changes documentation only; .github/settings.yml remains unchanged and still declares 35. No labels have been created, renamed, recolored, reclassified, merged, or deleted on GitHub. A versioned settings update and any Phase C migration require separate review and explicit maintainer authorization.
