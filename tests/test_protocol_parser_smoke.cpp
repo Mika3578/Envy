@@ -748,6 +748,35 @@ static bool test_ggep_item_count_dword_storage()
 		&& impl.find( "m_nItemCount >= GGEP_ITEM_COUNT_MAX" ) != std::string::npos;
 }
 
+// Source-order guard (not a behavioural test): CGGEPBlock::ReadInternal must
+// reject an over-limit block before ReadItem() returns an owned item, because
+// the raw pointer would otherwise be dropped on the early return and leaked.
+static bool test_ggep_readinternal_limit_checked_before_item_read()
+{
+	const std::array<const char*, 4> ggepCppPaths = {
+		"../Envy/GGEP.cpp",
+		"../../Envy/GGEP.cpp",
+		"Envy/GGEP.cpp",
+		"../../../Envy/GGEP.cpp"
+	};
+
+	std::string impl;
+	if ( !smoke_read_text_file( ggepCppPaths.data(), ggepCppPaths.size(), impl ) )
+		return false;
+
+	const size_t nBegin = impl.find( "BOOL CGGEPBlock::ReadInternal()" );
+	if ( nBegin == std::string::npos )
+		return false;
+	const size_t nEnd = impl.find( "BYTE CGGEPBlock::ReadByte()", nBegin );
+	if ( nEnd == std::string::npos )
+		return false;
+
+	const std::string body = impl.substr( nBegin, nEnd - nBegin );
+	const size_t nLimit = body.find( "m_nItemCount >= GGEP_ITEM_COUNT_MAX" );
+	const size_t nRead = body.find( "= ReadItem( nFlags )" );
+	return nLimit != std::string::npos && nRead != std::string::npos && nLimit < nRead;
+}
+
 static bool test_ggep_readggep_bounded_iterator_callsite()
 {
 	const std::array<const char*, 4> candidates = {
@@ -985,6 +1014,7 @@ void register_protocol_parser_smoke_tests(TestSuite& suite)
 	suite.add_test( "ggep_inflate_output_ok", test_ggep_inflate_output_ok );
 	suite.add_test( "ggep_traverse_index_bound", test_ggep_traverse_index_bound );
 	suite.add_test( "ggep_item_count_dword_storage", test_ggep_item_count_dword_storage );
+	suite.add_test( "ggep_readinternal_limit_checked_before_item_read", test_ggep_readinternal_limit_checked_before_item_read );
 	suite.add_test( "ggep_readggep_bounded_iterator_callsite", test_ggep_readggep_bounded_iterator_callsite );
 	suite.add_test( "ed2k_compressedpart_inflate_ok", test_ed2k_compressedpart_inflate_ok );
 	suite.add_test( "ed2k_compressedpart_accept_before_submit", test_ed2k_compressedpart_accept_before_submit );
