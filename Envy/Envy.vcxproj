@@ -1320,6 +1320,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="Download.h" />
     <ClInclude Include="DownloadBase.h" />
     <ClInclude Include="DownloadGroup.h" />
+    <ClInclude Include="DownloadGroupClassification.h" />
     <ClInclude Include="DownloadGroups.h" />
     <ClInclude Include="Downloads.h" />
     <ClInclude Include="DownloadSource.h" />
