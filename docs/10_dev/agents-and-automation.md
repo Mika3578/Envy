@@ -1,6 +1,6 @@
 # Envy Development Agents & Automation
 
-**Last Updated:** 2026-10-03
+**Last Updated:** 2026-12-10
 
 ## What exists today
 
@@ -40,6 +40,39 @@ After merge to `develop` (and weekly/nightly schedules):
 `remote`, `csharp`, `dependencies`, `docs`, and/or `workflow`. Jobs use `if:`
 so required workflows always **start**. A skipped job is a successful required
 check; a workflow skipped with `paths-ignore` can stay **Pending**.
+
+The same script emits an advisory `risk_level` output (`low` / `normal` /
+`high`, corresponding to LOW / MEDIUM / HIGH). Classification is
+**file-path only**: PR title, body, and labels cannot lower the tier.
+Unclassified (unknown) paths count as uncertainty and raise one level
+(`low`→`normal`, `normal`→`high`). For renames, both the destination
+(`.filename`) and the source (`.previous_filename`) are classified so a
+move out of a HIGH tree cannot under-classify by destination alone. HIGH
+includes privileged governance / CI / rulesets / skills / Installer,
+network parsers and P2P protocol trees
+(ED/Kad/BT/DC/G1/G2/Datagram/Neighbour/QueryHash/GGEP), crypto/auth and
+HashLib, Buffer ownership helpers, VersionChecker / UrlPolicy / handshake
+and HTTP client surfaces, DownloadTransfer / UploadTransfer / Transfer*
+engines, Library / SharedFile storage, lock-order headers (`*LockOrder*`)
+and `HostBrowser` (ED2K browse lock site), hashing surfaces
+(`HashDatabase`, `AICHManager`, `DownloadWithTiger`, `Envy/Hashes*`),
+Remote API, archive plugins, Unpacker, and vendored native deps under
+`Services/` plus `vcpkg.json`. Protocol trees already cover MSE byte-order
+sites under `Envy/BT*` / `*Crypt*`. UI-only `Envy/CtrlLibrary*` paths are
+not matched by the Library storage prefix. This section documents the
+machine classifier only; PR risk declaration and behavioural evidence
+stay in the PR template / review skill owned by the process docs (#648),
+not duplicated here. `risk_level` remains advisory and does not change
+build/lane flags (`cpp` / `build` are already true for these `Envy/` sources).
+Outputs are written with an allowlisted key/value set and delimiter-safe
+`$GITHUB_OUTPUT` form so path names and free-form PR text never enter
+the output file. `risk_level` is **not** a Protect develop required
+context and must not fail the classify job by itself; self-tests live in
+`.github/scripts/classify-changes.selftest.sh` and run from the cheap
+`Lint build files` job in `build.yml`. For GitHub pull-files JSON,
+`status=renamed|copied` with an empty/missing `previous_filename` forces
+advisory HIGH (Diff Entry leaves that field optional). Plain
+`CLASSIFY_FILES` path lists have no status and stay path-list faithful.
 
 | PR phase | Windows runners | CodeQL C++/JS/Python/Actions/C# | Remote JS | Format Check |
 | --- | --- | --- | --- | --- |
