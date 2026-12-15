@@ -348,10 +348,19 @@ BOOL CUploadTransferDC::CheckRanking()
 
 	m_tRankingCheck = GetTickCount();
 
-	int nPosition = UploadQueues.GetPosition( this, TRUE );
+	QueuePositionState nState = qpsNoQueue;
+	int nPosition = UploadQueues.GetPosition(this, TRUE, &nState);
+
+	if (nState == qpsTransientBusy)
+	{
+		// Lock contention this pass. The client stays queued and the next
+		// ranking pass retries; a busy lock is not a dead queue.
+		return TRUE;
+	}
+
 	if ( nPosition < 0 )
 	{
-		// Invalid queue position, or queue deleted
+		// Queue deleted, or the upload is no longer tracked
 		Close( IDS_UPLOAD_DROPPED );
 		return FALSE;
 	}
@@ -426,8 +435,9 @@ BOOL CUploadTransferDC::RequestFile(CLibraryFile* pFile, QWORD nOffset, QWORD nL
 			pQueue->Dequeue( this );
 	}
 
-	int nPosition = UploadQueues.GetPosition( this, TRUE );
-	if ( nPosition < 0 && UploadQueues.Enqueue( this ) )
+	QueuePositionState nQueueState = qpsNoQueue;
+	int nPosition = UploadQueues.GetPosition(this, TRUE, &nQueueState);
+	if (nPosition < 0 && QueuePositionAllowsEnqueue(nQueueState) && UploadQueues.Enqueue(this))
 	{
 		nPosition = UploadQueues.GetPosition( this, TRUE );
 	}

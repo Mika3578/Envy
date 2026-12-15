@@ -3046,5 +3046,8 @@
     <CustomBuild Include="Res\Browser.htm">
       <Filter>Resource Files</Filter>
     </CustomBuild>
+<ClInclude Include="UploadQueueLockOrder.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>
