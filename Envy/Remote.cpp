@@ -229,7 +229,7 @@ BOOL CRemote::OnHeadersComplete()
 
 		// Add security headers
 		CString securityHeaders;
-		CRemoteSecurity::AddSecurityHeaders( securityHeaders, IsSecureConnection() != FALSE );
+		CRemoteSecurity::AddSecurityHeaders(securityHeaders, IsSecureConnection() != FALSE);
 		Write( securityHeaders );
 
 		if ( ! m_sHeader.IsEmpty() )
@@ -251,7 +251,7 @@ BOOL CRemote::OnHeadersComplete()
 
 		// Add security headers
 		CString securityHeaders;
-		CRemoteSecurity::AddSecurityHeaders( securityHeaders, IsSecureConnection() != FALSE );
+		CRemoteSecurity::AddSecurityHeaders(securityHeaders, IsSecureConnection() != FALSE);
 		Write( securityHeaders );
 
 		if ( ! m_sHeader.IsEmpty() )
@@ -266,7 +266,7 @@ BOOL CRemote::OnHeadersComplete()
 
 		// Add security headers
 		CString securityHeaders;
-		CRemoteSecurity::AddSecurityHeaders( securityHeaders, IsSecureConnection() != FALSE );
+		CRemoteSecurity::AddSecurityHeaders(securityHeaders, IsSecureConnection() != FALSE);
 		Write( securityHeaders );
 
 		if ( ! m_sHeader.IsEmpty() ) Write( m_sHeader );
@@ -279,7 +279,7 @@ BOOL CRemote::OnHeadersComplete()
 
 		// Add security headers even for errors
 		CString securityHeaders;
-		CRemoteSecurity::AddSecurityHeaders( securityHeaders, IsSecureConnection() != FALSE );
+		CRemoteSecurity::AddSecurityHeaders(securityHeaders, IsSecureConnection() != FALSE);
 		Write( securityHeaders );
 	}
 
@@ -331,22 +331,22 @@ CString CRemote::GetKey(LPCTSTR pszName)
 
 BOOL CRemote::IsSecureConnection() const
 {
-	for ( INT_PTR nHeader = 0; nHeader < m_pHeaderName.GetSize(); nHeader ++ )
+	for (INT_PTR nHeader = 0; nHeader < m_pHeaderName.GetSize(); nHeader++)
 	{
-		const CString& strName = m_pHeaderName.GetAt( nHeader );
-		const CString& strValue = m_pHeaderValue.GetAt( nHeader );
+		const CString& strName = m_pHeaderName.GetAt(nHeader);
+		const CString& strValue = m_pHeaderValue.GetAt(nHeader);
 
-		if ( strName.CompareNoCase( L"X-Forwarded-Proto" ) == 0 )
+		if (strName.CompareNoCase(L"X-Forwarded-Proto") == 0)
 		{
-			CString strProto = strValue.SpanExcluding( L", \t" );
+			CString strProto = strValue.SpanExcluding(L", \t");
 			strProto.Trim();
-			if ( strProto.CompareNoCase( L"https" ) == 0 )
+			if (strProto.CompareNoCase(L"https") == 0)
 				return TRUE;
 		}
-		else if ( strName.CompareNoCase( L"Forwarded" ) == 0 )
+		else if (strName.CompareNoCase(L"Forwarded") == 0)
 		{
 			// RFC 7239: proto=https (possibly among other parameters)
-			if ( _tcsistr( strValue, L"proto=https" ) != NULL )
+			if (_tcsistr(strValue, L"proto=https") != NULL)
 				return TRUE;
 		}
 	}
@@ -860,11 +860,11 @@ void CRemote::PageLogin()
 					// (typically via reverse-proxy X-Forwarded-Proto / Forwarded).
 					CString strCookie;
 					strCookie.Format(
-						L"Set-Cookie: EnvyRemote=%s; path=/remote; HttpOnly; SameSite=Strict; Max-Age=1800%s\r\n",
-						CString(session.sessionId.c_str()),
-						bSecure ? L"; Secure" : L"" );
+					    L"Set-Cookie: EnvyRemote=%s; path=/remote; HttpOnly; SameSite=Strict; Max-Age=1800%s\r\n",
+					    CString(session.sessionId.c_str()),
+					    bSecure ? L"; Secure" : L"");
 
-					CRemoteSecurity::AddSecurityHeaders( strCookie, bSecure != FALSE );
+					CRemoteSecurity::AddSecurityHeaders(strCookie, bSecure != FALSE);
 
 					m_sHeader = strCookie;
 					m_sRedirect.Format( L"/remote/home?csrf_token=%s", CString(session.csrfToken.c_str()) );
@@ -928,8 +928,8 @@ void CRemote::PageLogout()
 
 	// Clear client-side session cookie (Secure must match the login cookie)
 	m_sHeader.Format(
-		L"Set-Cookie: EnvyRemote=0; path=/remote; Max-Age=0%s\r\n",
-		IsSecureConnection() ? L"; Secure" : L"" );
+	    L"Set-Cookie: EnvyRemote=0; path=/remote; Max-Age=0%s\r\n",
+	    IsSecureConnection() ? L"; Secure" : L"");
 	m_sRedirect.Format( L"/remote/" );
 }
 
