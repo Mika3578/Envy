@@ -242,8 +242,9 @@
          */
         writeSessionCookie(value, maxAgeSeconds) {
             if (this.isHttpsPage()) {
-                const flags = `path=/; max-age=${maxAgeSeconds}; SameSite=${this.config.sameSiteCookies}; Secure`;
-                document.cookie = `envy_session_id=${value}; ${flags}`;
+                // Literal `; Secure` on this assignment so CodeQL sees SSL enforcement.
+                const flags = `path=/; max-age=${maxAgeSeconds}; SameSite=${this.config.sameSiteCookies}`;
+                document.cookie = `envy_session_id=${value}; ${flags}; Secure`;
                 return;
             }
             try {
