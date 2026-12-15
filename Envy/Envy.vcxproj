@@ -1377,6 +1377,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="Ed2kCompressedUpload.h" />
     <ClInclude Include="Ed2kLowIdCallback.h" />
     <ClInclude Include="Ed2kKadSettingsPolicy.h" />
+    <ClInclude Include="Ed2kHashsetPolicy.h" />
     <ClInclude Include="DcHublistSources.h" />
     <ClInclude Include="TransferConnectionCapacity.h" />
     <ClInclude Include="TransferSettingsLimits.h" />
@@ -1467,6 +1468,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="Registry.h" />
     <ClInclude Include="RelatedSearch.h" />
     <ClInclude Include="Remote.h" />
+    <ClInclude Include="RemoteCidrPrefix.h" />
     <ClInclude Include="RemoteSecurity.h" />
     <ClInclude Include="RemoteAccessValidate.h" />
     <ClInclude Include="Resource.h" />

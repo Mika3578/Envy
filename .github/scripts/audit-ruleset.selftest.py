@@ -67,6 +67,10 @@ class AuditRulesetTests(unittest.TestCase):
 
     def test_migration_refuses_live_copilot_when_desired_omits_it(self):
         live = desired_ruleset()
+        live["rules"].append({
+            "type": "copilot_code_review",
+            "parameters": {"review_on_push": False, "review_draft_pull_requests": False},
+        })
         desired = desired_ruleset()
         desired["rules"] = [
             rule for rule in desired["rules"] if rule.get("type") != "copilot_code_review"
@@ -101,7 +105,7 @@ class AuditRulesetTests(unittest.TestCase):
         live = desired_ruleset()
         for rule in live["rules"]:
             if rule["type"] == "pull_request":
-                rule["parameters"]["required_approving_review_count"] = 0
+                rule["parameters"]["required_approving_review_count"] += 1
         drift = AUDIT.compare(desired_ruleset(), live)
         self.assertTrue(any("required_approving_review_count" in line for line in drift))
 
