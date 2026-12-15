@@ -8,13 +8,31 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$repo_root"
 
-# Explicit list: only sources that compile without windows.h or MFC.
+# Explicit list: only sources that compile without windows.h or MFC under
+# these exact flags. test_schema_icon_resources.cpp is excluded: GCC -O1 with
+# ASan reports a false maybe-uninitialized inside <functional>, which -Werror
+# turns into an error. Add it back when the toolchain is clean.
 modules=(
   tests/test_main.cpp
   tests/test_kad_nodes_dat.cpp
   tests/test_kad_opcodes.cpp
   tests/modules/test_ed2k_hashset_policy.cpp
   tests/modules/test_bitprints_url_policy.cpp
+  tests/test_kad_hello.cpp
+  tests/test_kad_search_source_request_smoke.cpp
+  tests/test_bootstrap_catalog_smoke.cpp
+  tests/test_bt_discovery_policy.cpp
+  tests/test_bt_tracker_log_redaction_smoke.cpp
+  tests/test_btinfo_piece_hash_smoke.cpp
+  tests/test_dc_maxedout_queue_smoke.cpp
+  tests/test_transfer_state_smoke.cpp
+  tests/test_remote_base64_smoke.cpp
+  tests/test_handshake_run_policy_smoke.cpp
+  tests/test_ed2k_lock_order_smoke.cpp
+  tests/test_envy_thread_policy_smoke.cpp
+  tests/test_version_check_policy_smoke.cpp
+  tests/test_adaptive_list_columns_smoke.cpp
+  tests/test_albumfolder_mountcollection_smoke.cpp
 )
 
 for f in "${modules[@]}"; do
