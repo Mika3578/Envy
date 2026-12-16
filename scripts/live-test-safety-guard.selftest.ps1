@@ -199,6 +199,32 @@ try {
 	$legacyResult = Get-Content -LiteralPath (Join-Path $legacySnap 'guard-result.json') -Raw | ConvertFrom-Json
 	if ($legacyResult.status -ne 'NOT_RUN') { Write-Host 'FAIL incomplete legacy comparison must record NOT_RUN'; $failures++ }
 
+	# 16. Bundled plugin COM servers must match by filename even outside an Envy path.
+	$swfBefore = @(
+		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Classes\CLSID\{11111111-1111-1111-1111-111111111111}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Temp\other\SWFPlugin.dll'; View = 'Registry64' },
+		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Classes\CLSID\{11111111-1111-1111-1111-111111111111}\InprocServer32'; Name = '<key>'; Kind = 'Key'; Data = ''; View = 'Registry64' }
+	)
+	Write-State -Isolation 'windows-sandbox' -Registry $swfBefore -Files $baseFiles
+	$snapSwf = Join-Path $tmp 'snap-swf'
+	Assert-Code 'snapshot before SWFPlugin path change' 0 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $snapSwf))
+	$swfAfter = @(
+		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Classes\CLSID\{11111111-1111-1111-1111-111111111111}\InprocServer32'; Name = ''; Kind = 'String'; Data = 'C:\Temp\other\SWFPlugin-new.dll'; View = 'Registry64' },
+		[pscustomobject]@{ Key = 'HKEY_CURRENT_USER\Software\Classes\CLSID\{11111111-1111-1111-1111-111111111111}\InprocServer32'; Name = '<key>'; Kind = 'Key'; Data = ''; View = 'Registry64' }
+	)
+	Write-State -Isolation 'windows-sandbox' -Registry $swfAfter -Files $baseFiles
+	Assert-Code 'SWFPlugin path rewrite fails' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snapSwf))
+
+	# 17. A blocked snapshot must discard a previous baseline in the same directory.
+	$snapStale = Join-Path $tmp 'snap-stale'
+	Write-State -Isolation 'windows-sandbox' -Registry $baseReg -Files $baseFiles
+	Assert-Code 'baseline snapshot before blocked retry' 0 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $snapStale))
+	if (-not (Test-Path -LiteralPath (Join-Path $snapStale 'snapshot.json'))) { Write-Host 'FAIL baseline snapshot missing'; $failures++ }
+	Write-State -Isolation '' -Registry $baseReg -Files $baseFiles
+	Assert-Code 'blocked snapshot refuses unproven isolation' 3 (Invoke-Guard @('-Action', 'Snapshot', '-SnapshotDir', $snapStale))
+	if (Test-Path -LiteralPath (Join-Path $snapStale 'snapshot.json')) { Write-Host 'FAIL blocked snapshot left a stale baseline'; $failures++ }
+	else { Write-Host 'ok   blocked snapshot discarded the prior baseline' }
+	Assert-Code 'compare after blocked snapshot stays NOT_RUN' 1 (Invoke-Guard @('-Action', 'Compare', '-SnapshotDir', $snapStale))
+
 } finally {
 	Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

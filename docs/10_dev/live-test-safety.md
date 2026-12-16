@@ -59,7 +59,8 @@ reach the real user profile and must prove otherwise afterwards.
 - `HKLM\Software\Envy`, `HKLM\Software\WOW6432Node\Envy`, and the per-user
   and per-machine `Run` values that mention Envy.
 - `%APPDATA%\Envy`, `%LOCALAPPDATA%\Envy`, `Documents\Envy Downloads`,
-  `Downloads\Envy`, `Downloads\Envy Downloads`, plus any `-ExtraPath`
+  the Windows Downloads known folder under `Envy` and `Envy Downloads`
+  (including a redirected Downloads location), plus any `-ExtraPath`
   (for example the install directory).
 - Envy process IDs and executable paths before and after the test.
 

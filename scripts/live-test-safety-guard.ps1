@@ -50,7 +50,9 @@ $script:AdvisoryKeyPrefixes = @(
 
 # Plugin COM servers registered by Envy and its bundled plugins. Their
 # InprocServer32 path is what a portable or throwaway build overwrites.
-$script:PluginDllPattern = '(?i)(DocumentReader|ImageViewer|MediaPlayer|MediaLibraryBuilder|MediaImageServices|GFLImageServices|GFLLibraryBuilder|7ZipBuilder|RARBuilder|ZIPBuilder|Preview|SkinScan|RatDVDReader|WebHook)\.(dll|exe)'
+# Filenames must match even when the COM server path sits outside an Envy
+# directory. WebHook32/WebHook64 are separate binaries from a bare WebHook.
+$script:PluginDllPattern = '(?i)(DocumentReader|ImageViewer|MediaPlayer|MediaLibraryBuilder|MediaImageServices|GFLImageServices|GFLLibraryBuilder|7ZipBuilder|RARBuilder|ZIPBuilder|Preview|SkinScan|RatDVDReader|WebHook(?:32|64)?|SWFPlugin|ShortURL|VirusTotal|SearchExport|WindowsThumbnail|TextViewer|FictionBookReader)\.(dll|exe)'
 
 function Test-IsWindowsHost {
 	if ($PSVersionTable.PSVersion.Major -lt 6) { return $true }
@@ -130,6 +132,28 @@ function Get-RegistryHiveKind {
 	return [Microsoft.Win32.RegistryHive]::LocalMachine
 }
 
+function Get-DownloadsFolder {
+	# Match Envy's GetDownloadsFolder: the Windows Downloads known folder,
+	# which may be redirected away from %USERPROFILE%\Downloads.
+	if ($MockStatePath) {
+		$mock = Read-MockState
+		if ($mock.ContainsKey('downloads') -and $mock['downloads']) { return [string]$mock['downloads'] }
+	}
+	if (Test-IsWindowsHost) {
+		try {
+			$shell = New-Object -ComObject Shell.Application
+			$folder = $shell.NameSpace('shell:Downloads')
+			if ($null -ne $folder -and $null -ne $folder.Self -and $folder.Self.Path) {
+				return [string]$folder.Self.Path
+			}
+		} catch {
+			# Fall back to the profile path below.
+		}
+	}
+	if ($env:USERPROFILE) { return (Join-Path $env:USERPROFILE 'Downloads') }
+	return $null
+}
+
 function Get-WatchedDirectories {
 	$dirs = @()
 	if ($env:APPDATA)      { $dirs += (Join-Path $env:APPDATA 'Envy') }
@@ -137,9 +161,10 @@ function Get-WatchedDirectories {
 	$docs = $null
 	try { $docs = [Environment]::GetFolderPath('MyDocuments') } catch { $docs = $null }
 	if ($docs) { $dirs += (Join-Path $docs 'Envy Downloads') }
-	if ($env:USERPROFILE) {
-		$dirs += (Join-Path $env:USERPROFILE 'Downloads\Envy')
-		$dirs += (Join-Path $env:USERPROFILE 'Downloads\Envy Downloads')
+	$downloads = Get-DownloadsFolder
+	if ($downloads) {
+		$dirs += (Join-Path $downloads 'Envy')
+		$dirs += (Join-Path $downloads 'Envy Downloads')
 	}
 	$dirs += $ExtraPath
 	return @($dirs | Where-Object { $_ } | Select-Object -Unique)
@@ -442,13 +467,17 @@ function Invoke-Snapshot {
 	}
 
 	New-Item -ItemType Directory -Path $SnapshotDir -Force | Out-Null
+	$snapFile = Join-Path $SnapshotDir 'snapshot.json'
 	if (-not (Assert-IsolationOrAllowed)) {
+		# A refused snapshot must not leave a prior baseline in place: the
+		# documented workflow reuses the same directory for each launch.
+		if (Test-Path -LiteralPath $snapFile) { Remove-Item -LiteralPath $snapFile -Force }
+		Get-ChildItem -LiteralPath $SnapshotDir -Filter 'restore-*.reg' -File -ErrorAction SilentlyContinue | Remove-Item -Force
 		Write-GuardResult 'BLOCKED' $script:ExitBlocked 'isolation is unproven'
 		exit $script:ExitBlocked
 	}
 	Write-GuardResult 'NOT_RUN' $script:ExitFail 'snapshot in progress'
 	Set-Content -LiteralPath (Join-Path $SnapshotDir 'SENSITIVE-DO-NOT-PUBLISH.txt') -Value 'Restore exports contain personal registry data. Do not upload this directory as a workflow artifact.' -Encoding UTF8
-	$snapFile = Join-Path $SnapshotDir 'snapshot.json'
 	if (Test-Path -LiteralPath $snapFile) { Remove-Item -LiteralPath $snapFile -Force }
 	try {
 		$state = Get-CurrentState
