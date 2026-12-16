@@ -19,6 +19,7 @@
 #include "StdAfx.h"
 #include "Settings.h"
 #include "Envy.h"
+#include "Registry.h"
 #include "DlgMediaVis.h"
 #include "CtrlMediaFrame.h"
 #include "CoolInterface.h"
@@ -106,9 +107,9 @@ void CMediaVisDlg::Enumerate()
 	CWaitCursor pCursor;
 	HKEY hKey;
 
-	if ( RegOpenKeyEx( HKEY_CURRENT_USER,
-		REGISTRY_KEY L"\\Plugins\\AudioVis",
-		NULL, KEY_READ, &hKey ) != ERROR_SUCCESS ) return;
+	if (RegOpenKeyEx(HKEY_CURRENT_USER,
+	                 CRegistry::KeyPath(L"\\Plugins\\AudioVis"),
+	                 NULL, KEY_READ, &hKey) != ERROR_SUCCESS) return;
 
 	for ( DWORD nKey = 0; ; nKey++ )
 	{
