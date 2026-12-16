@@ -381,6 +381,30 @@ try {
 	$null = Import-EnvyResearchWorkspace -ArchivePath $archiveWithRepos -ResearchRoot $importRepos
 	Assert-True (Test-Path -LiteralPath (Join-Path $importRepos 'repositories' 'synth-a' '.git')) 'Export with repos must keep .git'
 
+	# Zip-slip via -Import: traversal entries must fail closed (no write outside root).
+	Add-Type -AssemblyName System.IO.Compression
+	Add-Type -AssemblyName System.IO.Compression.FileSystem
+	$slipZip = Join-Path $tmp 'zip-slip.zip'
+	$slipRoot = Join-Path $tmp 'zip-slip-root'
+	$outsideProbe = Join-Path $tmp 'zip-slip-outside.txt'
+	if (Test-Path -LiteralPath $outsideProbe) { Remove-Item -LiteralPath $outsideProbe -Force }
+	$zs = [System.IO.Compression.ZipFile]::Open($slipZip, [System.IO.Compression.ZipArchiveMode]::Create)
+	try {
+		$entry = $zs.CreateEntry('../zip-slip-outside.txt')
+		$writer = New-Object System.IO.StreamWriter($entry.Open())
+		try { $writer.Write('pwn') } finally { $writer.Dispose() }
+	} finally {
+		$zs.Dispose()
+	}
+	$slipFailed = $false
+	try {
+		$null = Import-EnvyResearchWorkspace -ArchivePath $slipZip -ResearchRoot $slipRoot -Force
+	} catch {
+		$slipFailed = $true
+	}
+	Assert-True $slipFailed 'Zip-slip import must throw'
+	Assert-True (-not (Test-Path -LiteralPath $outsideProbe)) 'Zip-slip must not write outside research root'
+
 	Write-Host 'research-workspace selftest: passed' -ForegroundColor Green
 } finally {
 	Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue

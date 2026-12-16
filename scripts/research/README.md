@@ -23,6 +23,11 @@ They do **not**:
 - replace `tools/references/sync-references.ps1` (that helper uses the tracked
   protocol registry under `Examples/References/`)
 
+`-Export` defaults to metadata only (no `repositories/` clones / `.git`). Pass
+`-IncludeRepositories` when a dual-PC handoff must carry clones. `-Import`
+fail-closes on zip-slip (`..` / absolute / UNC entry paths) and enforces
+entry-count and uncompressed-size caps before extracting into the research root.
+
 ## Commands
 
 From the repository root (PowerShell 7+):

@@ -563,13 +563,71 @@ function Write-ZipTree {
 	}
 }
 
+# Import caps (private research archives). Fail closed on zip-slip / zip-bomb.
+$script:MaxZipEntries = 20000
+$script:MaxZipEntryUncompressedBytes = 256MB
+$script:MaxZipTotalUncompressedBytes = 2GB
+
 function Expand-ZipTree {
 	param(
 		[Parameter(Mandatory)][string]$ZipPath,
 		[Parameter(Mandatory)][string]$DestinationDir
 	)
 	Add-Type -AssemblyName System.IO.Compression.FileSystem
-	[System.IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $DestinationDir, $true)
+	$destFull = [System.IO.Path]::GetFullPath($DestinationDir).TrimEnd('\', '/')
+	if (-not (Test-Path -LiteralPath $destFull)) {
+		New-Item -ItemType Directory -Path $destFull -Force | Out-Null
+	}
+
+	$zip = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+	try {
+		if ($zip.Entries.Count -gt $script:MaxZipEntries) {
+			throw ("Archive has too many entries ({0} > {1})" -f $zip.Entries.Count, $script:MaxZipEntries)
+		}
+		$totalUncompressed = [int64]0
+		foreach ($entry in $zip.Entries) {
+			$name = [string]$entry.FullName
+			if ([string]::IsNullOrWhiteSpace($name)) { continue }
+			# Normalize separators; reject absolute / drive-rooted / empty segments that escape.
+			$norm = ($name -replace '\\', '/').TrimStart('/')
+			if ($norm.Contains(':') -or $norm.StartsWith('//')) {
+				throw "Refusing archive entry with absolute or UNC path: $name"
+			}
+			$parts = $norm -split '/'
+			foreach ($part in $parts) {
+				if ($part -eq '..') {
+					throw "Refusing archive entry with path traversal: $name"
+				}
+			}
+			$target = [System.IO.Path]::GetFullPath((Join-Path $destFull (($parts -join [System.IO.Path]::DirectorySeparatorChar))))
+			Assert-PathInsideRoot -Root $destFull -Candidate $target
+
+			if ($name.EndsWith('/') -or $name.EndsWith('\')) {
+				if (-not (Test-Path -LiteralPath $target)) {
+					New-Item -ItemType Directory -Path $target -Force | Out-Null
+				}
+				continue
+			}
+
+			if ($entry.Length -gt $script:MaxZipEntryUncompressedBytes) {
+				throw ("Archive entry too large ({0} bytes): {1}" -f $entry.Length, $name)
+			}
+			$totalUncompressed += [int64]$entry.Length
+			if ($totalUncompressed -gt $script:MaxZipTotalUncompressedBytes) {
+				throw ("Archive uncompressed size exceeds limit ({0} bytes)" -f $script:MaxZipTotalUncompressedBytes)
+			}
+
+			$parent = Split-Path -Parent $target
+			if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+				New-Item -ItemType Directory -Path $parent -Force | Out-Null
+				Assert-PathInsideRoot -Root $destFull -Candidate $parent
+			}
+			[System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+			Assert-PathInsideRoot -Root $destFull -Candidate $target
+		}
+	} finally {
+		$zip.Dispose()
+	}
 }
 
 function Export-EnvyResearchWorkspace {
