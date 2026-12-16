@@ -40,164 +40,295 @@ repository:
   enable_vulnerability_alerts: true
 
 # Labels for issues and pull requests.
-# Mirrors the live repository label inventory (verified 2026-11-26 via the
-# Labels API) so a Probot Settings apply is a no-op instead of introducing
-# labels automation does not use. Automation consumers:
-# - .github/labeler.yml applies the file labels below (`build`, `ci`, `core`,
-#   `bittorrent`, `plugins`, `installer`, `translations`, `skins`,
-#   `third-party`, `documentation`, `dependencies`) — not the retained
-#   `area: build` / `area: ci/cd` triage labels.
+# Mirrors the live repository label inventory declared in .github/labels.yml
+# (state: live). Proposed labels stay in labels.yml until Phase E authorization.
+# A Probot Settings apply should create/update declared live labels only and
+# must never delete undeclared remote labels (Probot delete is not enabled here).
+# Automation consumers:
+# - .github/labeler.yml applies path labels (`build`, `ci`, `core`, protocol/area
+#   path labels, `bittorrent`, `plugins`, `installer`, `translations`, `skins`,
+#   `third-party`, `documentation`, `dependencies`).
 # - .github/dependabot.yml applies `npm`, `vcpkg`, and `github-actions`
 #   (with `dependencies`) on ecosystem update PRs.
 # - .github/scripts/pr-phase.py and .github/workflows/build.yml read
 #   stage:live-test to switch Draft PRs onto full Windows validation.
+# - .github/workflows/label-issues.yml applies additive issue labels.
 labels:
-  # Type labels
-  - name: "bug"
-    color: "e91424"
-    description: "Something isn't working"
+  - name: "Amazon Q development agent"
+    color: "008dff"
+    description: "Historical Amazon Q automation marker."
 
-  - name: "enhancement"
-    color: "a2eeef"
-    description: "New feature or request"
-
-  - name: "documentation"
-    color: "0075ca"
-    description: "Improvements or additions to documentation"
-
-  - name: "question"
-    color: "d876e3"
-    description: "Further information is requested"
-
-  - name: "duplicate"
-    color: "cfd3d7"
-    description: "This issue or pull request already exists"
-
-  - name: "invalid"
-    color: "e4e669"
-    description: "This doesn't seem right"
-
-  - name: "wontfix"
-    color: "ffffff"
-    description: "This will not be worked on"
-
-  - name: "stale"
-    color: "ededed"
-    description: "Inactive issue or PR"
-
-  - name: "triage"
-    color: "ededed"
-    description: "Needs initial assessment"
-
-  # Priority labels (live scheme)
-  - name: "priority: P0"
-    color: "B60205"
-    description: "Blocks Preview 1, security, or crash"
-
-  - name: "priority: P1"
-    color: "D93F0B"
-    description: "Important soon after Preview 1"
-
-  - name: "priority: P2"
+  - name: "area: api"
     color: "1D76DB"
-    description: "Later / nice-to-have"
+    description: "Remote API and remote-control interface."
 
-  # PR lifecycle (maintainer-applied)
-  - name: "stage:live-test"
-    color: "97F826"
-    description: "Request full Windows validation in Build (maintainer-only; see AGENTS.md PR workflow)"
+  - name: "area: architecture"
+    color: "1D76DB"
+    description: "Core boundaries, buffers, and architecture."
 
-  # File/area labels (applied by .github/labeler.yml)
   - name: "area: build"
-    color: "ededed"
-    description: "Build system and compilation"
+    color: "1D76DB"
+    description: "Build system and compilation."
 
   - name: "area: ci/cd"
-    color: "ededed"
-    description: "Continuous integration and deployment"
+    color: "1D76DB"
+    description: "Continuous integration and deployment."
+
+  - name: "area: crash"
+    color: "1D76DB"
+    description: "Crash reporting and crash tooling."
+
+  - name: "area: diagnostics"
+    color: "1D76DB"
+    description: "Diagnostic windows, logs, and graphs."
+
+  - name: "area: docs"
+    color: "1D76DB"
+    description: "Documentation as the affected area."
+
+  - name: "area: library"
+    color: "1D76DB"
+    description: "Library, hashing, and shared files."
+
+  - name: "area: network"
+    color: "1D76DB"
+    description: "Connections, NAT, discovery, and reachability."
+
+  - name: "area: portability"
+    color: "1D76DB"
+    description: "Portability and non-primary platforms."
+
+  - name: "area: privacy"
+    color: "1D76DB"
+    description: "Privacy defaults, proxy, and leak policy."
+
+  - name: "area: process"
+    color: "1D76DB"
+    description: "Workflow, governance, and project process."
+
+  - name: "area: release"
+    color: "1D76DB"
+    description: "Release packaging, signing, and updates."
+
+  - name: "area: search"
+    color: "1D76DB"
+    description: "Search queries, results, and filters."
+
+  - name: "area: settings"
+    color: "1D76DB"
+    description: "Settings pages, defaults, and validation."
+
+  - name: "area: tests"
+    color: "1D76DB"
+    description: "Tests, harnesses, coverage, and benchmarks."
+
+  - name: "area: transfers"
+    color: "1D76DB"
+    description: "Downloads, uploads, and transfer queues."
+
+  - name: "area: ui"
+    color: "1D76DB"
+    description: "Desktop UI, UX, and skin presentation."
+
+  - name: "bittorrent"
+    color: "5319E7"
+    description: "BitTorrent protocol or BitTorrent source paths."
+
+  - name: "bug"
+    color: "e91424"
+    description: "Defect or incorrect behavior."
 
   - name: "build"
     color: "ededed"
-    description: "Build files and solution changes"
+    description: "Build files and solution changes."
 
   - name: "ci"
     color: "7205d9"
-    description: "Continuous integration"
-
-  - name: "core"
-    color: "ededed"
-    description: "Main application (Envy/)"
-
-  - name: "bittorrent"
-    color: "ededed"
-    description: "BitTorrent sources (Envy/BT*, TorrentEnvy, LibUTP)"
-
-  - name: "plugins"
-    color: "ededed"
-    description: "Plugins/"
-
-  - name: "installer"
-    color: "ededed"
-    description: "Installer/"
-
-  - name: "translations"
-    color: "ededed"
-    description: "Languages/"
-
-  - name: "skins"
-    color: "ededed"
-    description: "Skins/ and SkinBuilder/"
-
-  - name: "third-party"
-    color: "ededed"
-    description: "Vendored Services/ trees"
-
-  # Dependency automation labels
-  - name: "dependencies"
-    color: "56e4a5"
-    description: "Pull requests that update dependencies"
-
-  - name: "vcpkg"
-    color: "7ff188"
-    description: "vcpkg dependency/baseline updates"
-
-  - name: "npm"
-    color: "5319E7"
-    description: "Pull requests that update npm dependencies"
-
-  - name: "github-actions"
-    color: "0E8A16"
-    description: "Pull requests that update GitHub Actions"
-
-  - name: "javascript"
-    color: "168700"
-    description: "Pull requests that update javascript code"
-
-  - name: "major"
-    color: "B60205"
-    description: "Major dependency bump"
-
-  - name: "renovate"
-    color: "0E8A16"
-    description: "Renovate dependency updates"
-
-  # Contribution labels
-  - name: "good first issue"
-    color: "7057ff"
-    description: "Good for newcomers"
-
-  - name: "help wanted"
-    color: "008672"
-    description: "Extra attention is needed"
-
-  # Automation/bot labels
-  - name: "Amazon Q development agent"
-    color: "008dff"
-    description: "Generate new features or iterate code based on issue descriptions and comments."
+    description: "Continuous integration files."
 
   - name: "codex"
     color: "ededed"
-    description: "Applied by automation"
+    description: "Historical Codex automation marker."
+
+  - name: "core"
+    color: "ededed"
+    description: "Main application paths under Envy/."
+
+  - name: "dependencies"
+    color: "56e4a5"
+    description: "Pull requests that update dependencies."
+
+  - name: "documentation"
+    color: "0075ca"
+    description: "Documentation subject or documentation file changes."
+
+  - name: "duplicate"
+    color: "cfd3d7"
+    description: "Already tracked by another issue or pull request."
+
+  - name: "enhancement"
+    color: "a2eeef"
+    description: "Feature or improvement."
+
+  - name: "fix"
+    color: "ededed"
+    description: "Historical unused marker; prefer bug for defects."
+
+  - name: "github-actions"
+    color: "0E8A16"
+    description: "Pull requests that update GitHub Actions."
+
+  - name: "good first issue"
+    color: "7057ff"
+    description: "Suitable for a first contribution."
+
+  - name: "help wanted"
+    color: "008672"
+    description: "Maintainer wants help on this item."
+
+  - name: "installer"
+    color: "ededed"
+    description: "Installer/ paths."
+
+  - name: "invalid"
+    color: "e4e669"
+    description: "Not a valid report for this repository."
+
+  - name: "javascript"
+    color: "168700"
+    description: "Pull requests that update javascript code."
+
+  - name: "major"
+    color: "B60205"
+    description: "Major dependency bump."
+
+  - name: "npm"
+    color: "5319E7"
+    description: "Pull requests that update npm dependencies."
+
+  - name: "os: arm64"
+    color: "BFDADC"
+    description: "Windows ARM64 assessment or experimental report."
+
+  - name: "os: linux"
+    color: "BFDADC"
+    description: "Linux target named by the issue."
+
+  - name: "os: macos"
+    color: "BFDADC"
+    description: "macOS target named by the issue."
+
+  - name: "os: win32"
+    color: "BFDADC"
+    description: "Win32 or x86-specific behavior."
+
+  - name: "os: windows"
+    color: "BFDADC"
+    description: "Windows version-specific acceptance."
+
+  - name: "os: x64"
+    color: "BFDADC"
+    description: "Windows x64-specific behavior."
+
+  - name: "plugins"
+    color: "ededed"
+    description: "Plugins/ paths."
+
+  - name: "priority: P0"
+    color: "B60205"
+    description: "Critical security, crash, corruption, or real release blocker."
+
+  - name: "priority: P1"
+    color: "D93F0B"
+    description: "High impact or correctness, after P0."
+
+  - name: "priority: P2"
+    color: "FBCA04"
+    description: "Important planned work."
+
+  - name: "protocol: adc"
+    color: "5319E7"
+    description: "ADC and ADCS hub protocol discussion."
+
+  - name: "protocol: ed2k"
+    color: "5319E7"
+    description: "ED2K and eMule protocol behavior."
+
+  - name: "protocol: gnutella"
+    color: "5319E7"
+    description: "Gnutella and Gnutella2 behavior."
+
+  - name: "protocol: kad"
+    color: "5319E7"
+    description: "Kademlia protocol behavior."
+
+  - name: "protocol: nmdc"
+    color: "5319E7"
+    description: "NMDC and Direct Connect hub behavior."
+
+  - name: "question"
+    color: "d876e3"
+    description: "Needs more information before work can proceed."
+
+  - name: "renovate"
+    color: "0E8A16"
+    description: "Renovate dependency updates."
+
+  - name: "skins"
+    color: "ededed"
+    description: "Skins/ and SkinBuilder/ paths."
+
+  - name: "stage:live-test"
+    color: "97F826"
+    description: "Request full Windows validation (maintainer-only)."
+
+  - name: "stale"
+    color: "ededed"
+    description: "Marked inactive by the stale workflow."
+
+  - name: "status: triage-already-fixed"
+    color: "C2E0C6"
+    description: "Evidence says the reported defect is already fixed."
+
+  - name: "status: triage-in-progress"
+    color: "0075CA"
+    description: "An open pull request owns the work."
+
+  - name: "status: triage-open"
+    color: "0E8A16"
+    description: "Assessed and not owned by an open pull request."
+
+  - name: "third-party"
+    color: "ededed"
+    description: "Vendored Services/ trees."
+
+  - name: "translations"
+    color: "ededed"
+    description: "Languages/ paths."
+
+  - name: "triage"
+    color: "ededed"
+    description: "Needs initial assessment."
+
+  - name: "type: performance"
+    color: "C5DEF5"
+    description: "Performance measurement or optimization."
+
+  - name: "type: security"
+    color: "B60205"
+    description: "Security, trust, or hardening."
+
+  - name: "type: task"
+    color: "C5DEF5"
+    description: "Tracker, audit, process, or maintenance task."
+
+  - name: "vcpkg"
+    color: "7ff188"
+    description: "vcpkg dependency or baseline updates."
+
+  - name: "wontfix"
+    color: "ffffff"
+    description: "Accepted as reported and will not be changed."
 
 # Milestones are managed directly on GitHub (the live milestone tracks the
 # current preview line); declaring one here would make a Probot apply create

@@ -1,0 +1,482 @@
+# Declarative GitHub label inventory for Mika3578/Envy.
+# Source of truth for validation and dry-run sync. Remote create/update
+# requires explicit maintainer authorization (Phase E). Never auto-delete
+# undeclared live labels.
+#
+# Fields: name, color (6 hex), description (<=100 chars), category,
+# attribution, state (live|proposed).
+version: 1
+repository: Mika3578/Envy
+labels:
+  - name: "Amazon Q development agent"
+    color: "008dff"
+    description: "Historical Amazon Q automation marker."
+    category: historical
+    attribution: bot
+    state: live
+  - name: "area: api"
+    color: "1D76DB"
+    description: "Remote API and remote-control interface."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: architecture"
+    color: "1D76DB"
+    description: "Core boundaries, buffers, and architecture."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: build"
+    color: "1D76DB"
+    description: "Build system and compilation."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: ci/cd"
+    color: "1D76DB"
+    description: "Continuous integration and deployment."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: crash"
+    color: "1D76DB"
+    description: "Crash reporting and crash tooling."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: diagnostics"
+    color: "1D76DB"
+    description: "Diagnostic windows, logs, and graphs."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: docs"
+    color: "1D76DB"
+    description: "Documentation as the affected area."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: library"
+    color: "1D76DB"
+    description: "Library, hashing, and shared files."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: network"
+    color: "1D76DB"
+    description: "Connections, NAT, discovery, and reachability."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: portability"
+    color: "1D76DB"
+    description: "Portability and non-primary platforms."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: privacy"
+    color: "1D76DB"
+    description: "Privacy defaults, proxy, and leak policy."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: process"
+    color: "1D76DB"
+    description: "Workflow, governance, and project process."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: release"
+    color: "1D76DB"
+    description: "Release packaging, signing, and updates."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: search"
+    color: "1D76DB"
+    description: "Search queries, results, and filters."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: settings"
+    color: "1D76DB"
+    description: "Settings pages, defaults, and validation."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: tests"
+    color: "1D76DB"
+    description: "Tests, harnesses, coverage, and benchmarks."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: transfers"
+    color: "1D76DB"
+    description: "Downloads, uploads, and transfer queues."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "area: ui"
+    color: "1D76DB"
+    description: "Desktop UI, UX, and skin presentation."
+    category: area
+    attribution: auto+manual
+    state: live
+  - name: "bittorrent"
+    color: "5319E7"
+    description: "BitTorrent protocol or BitTorrent source paths."
+    category: protocol
+    attribution: labeler+manual
+    state: live
+  - name: "bug"
+    color: "e91424"
+    description: "Defect or incorrect behavior."
+    category: type
+    attribution: form+manual
+    state: live
+  - name: "build"
+    color: "ededed"
+    description: "Build files and solution changes."
+    category: path
+    attribution: labeler
+    state: live
+  - name: "ci"
+    color: "7205d9"
+    description: "Continuous integration files."
+    category: path
+    attribution: labeler
+    state: live
+  - name: "codex"
+    color: "ededed"
+    description: "Historical Codex automation marker."
+    category: historical
+    attribution: bot
+    state: live
+  - name: "core"
+    color: "ededed"
+    description: "Main application paths under Envy/."
+    category: path
+    attribution: labeler
+    state: live
+  - name: "dependencies"
+    color: "56e4a5"
+    description: "Pull requests that update dependencies."
+    category: dependency
+    attribution: dependabot+labeler
+    state: live
+  - name: "documentation"
+    color: "0075ca"
+    description: "Documentation subject or documentation file changes."
+    category: type
+    attribution: form+labeler+manual
+    state: live
+  - name: "duplicate"
+    color: "cfd3d7"
+    description: "Already tracked by another issue or pull request."
+    category: resolution
+    attribution: manual
+    state: live
+  - name: "enhancement"
+    color: "a2eeef"
+    description: "Feature or improvement."
+    category: type
+    attribution: form+manual
+    state: live
+  - name: "fix"
+    color: "ededed"
+    description: "Historical unused marker; prefer bug for defects."
+    category: historical
+    attribution: manual
+    state: live
+  - name: "github-actions"
+    color: "0E8A16"
+    description: "Pull requests that update GitHub Actions."
+    category: dependency
+    attribution: dependabot
+    state: live
+  - name: "good first issue"
+    color: "7057ff"
+    description: "Suitable for a first contribution."
+    category: community
+    attribution: manual
+    state: live
+  - name: "help wanted"
+    color: "008672"
+    description: "Maintainer wants help on this item."
+    category: community
+    attribution: manual
+    state: live
+  - name: "installer"
+    color: "ededed"
+    description: "Installer/ paths."
+    category: path
+    attribution: labeler
+    state: live
+  - name: "invalid"
+    color: "e4e669"
+    description: "Not a valid report for this repository."
+    category: resolution
+    attribution: manual
+    state: live
+  - name: "javascript"
+    color: "168700"
+    description: "Pull requests that update javascript code."
+    category: dependency
+    attribution: dependabot
+    state: live
+  - name: "major"
+    color: "B60205"
+    description: "Major dependency bump."
+    category: dependency
+    attribution: dependabot
+    state: live
+  - name: "npm"
+    color: "5319E7"
+    description: "Pull requests that update npm dependencies."
+    category: dependency
+    attribution: dependabot
+    state: live
+  - name: "os: arm64"
+    color: "BFDADC"
+    description: "Windows ARM64 assessment or experimental report."
+    category: os
+    attribution: auto+manual
+    state: live
+  - name: "os: linux"
+    color: "BFDADC"
+    description: "Linux target named by the issue."
+    category: os
+    attribution: auto+manual
+    state: live
+  - name: "os: macos"
+    color: "BFDADC"
+    description: "macOS target named by the issue."
+    category: os
+    attribution: auto+manual
+    state: live
+  - name: "os: win32"
+    color: "BFDADC"
+    description: "Win32 or x86-specific behavior."
+    category: os
+    attribution: auto+manual
+    state: live
+  - name: "os: windows"
+    color: "BFDADC"
+    description: "Windows version-specific acceptance."
+    category: os
+    attribution: auto+manual
+    state: live
+  - name: "os: x64"
+    color: "BFDADC"
+    description: "Windows x64-specific behavior."
+    category: os
+    attribution: auto+manual
+    state: live
+  - name: "plugins"
+    color: "ededed"
+    description: "Plugins/ paths."
+    category: path
+    attribution: labeler
+    state: live
+  - name: "priority: P0"
+    color: "B60205"
+    description: "Critical security, crash, corruption, or real release blocker."
+    category: priority
+    attribution: manual
+    state: live
+  - name: "priority: P1"
+    color: "D93F0B"
+    description: "High impact or correctness, after P0."
+    category: priority
+    attribution: manual
+    state: live
+  - name: "priority: P2"
+    color: "FBCA04"
+    description: "Important planned work."
+    category: priority
+    attribution: manual
+    state: live
+  - name: "protocol: adc"
+    color: "5319E7"
+    description: "ADC and ADCS hub protocol discussion."
+    category: protocol
+    attribution: auto+manual
+    state: live
+  - name: "protocol: ed2k"
+    color: "5319E7"
+    description: "ED2K and eMule protocol behavior."
+    category: protocol
+    attribution: auto+manual
+    state: live
+  - name: "protocol: gnutella"
+    color: "5319E7"
+    description: "Gnutella and Gnutella2 behavior."
+    category: protocol
+    attribution: auto+manual
+    state: live
+  - name: "protocol: kad"
+    color: "5319E7"
+    description: "Kademlia protocol behavior."
+    category: protocol
+    attribution: auto+manual
+    state: live
+  - name: "protocol: nmdc"
+    color: "5319E7"
+    description: "NMDC and Direct Connect hub behavior."
+    category: protocol
+    attribution: auto+manual
+    state: live
+  - name: "question"
+    color: "d876e3"
+    description: "Needs more information before work can proceed."
+    category: type
+    attribution: form+manual
+    state: live
+  - name: "renovate"
+    color: "0E8A16"
+    description: "Renovate dependency updates."
+    category: dependency
+    attribution: bot
+    state: live
+  - name: "skins"
+    color: "ededed"
+    description: "Skins/ and SkinBuilder/ paths."
+    category: path
+    attribution: labeler
+    state: live
+  - name: "stage:live-test"
+    color: "97F826"
+    description: "Request full Windows validation (maintainer-only)."
+    category: lifecycle
+    attribution: manual
+    state: live
+  - name: "stale"
+    color: "ededed"
+    description: "Marked inactive by the stale workflow."
+    category: status
+    attribution: bot
+    state: live
+  - name: "status: triage-already-fixed"
+    color: "C2E0C6"
+    description: "Evidence says the reported defect is already fixed."
+    category: status
+    attribution: manual
+    state: live
+  - name: "status: triage-in-progress"
+    color: "0075CA"
+    description: "An open pull request owns the work."
+    category: status
+    attribution: manual
+    state: live
+  - name: "status: triage-open"
+    color: "0E8A16"
+    description: "Assessed and not owned by an open pull request."
+    category: status
+    attribution: manual
+    state: live
+  - name: "third-party"
+    color: "ededed"
+    description: "Vendored Services/ trees."
+    category: path
+    attribution: labeler
+    state: live
+  - name: "translations"
+    color: "ededed"
+    description: "Languages/ paths."
+    category: path
+    attribution: labeler
+    state: live
+  - name: "triage"
+    color: "ededed"
+    description: "Needs initial assessment."
+    category: status
+    attribution: form+auto
+    state: live
+  - name: "type: performance"
+    color: "C5DEF5"
+    description: "Performance measurement or optimization."
+    category: type
+    attribution: form+auto+manual
+    state: live
+  - name: "type: security"
+    color: "B60205"
+    description: "Security, trust, or hardening."
+    category: type
+    attribution: manual
+    state: live
+  - name: "type: task"
+    color: "C5DEF5"
+    description: "Tracker, audit, process, or maintenance task."
+    category: type
+    attribution: form+manual
+    state: live
+  - name: "vcpkg"
+    color: "7ff188"
+    description: "vcpkg dependency or baseline updates."
+    category: dependency
+    attribution: dependabot
+    state: live
+  - name: "wontfix"
+    color: "ffffff"
+    description: "Accepted as reported and will not be changed."
+    category: resolution
+    attribution: manual
+    state: live
+  - name: "priority: P3"
+    color: "0E8A16"
+    description: "Useful planned work, not urgent."
+    category: priority
+    attribution: manual
+    state: proposed
+  - name: "priority: P4"
+    color: "1D76DB"
+    description: "Backlog product or UX work."
+    category: priority
+    attribution: manual
+    state: proposed
+  - name: "priority: P5"
+    color: "CFD3D7"
+    description: "Speculative or experimental work."
+    category: priority
+    attribution: manual
+    state: proposed
+  - name: "encoding-migration"
+    color: "FBCA04"
+    description: "Dedicated encoding migration; warn-only path for legacy bytes."
+    category: lifecycle
+    attribution: manual
+    state: proposed
+  - name: "needs-human"
+    color: "FBCA04"
+    description: "An agent stopped; maintainer decision required."
+    category: needs
+    attribution: manual
+    state: proposed
+  - name: "pinned"
+    color: "0E8A16"
+    description: "Exempt from inactivity marking."
+    category: status
+    attribution: manual
+    state: proposed
+
+automation_consumers:
+  - labels: [build, ci, core, bittorrent, plugins, installer, translations, skins, third-party, documentation, dependencies]
+    consumer: .github/labeler.yml
+  - labels: [npm, vcpkg, github-actions, dependencies]
+    consumer: .github/dependabot.yml
+  - labels: [stage:live-test]
+    consumer: .github/scripts/pr-phase.py and .github/workflows/build.yml
+  - labels: [stale]
+    consumer: .github/workflows/stale.yml
+  - labels: [encoding-migration]
+    consumer: .github/scripts/check_source_encoding_lib.py
+  - labels: [bug, enhancement, triage, build]
+    consumer: .github/ISSUE_TEMPLATE/*
+
+sync_policy:
+  auto_delete_undeclared: false
+  default_mode: dry-run
+  require_maintainer_auth_for: [create, update-color, update-description, rename, merge, delete, mass-reclassify]
+  never_auto_degrade_priority: true
+  preserve_manual_labels: true
+  preserve_external_bot_labels: true

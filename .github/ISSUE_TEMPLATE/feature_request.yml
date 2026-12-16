@@ -21,18 +21,41 @@ body:
     attributes:
       label: Alternatives considered
   - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol / network
+      multiple: true
+      options:
+        - ED2K / eMule
+        - Kad / Kademlia
+        - BitTorrent
+        - Gnutella / Gnutella2
+        - NMDC / Direct Connect
+        - ADC / ADCS (discussion only)
+        - Cross-network / not protocol-specific
+  - type: dropdown
     id: scope
     attributes:
       label: Component
       multiple: true
       options:
         - Core (Envy/)
+        - Network / connectivity
+        - Search
+        - Transfers
+        - Library / hashing
         - BitTorrent (TorrentEnvy / BTClient / DHT)
-        - Gnutella / eDonkey / DC++
         - UI / skins
+        - Settings
         - Installer
         - Plugins
         - Build / CI
         - Documentation / translations
+        - Remote API
     validations:
       required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional information
+      description: Priority is assigned during triage. Do not invent a critical priority here.

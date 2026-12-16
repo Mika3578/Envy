@@ -21,17 +21,22 @@ jobs:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93  # v11
         with:
           days-before-issue-stale: 90
-          days-before-issue-close: 14
+          # Mark inactive items; never close on age alone.
+          days-before-issue-close: -1
           days-before-pr-stale: 45
-          days-before-pr-close: 21
+          days-before-pr-close: -1
           stale-issue-label: stale
           stale-pr-label: stale
-          exempt-issue-labels: pinned,security,roadmap
-          exempt-pr-labels: pinned,dependencies,security
+          # Exemptions must name labels that exist (or are declared for Phase E).
+          # Previous values pinned/security/roadmap did not exist live.
+          exempt-issue-labels: "priority: P0,type: security,pinned"
+          exempt-pr-labels: "priority: P0,type: security,dependencies,pinned"
           stale-issue-message: >
-            This issue has been inactive for 90 days. It will be closed in
-            14 days if no further activity occurs. Comment to keep it open.
+            This issue has been inactive for 90 days and is marked stale for
+            attention. It will not be closed automatically because of age.
+            Comment to clear the stale mark.
           stale-pr-message: >
-            This pull request has been inactive for 45 days. It will be
-            closed in 21 days. Please rebase or comment to keep it open.
+            This pull request has been inactive for 45 days and is marked
+            stale for attention. It will not be closed automatically because
+            of age. Rebase or comment to clear the stale mark.
           operations-per-run: 100

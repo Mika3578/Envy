@@ -1,0 +1,74 @@
+name: Label issues
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+concurrency:
+  group: label-issues-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Install PyYAML
+        run: python3 -m pip install --user pyyaml
+
+      - name: Classify issue (additive)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REPOSITORY: ${{ github.repository }}
+          # Untrusted issue text stays in env / argv; never unquoted in shell.
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_LABELS_JSON: ${{ toJSON(github.event.issue.labels) }}
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, str(Path(".github/scripts").resolve()))
+          from labels_lib import classify_issue
+
+          labels_json = os.environ.get("ISSUE_LABELS_JSON") or "[]"
+          existing = [item.get("name", "") for item in json.loads(labels_json)]
+          result = classify_issue(
+              title=os.environ.get("ISSUE_TITLE") or "",
+              body=os.environ.get("ISSUE_BODY") or "",
+              existing_labels=existing,
+          )
+          Path("/tmp/issue-classify.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+          print(json.dumps(result, indent=2, sort_keys=True))
+          add = result.get("add") or []
+          if not add:
+              raise SystemExit(0)
+          subprocess.run(
+              [
+                  "gh",
+                  "issue",
+                  "edit",
+                  os.environ["ISSUE_NUMBER"],
+                  "--repo",
+                  os.environ["REPOSITORY"],
+                  "--add-label",
+                  ",".join(add),
+              ],
+              check=True,
+          )
+          PY
