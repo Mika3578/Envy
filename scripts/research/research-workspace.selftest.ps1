@@ -183,7 +183,7 @@ try {
 	# WhatIf must not throw under StrictMode (always emits head='')
 	$what = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a' -WhatIf)
 	Assert-True (@($what).Count -eq 1) 'WhatIf should return one row'
-	Assert-True ($what[0].PSObject.Properties['head'] -ne $null) 'WhatIf row must include head'
+	Assert-True ($null -ne $what[0].PSObject.Properties['head']) 'WhatIf row must include head'
 
 	# Refresh must move an existing clone to a newer tip
 	Push-Location $workA

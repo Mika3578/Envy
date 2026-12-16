@@ -361,29 +361,25 @@ function Update-CloneToManifest {
 		}
 
 		if ($RefName -and $RefName -ne 'HEAD') {
-			# Named ref must fetch successfully. Do not fall back to a default-branch
-			# fetch — that would leave FETCH_HEAD / origin/$RefName pointing at the wrong tip.
-			$fetchRef = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', $RefName)
+			# Named ref must fetch successfully. Store under an unambiguous remote-tracking ref
+			# (never check out bare FETCH_HEAD — it can collide with a branch/file of that name).
+			$tracking = "refs/remotes/origin/$RefName"
+			$fetchRef = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', "+${RefName}:${tracking}")
 			if ($fetchRef.ExitCode -ne 0) {
 				throw "git fetch of ref '$RefName' failed for $Dest"
 			}
-			$co = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, "origin/$RefName")
+			$co = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, $tracking)
 			if ($co.ExitCode -ne 0) {
-				# Safe: the only object just fetched is the named ref.
-				$co2 = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, 'FETCH_HEAD')
-				if ($co2.ExitCode -ne 0) {
-					throw "Unable to update to ref $RefName for $Dest"
-				}
+				throw "Unable to update to ref $RefName for $Dest"
 			}
 		} else {
-			# Fetch the remote's current default tip explicitly. A shallow single-branch
-			# clone may not yet have a renamed default; `fetch origin HEAD` always tracks it
-			# and leaves a single-line FETCH_HEAD (unlike a multi-ref fetch).
-			$fetch = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', 'HEAD')
+			# Fetch the remote's current default tip into an unambiguous tracking ref.
+			$tracking = 'refs/remotes/origin/HEAD'
+			$fetch = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', "+HEAD:${tracking}")
 			if ($fetch.ExitCode -ne 0) {
 				throw "git fetch of HEAD failed for $Dest"
 			}
-			$co = Invoke-GitQuiet -GitArgs @('checkout', '--detach', 'FETCH_HEAD')
+			$co = Invoke-GitQuiet -GitArgs @('checkout', '--detach', $tracking)
 			if ($co.ExitCode -ne 0) {
 				throw "Unable to update HEAD for $Dest"
 			}
