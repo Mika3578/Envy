@@ -39,7 +39,7 @@ static bool test_nmdc_nick_drops_url_only_for_default()
 
 static bool test_irc_nick_sanitizes_default_only()
 {
-	return IrcNickBase(DefaultProfileNick(L"4.2")) == L"Envy_4.2" &&
+	return IrcNickBase(DefaultProfileNick(L"4.2")) == L"Envy_4_2" &&
 	       IrcNickBase(DefaultProfileNick(L"")) == L"Envy" && IrcNickBase(L"Mika") == L"Mika" &&
 	       IrcNickBase(L"my nick") == L"my nick" && IrcNickBase(L"") == L"";
 }
