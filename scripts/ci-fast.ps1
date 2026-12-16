@@ -54,17 +54,43 @@ foreach ($f in $dirty) {
 }
 
 # Interop evidence vocabulary (cheap; no peers / no production protocol code).
-$python = Get-Command python3 -ErrorAction SilentlyContinue
-if (-not $python) { $python = Get-Command python -ErrorAction SilentlyContinue }
-if ($python) {
+# Probe real interpreters only: Windows Store app-execution aliases often make
+# Get-Command succeed while the stub cannot run Python.
+function Resolve-UsablePython {
+	$names = @('python3', 'python', 'py')
+	foreach ($name in $names) {
+		$cmds = @(Get-Command $name -ErrorAction SilentlyContinue | ForEach-Object { $_ })
+		foreach ($cmd in $cmds) {
+			$candidate = $null
+			if ($cmd.PSObject.Properties['Source'] -and $cmd.Source) {
+				$candidate = [string]@($cmd.Source)[0]
+			} elseif ($cmd.PSObject.Properties['Path'] -and $cmd.Path) {
+				$candidate = [string]@($cmd.Path)[0]
+			}
+			if (-not $candidate) { continue }
+			# Skip common Windows Store alias stubs.
+			if ($candidate -match '(?i)[\\/]WindowsApps[\\/]') { continue }
+			$probe = & $candidate -c "import sys; print(sys.version_info[0])" 2>$null
+			if ($LASTEXITCODE -ne 0) { continue }
+			$major = ([string]$probe).Trim()
+			if ($major -match '^[23]$') {
+				return $candidate
+			}
+		}
+	}
+	return $null
+}
+
+$pythonExe = Resolve-UsablePython
+if ($pythonExe) {
 	Write-Host '-- interop evidence vocabulary --' -ForegroundColor DarkCyan
-	& $python.Source (Join-Path $root 'tools/interop/check_evidence_vocabulary.py')
+	& $pythonExe (Join-Path $root 'tools/interop/check_evidence_vocabulary.py')
 	if ($LASTEXITCODE -ne 0) {
 		Write-Error 'Interop evidence vocabulary check failed.'
 		exit 1
 	}
 } else {
-	Write-Host '-- python not on PATH (skip evidence vocabulary; interop CI still runs) --' -ForegroundColor DarkYellow
+	Write-Host '-- usable python not on PATH (skip evidence vocabulary; interop CI still runs) --' -ForegroundColor DarkYellow
 }
 
 Write-Host 'ci-fast OK' -ForegroundColor Green

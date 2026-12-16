@@ -24,9 +24,16 @@ class EvidenceVocabularyTests(unittest.TestCase):
         self.assertIn("NOT_RUN", CANONICAL_EVIDENCE_STATES)
 
     def test_canonical_tuple_matches_enum(self) -> None:
+        # Frozen allow-list must match enum exactly (detects both directions of drift).
         self.assertEqual(
             CANONICAL_EVIDENCE_STATES,
             tuple(state.value for state in EvidenceState),
+        )
+        self.assertIsInstance(CANONICAL_EVIDENCE_STATES, tuple)
+        # Guard against accidental re-derivation from the enum in constants.py.
+        self.assertNotEqual(
+            id(CANONICAL_EVIDENCE_STATES),
+            id(tuple(state.value for state in EvidenceState)),
         )
 
     def _payload(self) -> dict:

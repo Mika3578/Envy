@@ -58,8 +58,16 @@ class EvidenceState(str, Enum):
     NOT_APPLICABLE = "not_applicable"
 
 
-# Canonical set for cheap CI / ci-fast vocabulary checks (order stable for diffs).
-CANONICAL_EVIDENCE_STATES = tuple(state.value for state in EvidenceState)
+# Frozen allow-list for cheap CI / ci-fast vocabulary checks.
+# Intentionally NOT derived from EvidenceState so drift is detectable:
+# enum members and README must match this tuple exactly (order + set).
+CANONICAL_EVIDENCE_STATES = (
+    "verified",
+    "unverified",
+    "pending_operator",
+    "NOT_RUN",
+    "not_applicable",
+)
 
 
 # ---------------------------------------------------------------------------

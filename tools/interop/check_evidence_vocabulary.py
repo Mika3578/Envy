@@ -24,43 +24,53 @@ from envy_interop.constants import (  # noqa: E402
 
 README = _INTEROP_ROOT / "README.md"
 
-# Tokens that must appear in the README evidence-axis documentation.
-REQUIRED_README_EVIDENCE_TOKENS = (
-    "verified",
-    "unverified",
-    "pending_operator",
-    "NOT_RUN",
-    "not_applicable",
-)
+# Marker section in tools/interop/README.md that must document every token.
+_EVIDENCE_SECTION_START = "## Three orthogonal states"
+_EVIDENCE_SECTION_END = "### Final run results"
+
+
+def _readme_evidence_section(text: str) -> str:
+    start = text.find(_EVIDENCE_SECTION_START)
+    if start < 0:
+        raise ValueError(f"README missing section {_EVIDENCE_SECTION_START!r}")
+    end = text.find(_EVIDENCE_SECTION_END, start)
+    if end < 0:
+        raise ValueError(f"README missing section {_EVIDENCE_SECTION_END!r}")
+    return text[start:end]
 
 
 def main() -> int:
-    values = tuple(state.value for state in EvidenceState)
-    if values != CANONICAL_EVIDENCE_STATES:
+    enum_values = tuple(state.value for state in EvidenceState)
+    if enum_values != CANONICAL_EVIDENCE_STATES:
         print(
-            "CANONICAL_EVIDENCE_STATES drift:",
-            values,
+            "EvidenceState drift vs frozen CANONICAL_EVIDENCE_STATES:",
+            enum_values,
             "!=",
             CANONICAL_EVIDENCE_STATES,
             file=sys.stderr,
         )
         return 1
-    if "NOT_RUN" not in values:
-        print("EvidenceState must include NOT_RUN", file=sys.stderr)
-        return 1
-    if EvidenceState.NOT_RUN.value != "NOT_RUN":
-        print("EvidenceState.NOT_RUN value must be the string NOT_RUN", file=sys.stderr)
+    if set(enum_values) != set(CANONICAL_EVIDENCE_STATES):
+        print("EvidenceState set mismatch vs CANONICAL_EVIDENCE_STATES", file=sys.stderr)
         return 1
 
-    # Enum membership is the allow-list for report validation.
+    # Enum membership remains the allow-list for report validation.
     _ = {item.value for item in ProductionState}
     _ = {item.value for item in HarnessState}
 
-    text = README.read_text(encoding="utf-8")
-    for token in REQUIRED_README_EVIDENCE_TOKENS:
-        # Backtick-wrapped token in the evidence vocabulary section.
-        if not re.search(rf"`{re.escape(token)}`", text):
-            print(f"tools/interop/README.md missing evidence token `{token}`", file=sys.stderr)
+    try:
+        section = _readme_evidence_section(README.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    for token in CANONICAL_EVIDENCE_STATES:
+        # Require backtick-wrapped token inside the orthogonal-states section.
+        if not re.search(rf"`{re.escape(token)}`", section):
+            print(
+                f"tools/interop/README.md evidence section missing token `{token}`",
+                file=sys.stderr,
+            )
             return 1
 
     print(
