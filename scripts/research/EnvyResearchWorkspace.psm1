@@ -36,8 +36,10 @@ function Resolve-UserPath {
 
 	$expanded = [Environment]::ExpandEnvironmentVariables($Path.Trim())
 	if ($expanded.StartsWith('~')) {
-		$homePath = [Environment]::GetFolderPath('UserProfile')
-		if (-not $homePath) { $homePath = $env:HOME }
+		# Prefer process env so tests and dual-PC setups can override; GetFolderPath is last resort.
+		$homePath = $env:HOME
+		if (-not $homePath) { $homePath = $env:USERPROFILE }
+		if (-not $homePath) { $homePath = [Environment]::GetFolderPath('UserProfile') }
 		if (-not $homePath) { throw "Cannot expand '~' (home directory unknown): $Path" }
 		if ($expanded -eq '~') {
 			$expanded = $homePath
@@ -290,6 +292,20 @@ function Get-EnvyResearchWorkspaceStatus {
 	return $status
 }
 
+function Assert-CleanCloneWorktree {
+	param([string]$Dest)
+	$st = Invoke-GitQuiet -GitArgs @('status', '--porcelain') -CaptureStdout
+	if ($st.ExitCode -ne 0) {
+		throw "Unable to inspect worktree status for $Dest"
+	}
+	$lines = @(
+		@($st.Output) | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }
+	)
+	if ($lines.Count -gt 0) {
+		throw "Working tree has local changes; refusing to refresh $Dest (commit, stash, or discard first)"
+	}
+}
+
 function Update-CloneToManifest {
 	param(
 		[string]$Dest,
@@ -308,6 +324,8 @@ function Update-CloneToManifest {
 				throw "Unable to set origin URL for $Dest"
 			}
 		}
+
+		Assert-CleanCloneWorktree -Dest $Dest
 
 		if ($Sha) {
 			$have = Invoke-GitQuiet -GitArgs @('cat-file', '-e', "$Sha^{commit}")
@@ -330,26 +348,30 @@ function Update-CloneToManifest {
 			return
 		}
 
-		$fetchRef = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', $RefName)
-		if ($fetchRef.ExitCode -ne 0) {
-			$fetch = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin')
-			if ($fetch.ExitCode -ne 0) {
-				throw "git fetch failed for $Dest"
-			}
-		}
-
 		if ($RefName -and $RefName -ne 'HEAD') {
+			# Named ref must fetch successfully. Do not fall back to a default-branch
+			# fetch — that would leave FETCH_HEAD / origin/$RefName pointing at the wrong tip.
+			$fetchRef = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', $RefName)
+			if ($fetchRef.ExitCode -ne 0) {
+				throw "git fetch of ref '$RefName' failed for $Dest"
+			}
 			$co = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, "origin/$RefName")
 			if ($co.ExitCode -ne 0) {
+				# Safe: the only object just fetched is the named ref.
 				$co2 = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, 'FETCH_HEAD')
 				if ($co2.ExitCode -ne 0) {
 					throw "Unable to update to ref $RefName for $Dest"
 				}
 			}
 		} else {
-			$co = Invoke-GitQuiet -GitArgs @('checkout', '-f', 'FETCH_HEAD')
+			$fetch = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin')
+			if ($fetch.ExitCode -ne 0) {
+				throw "git fetch failed for $Dest"
+			}
+			# No -f: dirty trees already rejected above; never discard local edits silently.
+			$co = Invoke-GitQuiet -GitArgs @('checkout', 'FETCH_HEAD')
 			if ($co.ExitCode -ne 0) {
-				$co2 = Invoke-GitQuiet -GitArgs @('checkout', '-f', 'origin/HEAD')
+				$co2 = Invoke-GitQuiet -GitArgs @('checkout', 'origin/HEAD')
 				if ($co2.ExitCode -ne 0) {
 					throw "Unable to update HEAD for $Dest"
 				}
@@ -607,6 +629,11 @@ function Import-EnvyResearchWorkspace {
 		Get-ChildItem -LiteralPath $stage -Force | ForEach-Object {
 			$dest = Join-Path $root $_.Name
 			Assert-PathInsideRoot -Root $root -Candidate $dest
+			# Copy-Item -Recurse nests when $dest already exists as a directory
+			# (handoffs -> handoffs/handoffs). Replace the top-level entry instead.
+			if (Test-Path -LiteralPath $dest) {
+				Remove-Item -LiteralPath $dest -Recurse -Force
+			}
 			Copy-Item -LiteralPath $_.FullName -Destination $dest -Recurse -Force
 		}
 	} finally {

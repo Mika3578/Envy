@@ -152,6 +152,15 @@ try {
 	Assert-True (Test-Path -LiteralPath (Join-Path $imported 'handoffs' 'note.md')) 'Import lost handoff note'
 	Assert-True (-not (Test-Path -LiteralPath (Join-Path $imported 'repositories' 'synth-a' '.git'))) 'Default export must omit clones'
 
+	# -Import -Force must replace existing dirs (not nest handoffs/handoffs)
+	$forceRoot = Join-Path $tmp 'import-force'
+	New-Item -ItemType Directory -Path (Join-Path $forceRoot 'handoffs') -Force | Out-Null
+	'stale' | Set-Content -LiteralPath (Join-Path $forceRoot 'handoffs' 'old.md') -Encoding UTF8
+	$null = Import-EnvyResearchWorkspace -ArchivePath $archive -ResearchRoot $forceRoot -Force
+	Assert-True (Test-Path -LiteralPath (Join-Path $forceRoot 'handoffs' 'note.md')) 'Force import must place handoffs/note.md'
+	Assert-True (-not (Test-Path -LiteralPath (Join-Path $forceRoot 'handoffs' 'handoffs'))) 'Force import must not nest handoffs/handoffs'
+	Assert-True (-not (Test-Path -LiteralPath (Join-Path $forceRoot 'handoffs' 'old.md'))) 'Force import must replace existing handoffs/'
+
 	# Entry script smoke (Status)
 	$script = Join-Path $PSScriptRoot 'research-workspace.ps1'
 	& $script -Status -ResearchRoot $research
@@ -180,8 +189,29 @@ try {
 	$rowsRefresh = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a')
 	Assert-True ($rowsRefresh[0].head -eq $shaA2) 'Existing clone must refresh to latest tip'
 
-	# ~ expansion for archive paths
-	$tildeZip = Join-Path $tmp 'tilde-home.zip'
+	# Dirty worktree must refuse refresh (no silent discard)
+	$cloneA = Join-Path $research 'repositories' 'synth-a'
+	'dirty' | Set-Content -LiteralPath (Join-Path $cloneA 'README.md') -Encoding UTF8
+	Assert-Throws { Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a' } -Pattern 'local changes'
+	# Restore clean tree for later steps
+	Push-Location $cloneA
+	try {
+		& git checkout -- README.md | Out-Null
+	} finally { Pop-Location }
+
+	# Failed named-ref fetch must not silently succeed via default-branch fallback
+	$badManifest = [ordered]@{
+		schemaVersion = 1
+		notes         = 'synthetic selftest only'
+		repositories  = @(
+			[ordered]@{ id = 'synth-a'; url = $urlA; ref = 'no-such-branch'; acquireDefault = $true }
+		)
+	}
+	ConvertTo-SourcesJson $badManifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
+	Assert-Throws { Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a' } -Pattern "ref 'no-such-branch'"
+	ConvertTo-SourcesJson $manifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
+
+	# ~ expansion for archive paths (HOME / USERPROFILE override)
 	$fakeHome = Join-Path $tmp 'fake-home'
 	New-Item -ItemType Directory -Path $fakeHome -Force | Out-Null
 	$prevHome = $env:HOME
@@ -190,7 +220,8 @@ try {
 		$env:HOME = $fakeHome
 		$env:USERPROFILE = $fakeHome
 		$expanded = Resolve-UserPath -Path '~/pack.zip'
-		Assert-True ($expanded.StartsWith([System.IO.Path]::GetFullPath($fakeHome))) '~ must expand to home'
+		$expectedPrefix = [System.IO.Path]::GetFullPath($fakeHome)
+		Assert-True ($expanded.StartsWith($expectedPrefix)) '~ must expand to HOME/USERPROFILE override'
 	} finally {
 		if ($null -eq $prevHome) { Remove-Item Env:HOME -ErrorAction SilentlyContinue } else { $env:HOME = $prevHome }
 		if ($null -eq $prevUserProfile) { Remove-Item Env:USERPROFILE -ErrorAction SilentlyContinue } else { $env:USERPROFILE = $prevUserProfile }
