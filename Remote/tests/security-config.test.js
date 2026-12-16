@@ -91,7 +91,7 @@ describe('security-config', () => {
     expect(write).not.toMatch(/HttpOnly/i);
   });
 
-  test('HTTP session id uses sessionStorage, not a clear-text cookie', () => {
+  test('HTTP session id uses sessionStorage, not a live clear-text cookie', () => {
     const ctx = loadSecurityContext('http://127.0.0.1/remote/home');
     ctx.window.EnvySecurity.initializeSession();
     const cookieWrites = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
@@ -99,6 +99,19 @@ describe('security-config', () => {
     const stored = ctx.window.sessionStorage.getItem('envy_session_id');
     expect(stored).toBeTruthy();
     expect(stored).toMatch(/^[0-9a-f]+$/i);
+  });
+
+  test('HTTP migrates and expires a leftover envy_session_id cookie', () => {
+    const ctx = loadSecurityContext('http://127.0.0.1/remote/home');
+    ctx.window.sessionStorage.clear();
+    ctx.document.cookie = 'envy_session_id=deadbeefcafebabe; path=/';
+    ctx.__cookieWrites.length = 0;
+    ctx.window.EnvySecurity.initializeSession();
+    expect(ctx.window.sessionStorage.getItem('envy_session_id')).toBe('deadbeefcafebabe');
+    const cookieWrites = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
+    expect(cookieWrites.some((w) => /max-age=0/i.test(w))).toBe(true);
+    expect(cookieWrites.every((w) => /max-age=0/i.test(w))).toBe(true);
+    expect(cookieWrites[cookieWrites.length - 1]).not.toMatch(/;\s*Secure(?:\s|;|$)/i);
   });
 
   test('HTTPS logout cookie write includes Secure so the session cookie is cleared', () => {
@@ -111,14 +124,16 @@ describe('security-config', () => {
     expect(write).toMatch(/;\s*Secure(?:\s|;|$)/i);
   });
 
-  test('HTTP logout clears sessionStorage and does not write a session cookie', () => {
+  test('HTTP logout clears sessionStorage and expires a leftover cookie', () => {
     const ctx = loadSecurityContext('http://127.0.0.1/remote/home');
     ctx.window.EnvySecurity.initializeSession();
     expect(ctx.window.sessionStorage.getItem('envy_session_id')).toBeTruthy();
+    ctx.document.cookie = 'envy_session_id=leftoverdeadbeef; path=/';
     ctx.__cookieWrites.length = 0;
     ctx.window.EnvySecurity.logout();
-    const cookieWrites = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
-    expect(cookieWrites).toHaveLength(0);
     expect(ctx.window.sessionStorage.getItem('envy_session_id')).toBeNull();
+    const cookieWrites = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
+    expect(cookieWrites.length).toBeGreaterThan(0);
+    expect(cookieWrites[cookieWrites.length - 1]).toMatch(/max-age=0/i);
   });
 });
