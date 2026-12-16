@@ -1,6 +1,8 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-16
+
+- **Changelog Entry:** 2026-12-16 — Docs-only roadmap consolidation: record near-term P0 work order (Hello honesty → Buddy/`REASKCALLBACKTCP` → `#160` evidence → SecureIdent/AICH) in this plan and dedupe/align `docs/10_dev/roadmap.md` Priority Summary. No production code; no ADC scope expansion; no capability advertisement change.
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 
@@ -382,9 +384,16 @@ Kad2: bootstrap, routing table, node ID, UDP, HELLO / HELLO_RES, PING / PONG, FI
 
 Do not advertise an eMule capability that Envy does not implement.
 
+Near-term work order inside P0 (technical itemization: `docs/10_dev/roadmap.md`):
+
+1. Keep Hello honesty (AICH / SecureIdent / CryptLayer / Ext Multipacket stay off until wired and tested).
+2. Buddy / `REASKCALLBACKTCP` / Kad callback source types before claiming firewalled LowID or Kad “complete”.
+3. Operator live-evidence pack for `#160` (named SHA + artifacts).
+4. Only then start RSA SecureIdent / AICH C2C workstreams. Do not auto-expand ADC hub scope.
+
 ### P0/P1 — Real RSA SecureIdent
 
-Only after a reliable ED2K baseline without SecureIdent. **Not implemented today** (`ED2K_VERSION_SECUREID = 0`, #75). Primary reference: eMule Community; secondary: aMule. Details in the SecureIdent section below.
+Only after a reliable ED2K baseline without SecureIdent (including Buddy/callback reachability and `#160` evidence where practical). **Not implemented today** (`ED2K_VERSION_SECUREID = 0`, #75). Primary reference: eMule Community; secondary: aMule. Details in the SecureIdent section below.
 
 ### P1 — IPv6 / reachability
 
