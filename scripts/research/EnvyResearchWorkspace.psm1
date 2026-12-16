@@ -319,10 +319,16 @@ function Assert-CleanCloneWorktree {
 }
 
 function Get-FetchHeadCommitSha {
-	# Read `.git/FETCH_HEAD` bytes directly. Do not `checkout FETCH_HEAD` (name collision)
-	# or write into `refs/remotes/origin/HEAD` (symbolic-ref dereference) / `origin/$RefName`
-	# (path conflicts such as feature vs feature/foo).
-	$fetchHead = Join-Path (Get-Location).ProviderPath '.git' 'FETCH_HEAD'
+	# Resolve FETCH_HEAD via git (works for `.git` dirs and gitfile/worktree layouts).
+	# Read the file bytes; do not `checkout FETCH_HEAD` (name collision) or write tracking refs.
+	$pathInfo = Invoke-GitQuiet -GitArgs @('rev-parse', '--git-path', 'FETCH_HEAD') -CaptureStdout
+	if ($pathInfo.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace([string]$pathInfo.Output)) {
+		return $null
+	}
+	$fetchHead = ([string]$pathInfo.Output).Trim()
+	if (-not [System.IO.Path]::IsPathRooted($fetchHead)) {
+		$fetchHead = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).ProviderPath $fetchHead))
+	}
 	if (-not (Test-Path -LiteralPath $fetchHead)) {
 		return $null
 	}

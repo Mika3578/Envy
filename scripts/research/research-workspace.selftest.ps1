@@ -334,6 +334,27 @@ try {
 	$rowsFeature = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a')
 	Assert-True ($rowsFeature[0].head -eq $shaFeature) 'Named ref must ignore leftover nested tracking path'
 
+	# Linked worktree (.git file) must still resolve FETCH_HEAD via --git-path
+	$wtMain = Join-Path $tmp 'wt-main'
+	& git clone -b main -- $urlA $wtMain 1>$null 2>$null
+	if ($LASTEXITCODE -ne 0) { throw "worktree base clone failed: $LASTEXITCODE" }
+	$wtPath = [System.IO.Path]::GetFullPath((Join-Path $research 'repositories' 'synth-wt'))
+	if (Test-Path -LiteralPath $wtPath) { Remove-Item -LiteralPath $wtPath -Recurse -Force }
+	$wtAdd = & git -C $wtMain worktree add --detach $wtPath 2>&1
+	if ($LASTEXITCODE -ne 0) { throw "worktree add failed: $LASTEXITCODE ($wtAdd)" }
+	$gitFile = Join-Path $wtPath '.git'
+	Assert-True ((Test-Path -LiteralPath $gitFile) -and -not (Test-Path -LiteralPath $gitFile -PathType Container)) 'precondition: gitfile worktree'
+	$wtManifest = [ordered]@{
+		schemaVersion = 1
+		notes         = 'synthetic selftest only'
+		repositories  = @(
+			[ordered]@{ id = 'synth-wt'; url = $urlA; ref = 'main'; acquireDefault = $false }
+		)
+	}
+	ConvertTo-SourcesJson $wtManifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
+	$rowsWt = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-wt')
+	Assert-True ($null -ne $rowsWt[0].head -and $rowsWt[0].head.Length -eq 40) 'Gitfile worktree refresh must read FETCH_HEAD tip'
+
 	ConvertTo-SourcesJson $manifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
 
 	# ~ expansion for archive paths (HOME / USERPROFILE override)
