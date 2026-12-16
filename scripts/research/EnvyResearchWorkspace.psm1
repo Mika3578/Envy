@@ -397,7 +397,11 @@ function Update-CloneToManifest {
 			}
 			$co = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, $tip)
 			if ($co.ExitCode -ne 0) {
-				throw "Unable to update to ref $RefName for $Dest"
+				# Linked worktrees (Git 2.44+) refuse -B when the branch is checked out elsewhere.
+				$co2 = Invoke-GitQuiet -GitArgs @('checkout', '--detach', $tip)
+				if ($co2.ExitCode -ne 0) {
+					throw "Unable to update to ref $RefName for $Dest"
+				}
 			}
 		} else {
 			# Fetch current remote default; check out the hex tip (avoids symbolic origin/HEAD).

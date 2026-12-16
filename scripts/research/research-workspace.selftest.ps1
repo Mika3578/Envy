@@ -334,7 +334,8 @@ try {
 	$rowsFeature = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a')
 	Assert-True ($rowsFeature[0].head -eq $shaFeature) 'Named ref must ignore leftover nested tracking path'
 
-	# Linked worktree (.git file) must still resolve FETCH_HEAD via --git-path
+	# Linked worktree (.git file): primary keeps `main` checked out so `checkout -B main`
+	# fails on Git 2.44+; refresh must fall back to detached tip (and still resolve FETCH_HEAD).
 	$wtMain = Join-Path $tmp 'wt-main'
 	& git clone -b main -- $urlA $wtMain 1>$null 2>$null
 	if ($LASTEXITCODE -ne 0) { throw "worktree base clone failed: $LASTEXITCODE" }
@@ -353,7 +354,7 @@ try {
 	}
 	ConvertTo-SourcesJson $wtManifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
 	$rowsWt = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-wt')
-	Assert-True ($null -ne $rowsWt[0].head -and $rowsWt[0].head.Length -eq 40) 'Gitfile worktree refresh must read FETCH_HEAD tip'
+	Assert-True ($null -ne $rowsWt[0].head -and $rowsWt[0].head.Length -eq 40) 'Linked worktree refresh must detach when branch is locked'
 
 	ConvertTo-SourcesJson $manifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
 
