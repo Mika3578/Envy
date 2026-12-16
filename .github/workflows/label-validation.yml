@@ -47,9 +47,6 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Install PyYAML
-        run: python3 -m pip install --user pyyaml
-
       - name: Validate declarative labels
         run: python3 .github/scripts/validate_labels.py
 

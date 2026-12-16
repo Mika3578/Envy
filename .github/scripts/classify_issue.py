@@ -14,17 +14,40 @@ import subprocess
 import sys
 from typing import Any
 
-from labels_lib import classify_issue
+from labels_lib import (
+	classify_issue,
+	require_issue_number,
+	require_label_names,
+	require_repo,
+)
 
 
-def _gh_json(args: list[str]) -> Any:
+def _gh_issue_view(*, number: int, repo: str) -> Any:
+	number = require_issue_number(number)
+	cmd = ["gh", "issue", "view", str(number), "--json", "title,body,labels"]
+	if repo:
+		cmd.extend(["--repo", require_repo(repo)])
 	proc = subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-		["gh", *args],
+		cmd,
 		check=True,
 		capture_output=True,
 		text=True,
 	)
 	return json.loads(proc.stdout)
+
+
+def _gh_issue_add_labels(*, number: int, repo: str, labels: list[str]) -> None:
+	number = require_issue_number(number)
+	safe_labels = require_label_names(labels)
+	if not safe_labels:
+		return
+	cmd = ["gh", "issue", "edit", str(number), "--add-label", ",".join(safe_labels)]
+	if repo:
+		cmd.extend(["--repo", require_repo(repo)])
+	subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+		cmd,
+		check=True,
+	)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,9 +61,10 @@ def main(argv: list[str] | None = None) -> int:
 	parser.add_argument("--json", action="store_true", dest="as_json", help="Print JSON result")
 	args = parser.parse_args(argv)
 
+	repo = require_repo(args.repo) if args.repo else ""
+
 	if args.number is not None:
-		repo_args = ["--repo", args.repo] if args.repo else []
-		issue = _gh_json(["issue", "view", str(args.number), *repo_args, "--json", "title,body,labels"])
+		issue = _gh_issue_view(number=args.number, repo=repo)
 		title = issue.get("title") or ""
 		body = issue.get("body") or ""
 		existing = [item.get("name", "") for item in issue.get("labels") or []]
@@ -61,14 +85,7 @@ def main(argv: list[str] | None = None) -> int:
 		if args.number is None:
 			print("classify_issue: --apply requires --number", file=sys.stderr)
 			return 2
-		if not result["add"]:
-			return 0
-		repo_args = ["--repo", args.repo] if args.repo else []
-		# Additive only: gh issue edit --add-label
-		subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-			["gh", "issue", "edit", str(args.number), *repo_args, "--add-label", ",".join(result["add"])],
-			check=True,
-		)
+		_gh_issue_add_labels(number=args.number, repo=repo, labels=result["add"])
 	return 0
 
 

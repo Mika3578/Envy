@@ -10,25 +10,35 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from labels_lib import diff_remote_vs_declared, load_labels_doc
+from labels_lib import (
+	ROOT,
+	diff_remote_vs_declared,
+	load_labels_doc,
+	require_label_names,
+	require_repo,
+	require_repo_path,
+)
 
-ROOT = Path(__file__).resolve().parents[2]
+COLOR_RE = re.compile(r"^[0-9A-Fa-f]{6}$")
 
 
-def _gh_api_paginate(path: str) -> list[dict[str, Any]]:
+def _gh_api_paginate(api_path: str) -> list[dict[str, Any]]:
+	# api_path is constructed only from require_repo() output.
+	if not re.fullmatch(r"repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/labels", api_path):
+		raise ValueError(f"refusing unexpected gh api path: {api_path!r}")
 	proc = subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-		["gh", "api", path, "--paginate"],
+		["gh", "api", api_path, "--paginate"],
 		check=True,
 		capture_output=True,
 		text=True,
 	)
-	# --paginate may concatenate JSON arrays
 	text = proc.stdout.strip()
 	if not text:
 		return []
@@ -49,6 +59,58 @@ def _gh_api_paginate(path: str) -> list[dict[str, Any]]:
 	return items
 
 
+def _require_color(color: str) -> str:
+	value = (color or "").strip()
+	if not COLOR_RE.fullmatch(value):
+		raise ValueError(f"invalid label color: {color!r}")
+	return value
+
+
+def _create_label(*, repo: str, name: str, color: str, description: str) -> None:
+	safe_repo = require_repo(repo)
+	safe_name = require_label_names([name])[0]
+	safe_color = _require_color(color)
+	safe_description = (description or "")[:100]
+	subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+		[
+			"gh",
+			"api",
+			f"repos/{safe_repo}/labels",
+			"-f",
+			f"name={safe_name}",
+			"-f",
+			f"color={safe_color}",
+			"-f",
+			f"description={safe_description}",
+		],
+		check=True,
+	)
+
+
+def _update_label(*, repo: str, name: str, color: str, description: str) -> None:
+	safe_repo = require_repo(repo)
+	safe_name = require_label_names([name])[0]
+	safe_color = _require_color(color)
+	safe_description = (description or "")[:100]
+	encoded = quote(safe_name, safe="")
+	subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+		[
+			"gh",
+			"api",
+			"-X",
+			"PATCH",
+			f"repos/{safe_repo}/labels/{encoded}",
+			"-f",
+			f"new_name={safe_name}",
+			"-f",
+			f"color={safe_color}",
+			"-f",
+			f"description={safe_description}",
+		],
+		check=True,
+	)
+
+
 def main(argv: list[str] | None = None) -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("--repo", default="Mika3578/Envy")
@@ -64,11 +126,14 @@ def main(argv: list[str] | None = None) -> int:
 	parser.add_argument("--json", action="store_true", dest="as_json")
 	args = parser.parse_args(argv)
 
-	doc = load_labels_doc(args.labels)
+	repo = require_repo(args.repo)
+	labels_path = require_repo_path(args.labels, root=ROOT)
+	doc = load_labels_doc(labels_path)
 	if args.remote_json:
-		remote = json.loads(args.remote_json.read_text(encoding="utf-8"))
+		remote_path = require_repo_path(args.remote_json, root=ROOT)
+		remote = json.loads(remote_path.read_text(encoding="utf-8"))
 	else:
-		remote = _gh_api_paginate(f"repos/{args.repo}/labels")
+		remote = _gh_api_paginate(f"repos/{repo}/labels")
 
 	report = diff_remote_vs_declared(remote, doc)
 	if args.as_json:
@@ -98,44 +163,26 @@ def main(argv: list[str] | None = None) -> int:
 		return 2
 
 	declared = {item["name"]: item for item in doc.get("labels") or []}
-	# Create missing live (and optionally proposed)
 	to_create = list(report["missing_remote_live"])
 	if args.create_proposed:
 		to_create.extend(report["proposed_absent"])
 	for name in to_create:
 		item = declared[name]
-		payload = {
-			"name": name,
-			"color": item["color"],
-			"description": item.get("description") or "",
-		}
-		subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-			["gh", "api", f"repos/{args.repo}/labels", "-f", f"name={payload['name']}",
-			 "-f", f"color={payload['color']}", "-f", f"description={payload['description']}"],
-			check=True,
+		_create_label(
+			repo=repo,
+			name=name,
+			color=item["color"],
+			description=item.get("description") or "",
 		)
 		print(f"created: {name}")
 
-	# Update color/description mismatches for declared labels only
 	for name in sorted(set(report["color_mismatch"]) | set(report["description_mismatch"])):
 		item = declared[name]
-		# Encode '/' as well (e.g. area: ci/cd); default quote() leaves '/' intact.
-		encoded = quote(name, safe="")
-		subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-			[
-				"gh",
-				"api",
-				"-X",
-				"PATCH",
-				f"repos/{args.repo}/labels/{encoded}",
-				"-f",
-				f"new_name={name}",
-				"-f",
-				f"color={item['color']}",
-				"-f",
-				f"description={item.get('description') or ''}",
-			],
-			check=True,
+		_update_label(
+			repo=repo,
+			name=name,
+			color=item["color"],
+			description=item.get("description") or "",
 		)
 		print(f"updated: {name}")
 

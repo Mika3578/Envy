@@ -12,19 +12,45 @@ import argparse
 import json
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
-from labels_lib import classify_pr_content
+from labels_lib import (
+	ROOT,
+	classify_pr_content,
+	require_issue_number,
+	require_label_names,
+	require_repo,
+	require_repo_path,
+)
 
 
-def _gh_json(args: list[str]) -> Any:
+def _gh_pr_view(*, number: int, repo: str) -> Any:
+	number = require_issue_number(number)
+	cmd = ["gh", "pr", "view", str(number), "--json", "title,body,labels,files"]
+	if repo:
+		cmd.extend(["--repo", require_repo(repo)])
 	proc = subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-		["gh", *args],
+		cmd,
 		check=True,
 		capture_output=True,
 		text=True,
 	)
 	return json.loads(proc.stdout)
+
+
+def _gh_pr_add_labels(*, number: int, repo: str, labels: list[str]) -> None:
+	number = require_issue_number(number)
+	safe_labels = require_label_names(labels)
+	if not safe_labels:
+		return
+	cmd = ["gh", "pr", "edit", str(number), "--add-label", ",".join(safe_labels)]
+	if repo:
+		cmd.extend(["--repo", require_repo(repo)])
+	subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+		cmd,
+		check=True,
+	)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,15 +59,16 @@ def main(argv: list[str] | None = None) -> int:
 	parser.add_argument("--number", type=int)
 	parser.add_argument("--title", default="")
 	parser.add_argument("--body", default="")
-	parser.add_argument("--paths-file", default="", help="Newline-separated paths")
+	parser.add_argument("--paths-file", default="", help="Newline-separated paths under the repo")
 	parser.add_argument("--existing", default="")
 	parser.add_argument("--apply", action="store_true")
 	parser.add_argument("--json", action="store_true", dest="as_json")
 	args = parser.parse_args(argv)
 
+	repo = require_repo(args.repo) if args.repo else ""
+
 	if args.number is not None:
-		repo_args = ["--repo", args.repo] if args.repo else []
-		pr = _gh_json(["pr", "view", str(args.number), *repo_args, "--json", "title,body,labels,files"])
+		pr = _gh_pr_view(number=args.number, repo=repo)
 		title = pr.get("title") or ""
 		body = pr.get("body") or ""
 		existing = [item.get("name", "") for item in pr.get("labels") or []]
@@ -51,7 +78,8 @@ def main(argv: list[str] | None = None) -> int:
 		body = args.body
 		existing = [part.strip() for part in args.existing.split(",") if part.strip()]
 		if args.paths_file:
-			with open(args.paths_file, encoding="utf-8") as handle:
+			paths_path = require_repo_path(Path(args.paths_file), root=ROOT)
+			with paths_path.open(encoding="utf-8") as handle:
 				paths = [line.strip() for line in handle if line.strip()]
 		else:
 			paths = []
@@ -68,13 +96,7 @@ def main(argv: list[str] | None = None) -> int:
 		if args.number is None:
 			print("classify_pr_content: --apply requires --number", file=sys.stderr)
 			return 2
-		if not result["add"]:
-			return 0
-		repo_args = ["--repo", args.repo] if args.repo else []
-		subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-			["gh", "pr", "edit", str(args.number), *repo_args, "--add-label", ",".join(result["add"])],
-			check=True,
-		)
+		_gh_pr_add_labels(number=args.number, repo=repo, labels=result["add"])
 	return 0
 
 

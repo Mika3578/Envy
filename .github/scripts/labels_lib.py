@@ -159,21 +159,64 @@ PROTECTED_EXACT = {
 	"encoding-migration",
 }
 
+REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+LABEL_NAME_RE = re.compile(r"^[A-Za-z0-9:./ _+-]{1,64}$")
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def require_repo(repo: str) -> str:
+	"""Return a GitHub owner/name string or raise ValueError."""
+	value = (repo or "").strip()
+	if not REPO_RE.fullmatch(value):
+		raise ValueError(f"invalid repository id: {repo!r}")
+	return value
+
+
+def require_issue_number(number: int) -> int:
+	if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+		raise ValueError(f"invalid issue/PR number: {number!r}")
+	return number
+
+
+def require_label_names(names: list[str]) -> list[str]:
+	cleaned: list[str] = []
+	for name in names:
+		value = (name or "").strip()
+		if not value:
+			continue
+		if not LABEL_NAME_RE.fullmatch(value):
+			raise ValueError(f"invalid label name: {name!r}")
+		cleaned.append(value)
+	return cleaned
+
+
+def require_repo_path(path: Path, *, root: Path | None = None) -> Path:
+	"""Resolve path and require it to stay under the repository root."""
+	base = (root or ROOT).resolve()
+	resolved = path.expanduser().resolve(strict=False)
+	try:
+		resolved.relative_to(base)
+	except ValueError as exc:
+		raise ValueError(f"path escapes repository root: {path}") from exc
+	return resolved
+
 
 def load_labels_doc(path: Path) -> dict[str, Any]:
+	# Callers that accept CLI paths must pass require_repo_path(...) first.
 	text = path.read_text(encoding="utf-8")
 	if yaml is not None:
 		doc = yaml.safe_load(text)
 		if not isinstance(doc, dict):
 			raise ValueError(f"{path}: expected mapping at root")
 		return doc
-	# Minimal fallback parser for the fields we emit.
+	# Minimal fallback parser for the fields we emit (no third-party install).
 	return _parse_labels_yaml_fallback(text)
 
 
 def _parse_labels_yaml_fallback(text: str) -> dict[str, Any]:
 	labels: list[dict[str, str]] = []
 	current: dict[str, str] | None = None
+	auto_delete = False
 	for raw in text.splitlines():
 		line = raw.rstrip()
 		if line.startswith("  - name:"):
@@ -184,9 +227,15 @@ def _parse_labels_yaml_fallback(text: str) -> dict[str, Any]:
 		elif current is not None and line.startswith("    ") and ":" in line:
 			key, value = line.strip().split(":", 1)
 			current[key.strip()] = value.strip().strip('"')
+		elif "auto_delete_undeclared:" in line:
+			auto_delete = line.split(":", 1)[1].strip().lower() == "true"
 	if current:
 		labels.append(current)
-	return {"labels": labels, "version": 1}
+	return {
+		"labels": labels,
+		"version": 1,
+		"sync_policy": {"auto_delete_undeclared": auto_delete},
+	}
 
 
 def validate_labels_doc(doc: dict[str, Any]) -> list[str]:

@@ -18,30 +18,21 @@ def _check_file_references(names: set[str]) -> list[str]:
 	errors: list[str] = []
 	labeler = ROOT / ".github" / "labeler.yml"
 	if labeler.is_file():
-		try:
-			import yaml  # type: ignore
-		except ImportError:  # pragma: no cover
-			yaml = None
+		# Stdlib-only top-level key extraction (quoted keys may contain ':').
 		text = labeler.read_text(encoding="utf-8")
-		if yaml is not None:
-			doc = yaml.safe_load(text) or {}
-			if isinstance(doc, dict):
-				for name in doc:
-					if name not in names:
-						errors.append(f"labeler.yml references undeclared label: {name}")
-		else:
-			for line in text.splitlines():
-				if not line or line.startswith(" ") or line.startswith("#") or line.startswith("-"):
-					continue
-				if ":" not in line:
-					continue
-				key = line.split(":", 1)[0].strip()
-				if (key.startswith('"') and key.endswith('"')) or (key.startswith("'") and key.endswith("'")):
-					name = key[1:-1]
-				else:
-					name = key
-				if name and name not in names:
-					errors.append(f"labeler.yml references undeclared label: {name}")
+		for line in text.splitlines():
+			if not line or line[0] in " \t#-":
+				continue
+			name = ""
+			if line[0] in "\"'":
+				quote = line[0]
+				end = line.find(quote, 1)
+				if end > 1 and line[end + 1 :].lstrip().startswith(":"):
+					name = line[1:end]
+			elif ":" in line:
+				name = line.split(":", 1)[0].strip()
+			if name and name not in names:
+				errors.append(f"labeler.yml references undeclared label: {name}")
 
 	stale = ROOT / ".github" / "workflows" / "stale.yml"
 	if stale.is_file():

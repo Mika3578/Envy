@@ -110,7 +110,6 @@ jobs:
 
       - name: Label automation self-test
         run: |
-          python3 -m pip install --user pyyaml
           python3 .github/scripts/validate_labels.py
           python3 .github/scripts/labels_automation.selftest.py
 
