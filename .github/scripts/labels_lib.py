@@ -407,14 +407,21 @@ def classify_pr_content(*, title: str, body: str, paths: list[str], existing_lab
 	skip_reasons: list[str] = []
 	title_l = (title or "").lower()
 
-	# Conventional commit type is a weak signal only (type: or type(scope):).
-	if re.match(r"^docs(\(|:|\s)", title_l):
+	# Conventional commit type is a weak signal only:
+	# type: / type!: / type(scope): / type(scope)!:
+	def _conventional_type(prefix: str) -> bool:
+		return bool(
+			re.match(rf"^{re.escape(prefix)}(?:\([^)]*\))?!(?::|\s)", title_l)
+			or re.match(rf"^{re.escape(prefix)}(?:\(|:|\s)", title_l)
+		)
+
+	if _conventional_type("docs"):
 		add.add("documentation")
-	if re.match(r"^ci(\(|:|\s)", title_l):
+	if _conventional_type("ci"):
 		add.add("ci")
-	if re.match(r"^build(\(|:|\s)", title_l):
+	if _conventional_type("build"):
 		add.add("build")
-	if re.match(r"^test(\(|:|\s)", title_l):
+	if _conventional_type("test"):
 		add.add("area: tests")
 
 	# fix:/feat: are NOT sufficient proof of regression/feature completeness.

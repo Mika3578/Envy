@@ -119,6 +119,10 @@ def main() -> int:
 	check("build title maps to build not ci", "build" in build_pr["add"] and "ci" not in build_pr["add"], str(build_pr))
 	building = classify_pr_content(title="building better buffers", body="", paths=[], existing_labels=[])
 	check("building word is not ci/build label", "ci" not in building["add"] and "build" not in building["add"], str(building))
+	breaking = classify_pr_content(title="ci!: update workflows", body="", paths=[], existing_labels=[])
+	check("breaking ci!: title maps to ci", "ci" in breaking["add"], str(breaking))
+	breaking_scoped = classify_pr_content(title="docs(labels)!: rewrite glossary", body="", paths=[], existing_labels=[])
+	check("breaking scoped docs!: title maps to documentation", "documentation" in breaking_scoped["add"], str(breaking_scoped))
 
 	# Multi-select protocol field keeps concrete protocols beside "not protocol-specific"
 	mixed_body = "### Protocol / network\n\nBitTorrent\nNot protocol-specific\nADC / ADCS (discussion only)\n"
