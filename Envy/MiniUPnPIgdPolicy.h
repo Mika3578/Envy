@@ -2,7 +2,7 @@
 // MiniUPnPIgdPolicy.h
 //
 // Pure MiniUPnPc IGD/SSDP policy helpers shared by MiniUPnP.cpp and EnvyTests.
-// GetValidIGD return codes (MiniUPnPc API 18+, miniupnpc.h UPNP_*_IGD):
+// GetValidIGD return codes (set introduced in MiniUPnPc API 18; vendored tree is API 21, miniupnpc.h UPNP_*_IGD):
 //   0 = no IGD, 1 = valid connected, 2 = valid connected with a reserved
 //   (non-routable) WAN address, 3 = valid not connected, 4 = UPnP but not IGD
 //
