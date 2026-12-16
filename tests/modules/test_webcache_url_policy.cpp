@@ -45,6 +45,8 @@ static bool test_trailing_dot_and_non_ascii_hosts_rejected()
 	return IsLocalOrPrivateTarget(L"http://localhost./announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       IsLocalOrPrivateTarget(L"http://LOCALHOST.:80/x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       IsLocalOrPrivateTarget(L"http://127.0.0.1./x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://10.0.0.1../x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://localhost../x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       IsLocalOrPrivateTarget(L"http://10.0.0.1./x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       IsLocalOrPrivateTarget(L"http://\uff4c\uff4f\uff43\uff41\uff4c\uff48\uff4f\uff53\uff54/x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       IsLocalOrPrivateTarget(L"http://\uff11\uff10.0.0.1/x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made

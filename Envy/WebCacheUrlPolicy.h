@@ -45,11 +45,12 @@ inline bool IsLocalOrPrivateTarget(std::wstring_view url) noexcept
 		if (ch > 0x7F)
 			return true;
 	}
-	// A single trailing dot names the same host ("localhost.", "10.0.0.1.")
+	// A single trailing dot names the same host ("localhost.", "10.0.0.1.").
+	// Any further dot is refused rather than trimmed by the caller.
 	if (host.back() == L'.')
 	{
 		host.remove_suffix(1);
-		if (host.empty())
+		if (host.empty() || host.back() == L'.')
 			return true;
 	}
 	if (host.size() == 9)
