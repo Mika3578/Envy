@@ -734,7 +734,7 @@ void CIRCFrame::OnIrcConnect()
 	m_sNickname = Settings.IRC.Nick;
 	if ( m_sNickname.IsEmpty() )
 	{
-		m_sNickname = IrcNickBase( (LPCTSTR)MyProfile.GetNick() ).c_str();
+		m_sNickname = IrcNickBase((LPCTSTR)MyProfile.GetNick()).c_str();
 		if ( m_sNickname.IsEmpty() )
 			m_sNickname.Format( L"PeerIrc%.06u", GetRandomNum( 0ui32, _UI32_MAX ) );
 

@@ -107,7 +107,7 @@ BOOL CIRCSettingsPage::OnInitDialog()
 	m_nFloodLimit = Settings.IRC.FloodLimit;
 	m_wndFloodLimitSpin.SetRange( 4, 100 );
 
-	CString strNick = IrcNickBase( (LPCTSTR)MyProfile.GetNick() ).c_str();
+	CString strNick = IrcNickBase((LPCTSTR)MyProfile.GetNick()).c_str();
 	if ( Settings.IRC.Nick.IsEmpty() && ! strNick.IsEmpty() )
 		Settings.IRC.Nick = m_sNick = strNick;
 	else
@@ -269,7 +269,7 @@ void CIRCSettingsPage::OnOK()
 	Settings.IRC.FloodEnable = m_bFloodEnable == TRUE;
 	Settings.IRC.FloodLimit	 = m_nFloodLimit;
 
-	CString strNick = IrcNickBase( (LPCTSTR)MyProfile.GetNick() ).c_str();
+	CString strNick = IrcNickBase((LPCTSTR)MyProfile.GetNick()).c_str();
 	if ( m_sNick.IsEmpty() && ! strNick.IsEmpty() )
 		m_sNick = Settings.IRC.Nick = strNick;
 	else
@@ -305,7 +305,7 @@ BOOL CIRCSettingsPage::OnApply()
 	Settings.IRC.FloodEnable = m_bFloodEnable == TRUE;
 	Settings.IRC.FloodLimit	 = m_nFloodLimit;
 
-	CString strNick = IrcNickBase( (LPCTSTR)MyProfile.GetNick() ).c_str();
+	CString strNick = IrcNickBase((LPCTSTR)MyProfile.GetNick()).c_str();
 	if ( m_sNick.IsEmpty() && ! strNick.IsEmpty() )
 		m_sNick = Settings.IRC.Nick = strNick;
 	else
