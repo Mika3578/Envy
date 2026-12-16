@@ -26,6 +26,48 @@
 #include "Download.h"
 #include "Network.h"
 #include "TransferSettingsLimits.h"
+#include "StoragePaths.h"
+
+namespace
+{
+
+CString UploadQueuesDatPath()
+{
+	return CString(JoinStoragePath(std::wstring((LPCTSTR)Settings.General.DataPath), L"UploadQueues.dat").c_str());
+}
+
+CString LegacyUploadQueuesDatPath()
+{
+	const std::wstring strLegacyData = JoinStoragePath(std::wstring((LPCTSTR)Settings.General.UserPath), L"Data");
+	return CString(JoinStoragePath(strLegacyData, L"UploadQueues.dat").c_str());
+}
+
+bool OpenUploadQueuesDatFile(CFile& file)
+{
+	const CString strTarget = UploadQueuesDatPath();
+	const CString strLegacy = LegacyUploadQueuesDatPath();
+	const bool bDistinctLegacy = !strLegacy.IsEmpty() && !strTarget.IsEmpty() &&
+	                             !StoragePathsEqual(std::wstring((LPCTSTR)strTarget), std::wstring((LPCTSTR)strLegacy));
+
+	if (bDistinctLegacy && !PathFileExists(strTarget) && PathFileExists(strLegacy))
+	{
+		if (!::CopyFile(strLegacy, strTarget, FALSE))
+		{
+			theApp.Message(MSG_WARNING,
+			               L"Could not migrate UploadQueues.dat to %s (Windows error %u). Loading the existing file from %s instead.",
+			               (LPCTSTR)strTarget, ::GetLastError(), (LPCTSTR)strLegacy);
+		}
+	}
+
+	if (!strTarget.IsEmpty() && file.Open(strTarget, CFile::modeRead))
+		return true;
+	if (bDistinctLegacy && file.Open(strLegacy, CFile::modeRead))
+		return true;
+
+	return false;
+}
+
+} // namespace
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -301,7 +343,7 @@ void CUploadQueues::Clear()
 
 	for ( POSITION pos = GetIterator(); pos; )
 	{
-		delete GetNext( pos );
+		delete GetNext(pos);
 	}
 
 	m_pList.RemoveAll();
@@ -312,7 +354,7 @@ BOOL CUploadQueues::Load()
 	CQuickLock oLock( m_pSection );
 
 	CFile pFile;
-	if ( ! pFile.Open( Settings.General.UserPath + L"\\Data\\UploadQueues.dat", CFile::modeRead ) )
+	if (!OpenUploadQueuesDatFile(pFile))
 		return FALSE;
 
 	try
@@ -335,8 +377,10 @@ BOOL CUploadQueues::Save()
 {
 	CQuickLock oLock( m_pSection );
 
+	const CString strFile = UploadQueuesDatPath();
+
 	CFile pFile;
-	if ( ! pFile.Open( Settings.General.UserPath + L"\\Data\\UploadQueues.dat", CFile::modeWrite | CFile::modeCreate ) )
+	if (!pFile.Open(strFile, CFile::modeWrite | CFile::modeCreate))
 		return FALSE;
 
 	try
