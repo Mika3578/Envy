@@ -1,7 +1,7 @@
 # Envy Development Roadmap
 
 Status: active
-Last updated: 2026-10-20
+Last updated: 2026-12-16
 Scope: Technical itemization of Envy modernization. Strategic sequence is `docs/DEVELOPMENT_PLAN.md`.
 Source of truth: `docs/10_dev/status.md` for current vs planned; `docs/30_protocols/REFERENCE_IMPLEMENTATIONS.md` for external projects.
 Portability foundations: `docs/20_arch/PORTABILITY_PLAN.md` (Linux/macOS = **planned**, not supported).
@@ -12,23 +12,20 @@ Canonical context: strategic plan in `docs/DEVELOPMENT_PLAN.md`; status matrix i
 
 Priorities here must match DEVELOPMENT_PLAN: **P0 ED2K/Kad interop → P0/P1 RSA SecureIdent → P1 IPv6 and core/UI/headless → P1/P2 BitTorrent → P2 DHT research → P3 Kad6**. Envy stays multi-network. Cross-OS work rides on the core/headless track and must not claim support early.
 
+Within P0, prefer this near-term order (aligned with comparative gap analysis): keep Hello honesty → finish Buddy / `REASKCALLBACKTCP` → collect live evidence (`#160`) → then RSA SecureIdent / AICH C2C. Do not auto-expand ADC hub scope.
+
 ---
 
 ## Current State Summary
 
-- **Build System:** Visual Studio solution builds (MSVC toolset `v145`), CMake partial (HashLib only)
-- **UI Framework:** MFC/Unicode complete
-- **G2 / G1 / NMDC:** implemented and in scope to preserve. NMDC hub chat now wires user-list merge (`$NickList` + `$MyINFO`) to remote `files.xml.bz2` browse via `CHostBrowser`; FileListing directories fill the existing Browse Host tree before `CNetwork` owns the hit chain; live hub interop unverified. **ADC/ADCS hub protocol is not implemented** (NMDC-side `ADCGet`/`ADCSND` ≠ ADC hubs). Feature depth vs latest ADC-EXT / gtk-gnutella unverified.
-- **G2 / G1 / NMDC:** implemented and in scope to preserve. NMDC hub chat now wires user-list merge (`$NickList` + `$MyINFO`) to remote `files.xml.bz2` browse via `CHostBrowser`; FileListing directories fill the existing Browse Host tree; live hub interop unverified. **ADC/ADCS hub protocol is not implemented** (NMDC-side `ADCGet`/`ADCSND` ≠ ADC hubs). Feature depth vs latest ADC-EXT / gtk-gnutella unverified.
-- **G2 / G1 / NMDC:** implemented and in scope to preserve. NMDC hub chat now wires user-list merge (`$NickList` + `$MyINFO`) to remote `files.xml.bz2` browse via `CHostBrowser`; live hub interop unverified. **ADC/ADCS hub protocol is not implemented** (NMDC-side `ADCGet`/`ADCSND` ≠ ADC hubs). Feature depth vs latest ADC-EXT / gtk-gnutella unverified.
 - **Build System:** Visual Studio solution builds (MSVC toolset `v145`), CMake partial (HashLib + selected tests). Full-app CMake low priority; portable-slice CMake is the multiplatform foundation (`PORTABILITY_PLAN.md`, D-015).
 - **Platforms:** Windows x64 **supported** (primary); Win32 **legacy, scheduled for retirement** (still CI/release in Stage A; 64-bit-only policy, D-024); Linux/macOS **planned** (not supported).
 - **UI Framework:** MFC/Unicode complete on Windows; MFC is frontend, not future EnvyCore. Progressive desktop modernization is **planned** (#295; `docs/20_arch/UI_MODERNIZATION.md`) — adaptive Network lists first; no Qt/WinUI rewrite.
-- **G2 / G1 / NMDC:** implemented and in scope to preserve. **ADC/ADCS hub protocol is not implemented** (NMDC-side `ADCGet`/`ADCSND` ≠ ADC hubs). Feature depth vs latest ADC-EXT / gtk-gnutella unverified.
-- **BitTorrent v1:** Solid (DHT, ut_metadata, ut_pex, lt_tex, web seeds, trackers)
+- **G2 / G1 / NMDC:** implemented and in scope to preserve. NMDC hub chat wires user-list merge (`$NickList` + `$MyINFO`) to remote `files.xml.bz2` browse via `CHostBrowser`; FileListing directories fill the Browse Host tree before `CNetwork` owns the hit chain; live hub interop unverified. **ADC/ADCS hub protocol is not implemented** (NMDC-side `ADCGet`/`ADCSND` ≠ ADC hubs). Feature depth vs latest ADC-EXT / gtk-gnutella unverified — do not auto-expand ADC.
+- **BitTorrent v1:** Solid (DHT, ut_metadata, ut_pex, lt_tex, web seeds, trackers, MSE/PE)
 - **BitTorrent v2:** Library-only (Merkle tree + SHA-256); no wire protocol
-- **ED2K:** Core transfers + SourceEx2 (0x83/0x84) wire format aligned to eMule/aMule locally; Hello honesty for AICH/SecureIdent/CryptLayer/Ext Multipacket. Compressed upload send path is **implemented** (#252) but live-unverified; AICH C2C, Ext Multipacket handlers, Buddy/REASK, and live eMule/aMule interop still open (#160). **SecureIdent RSA is not implemented** (#75; do not advertise).
-- **Kademlia (active: `Kademlia.cpp` only):** Bootstrap, ping, find_node, HELLO, and SEARCH **wire handlers** present; standard PUBLISH opcodes are recognized but **dropped unparsed** until #428; **source SEARCH_RES → `AddSourceED2K`** for HighID types 1/4 with outstanding-search context (keyword hits never create sources). **TCP firewall-detection baseline** (`FIREWALLED_REQ`/`RES` + ACK count) present; UDP firewall tester / Buddy / UDP keys absent; outbound store-answer framing still simplified; live Kad2 interop **unverified**. Legacy `KadProtocol.cpp` / `KBucket` / `KadStorage` require undefined `ENVY_LEGACY_KADEMLIA` and are **inactive**.
+- **ED2K:** Core transfers + SourceEx2 (0x83/0x84) wire format aligned to eMule/aMule locally; Hello honesty for AICH/SecureIdent/CryptLayer/Ext Multipacket. Compressed upload send path is **implemented** (#252) but live-unverified; AICH C2C, Ext Multipacket handlers, Buddy/`REASKCALLBACKTCP`, and live eMule/aMule interop still open (#160). **SecureIdent RSA is not implemented** (#75; do not advertise).
+- **Kademlia (active: `Kademlia.cpp` only):** Bootstrap, ping, find_node, HELLO, and SEARCH **wire handlers** present; standard PUBLISH opcodes are recognized but **dropped unparsed** until #428; **source SEARCH_RES → `AddSourceED2K`** for HighID types 1/4 with outstanding-search context (keyword hits never create sources). **TCP firewall-detection baseline** (`FIREWALLED_REQ`/`RES` + ACK count) present; UDP firewall tester implemented locally (#515) but **not live-verified**; Buddy / UDP keys absent; outbound store-answer framing still simplified; live Kad2 interop **unverified**. Legacy `KadProtocol.cpp` / `KBucket` / `KadStorage` require undefined `ENVY_LEGACY_KADEMLIA` and are **inactive**.
 - **IPv6:** Utilities exist, core connections IPv4-only (`docs/ipv6/PLAN.md`); prefer portable address types in #89
 - **Headless / RPC:** not implemented (MFC GUI + limited Remote web UI); #161
 - **Testing:** HashLib unit tests plus parser/policy/Hello smokes; opt-in live interop harness (`tools/interop/`, #160) is not required CI; protocol unit/integration seam remains #91
@@ -228,40 +225,45 @@ Incremental only. References: eMule Qt, aMule, aria2-next, Rucio. No rewrite. Po
 
 ## Priority Summary
 
-Aligned with `docs/DEVELOPMENT_PLAN.md`.
+Aligned with `docs/DEVELOPMENT_PLAN.md`. Near-term P0 ordering matches comparative gap analysis (Buddy / evidence before SecureIdent).
 
 ### P0 — ED2K / Kad interop baseline
-1. Live Envy ↔ eMule Community / aMule validation (Hello, HighID/LowID, search, SourceEx, transfer, Kad bootstrap/search/publish).
-2. Firewalled / callback / Buddy / firewall-check behaviour.
-3. ~~Kad bucket splitting + LRU + refresh (needed for a real routing table).~~ Routing maintenance landed (zone split / LRU / refresh / `/24` limits); live DHT evidence remains #160. Firewall/Buddy/callback still open (#86).
-4. ~~SourceEx2 / Kad FIND_VALUE + PUBLISH (code present; live interop still unverified).~~
-5. ~~BT protocol encryption~~ — Done (MSE/PE in `CBTClient` via `BTCrypto.h/cpp`).
+1. Keep Hello honesty (do not advertise AICH / SecureIdent / CryptLayer / Ext Multipacket until wired and tested).
+2. Buddy / `REASKCALLBACKTCP` / Kad callback source types (firewalled LowID reachability) before advertising Kad version or “firewall complete”.
+3. Live evidence campaign `#160` (ED2K SX / `COMPRESSEDPART`, Kad Hello/obfuscation paths, BT MSE) with named SHA + artifacts — harness existence is not an interop claim.
+4. Remaining firewalled / firewall-check behaviour still open under #86 (Buddy/callback; UDP tester code exists locally, not live-verified).
+5. ~~Kad bucket splitting + LRU + refresh.~~ Routing maintenance landed (zone split / LRU / refresh / `/24` limits); live DHT evidence remains #160.
+6. ~~SourceEx2 wire / Kad source SEARCH_RES HighID delivery (code present; live interop still unverified).~~
+7. ~~BT protocol encryption~~ — Done (MSE/PE in `CBTClient` via `BTCrypto.h/cpp`); live MSE evidence still via #160.
 
-### P0/P1 — SecureIdent RSA
-6. Real eMule RSA SecureIdent **after** the ED2K baseline. Not advertised today (`ED2K_VERSION_SECUREID = 0`).
+### P0/P1 — SecureIdent RSA (after ED2K baseline)
+8. Real eMule RSA SecureIdent **after** Buddy + baseline evidence. Not advertised today (`ED2K_VERSION_SECUREID = 0`).
+
+### P1 — ED2K follow-ups (not BitTorrent)
+9. AICH C2C protocol (wire → test → advertise).
+10. Compressed ED2K upload — **code done**; live evidence via #160.
 
 ### P1 — IPv6, core/UI, headless, portability foundations
-7. IPv6 address/socket/DNS/host-cache foundation (`docs/ipv6/PLAN.md`, #89). Prefer portable address types. No Kad6 yet.
-8. Incremental `EnvyCore` / MFC split (#91 → #161; eMule Qt, aMule, aria2-next).
-9. Evaluate daemon / CLI / REST or JSON-RPC.
-10. Cross-platform foundations doc + decisions (D-012…D-015); Linux/macOS remain `planned`.
-10a. Bootstrap remaining work after the 2026-09-18 catalogue refresh: importer caps and last-known-good remote catalogue (`docs/30_protocols/bootstrap-sources.md`).
-### P1 — Bootstrap follow-ups
-- After the 2026-09-18 catalogue refresh (`docs/30_protocols/bootstrap-sources.md`):
-  - Importer caps for `server.met` / hublist / GWC (P0 potential).
-  - Kad remote `nodes.dat` discovery type is implemented for validated HTTPS cold-start fallback. Local `ImportNodes` v1/v2/v3 + empty-cache local file path is implemented. Coordinate with #86/#160. Do not advertise Kad complete.
-  - Last-known-good remote catalogue (async, never block startup).
+11. IPv6 address/socket/DNS/host-cache foundation (`docs/ipv6/PLAN.md`, #89). Prefer portable address types. No Kad6 yet.
+12. Incremental `EnvyCore` / MFC split (#91 → #161; eMule Qt, aMule, aria2-next).
+13. Evaluate daemon / CLI / REST or JSON-RPC.
+14. Cross-platform foundations doc + decisions (D-012…D-015); Linux/macOS remain `planned`.
 
-### P1/P2 — BitTorrent (do not drop)
-11. Compressed ED2K upload (send COMPRESSEDPART) — **code done**; live evidence via #160.
-12. AICH C2C protocol.
-13. BT uTP (BEP 29) — not wired; `Services/LibUTP` is unused by Envy code.
-14. BT v2 infohash + .torrent parsing + wire (BEP 52).
+### P1 — Bootstrap follow-ups
+After the 2026-09-18 catalogue refresh (`docs/30_protocols/bootstrap-sources.md`):
+- Importer caps for `server.met` / hublist / GWC (P0 potential).
+- Kad remote `nodes.dat` discovery type is implemented for validated HTTPS cold-start fallback. Local `ImportNodes` v1/v2/v3 + empty-cache local file path is implemented. Coordinate with #86/#160. Do not advertise Kad complete.
+- Last-known-good remote catalogue (async, never block startup).
+
+### P1/P2 — BitTorrent (do not drop; BEP-first)
+15. BT uTP (BEP 29) — not wired; `Services/LibUTP` is unused by Envy code.
+16. BT v2 infohash + .torrent parsing + wire (BEP 52). Prefer dedicated lots after Preview 2 / ED2K P0 pressure eases.
 
 ### P2 / P3
-15. DHT/security research (Ember/Rucio ideas, Envy-specific, not Kad2).
-16. Kad6 / eSE-style overlay only after IPv6 + Kad2 interop.
-17. HTTPS trackers, LPD, remaining low-priority opcodes.
+17. DHT/security research (Ember/Rucio ideas, Envy-specific, not Kad2).
+18. Kad6 / eSE-style overlay only after IPv6 + Kad2 interop.
+19. HTTPS trackers, LPD, remaining low-priority opcodes.
+20. Direct Connect: harden existing NMDC paths only; **ADC hub protocol remains out of automatic scope**.
 
 ### Transfer settings UX (after this foundation)
 
