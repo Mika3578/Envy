@@ -35,7 +35,11 @@ def _check_file_references(names: set[str]) -> list[str]:
 					continue
 				if ":" not in line:
 					continue
-				name = line.split(":", 1)[0].strip().strip('"').strip("'")
+				key = line.split(":", 1)[0].strip()
+				if (key.startswith('"') and key.endswith('"')) or (key.startswith("'") and key.endswith("'")):
+					name = key[1:-1]
+				else:
+					name = key
 				if name and name not in names:
 					errors.append(f"labeler.yml references undeclared label: {name}")
 

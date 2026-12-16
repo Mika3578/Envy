@@ -108,17 +108,17 @@ TYPE_FROM_FORM = {
 PATH_PROTOCOL_RULES: list[tuple[re.Pattern[str], str]] = [
 	(re.compile(r"(?i)^Envy/(ED|Ed2k|DownloadTransferED2K)"), "protocol: ed2k"),
 	(re.compile(r"(?i)^Envy/(Kad|Kademlia)"), "protocol: kad"),
-	(re.compile(r"(?i)^Envy/(BT|BitTorrent|DownloadTransferBT|DownloadWithTorrent|DlgTorrent)"), "bittorrent"),
+	(re.compile(r"(?i)^Envy/(BT|BitTorrent|DownloadTransferBT|UploadTransferBT|DownloadWithTorrent|DlgTorrent)"), "bittorrent"),
 	(re.compile(r"(?i)^TorrentEnvy/"), "bittorrent"),
 	(re.compile(r"(?i)^Services/LibUTP/"), "bittorrent"),
 	(re.compile(r"(?i)^Envy/(G1|G2)"), "protocol: gnutella"),
-	(re.compile(r"(?i)^Envy/(DC|DcNmdc|DcAdc)"), "protocol: nmdc"),
+	(re.compile(r"(?i)^Envy/(DC|DcNmdc|DcAdc|DownloadTransferDC|UploadTransferDC)"), "protocol: nmdc"),
 ]
 
 PATH_AREA_RULES: list[tuple[re.Pattern[str], str]] = [
 	(re.compile(r"(?i)^Envy/(Wnd|Dlg|Ctrl|CoolInterface|Skin)"), "area: ui"),
 	(re.compile(r"(?i)^Envy/(Download|Upload|Transfer|Queue)"), "area: transfers"),
-	(re.compile(r"(?i)^Envy/(Library|Hash|SharedFile)"), "area: library"),
+	(re.compile(r"(?i)^Envy/(Library|Hash|Hashes/|SharedFile)"), "area: library"),
 	(re.compile(r"(?i)^Envy/(Query|Search|ManagedSearch)"), "area: search"),
 	(re.compile(r"(?i)^Envy/(Settings|DlgSettings)"), "area: settings"),
 	(re.compile(r"(?i)^Envy/(Datagram|Handshake|Neighbour|Network|Connection|HostCache|Discovery)"), "area: network"),
@@ -301,30 +301,30 @@ def classify_issue(
 				if mapped:
 					add.add(mapped)
 			if key in {"protocol", "protocol / network", "protocoles", "network type", "network"} or "protocol" in key:
-				low_value = value.lower()
-				if "not protocol-specific" in low_value and "ed2k" not in low_value and "kad" not in low_value:
-					# Explicit non-protocol selection with no concrete protocol tokens.
-					pass
-				else:
-					mapped = _lookup(token, PROTOCOL_MAP)
-					if mapped:
-						add.add(mapped)
-					low_token = token.lower()
-					if "not protocol" in low_token or "cross-network" in low_token:
-						pass
-					else:
-						if "ed2k" in low_token or "emule" in low_token or "edonkey" in low_token:
-							add.add("protocol: ed2k")
-						if "kad" in low_token:
-							add.add("protocol: kad")
-						if "bittorrent" in low_token:
-							add.add("bittorrent")
-						if "gnutella" in low_token:
-							add.add("protocol: gnutella")
-						if "nmdc" in low_token or "direct connect" in low_token:
-							add.add("protocol: nmdc")
-						if re.search(r"\badc\b", low_token):
-							add.add("protocol: adc")
+				# Multi-select may mix concrete protocols with "not protocol-specific".
+				# Skip only the non-protocol tokens; keep BitTorrent/Gnutella/etc.
+				low_token = token.lower()
+				if "not protocol" in low_token or low_token.strip() in {"cross-network", "cross-network / not protocol-specific"}:
+					continue
+				if "cross-network" in low_token and "bittorrent" not in low_token and "ed2k" not in low_token:
+					# Pure cross-network option without a concrete protocol name.
+					if not any(p in low_token for p in ("kad", "gnutella", "nmdc", "adc", "torrent")):
+						continue
+				mapped = _lookup(token, PROTOCOL_MAP)
+				if mapped:
+					add.add(mapped)
+				if "ed2k" in low_token or "emule" in low_token or "edonkey" in low_token:
+					add.add("protocol: ed2k")
+				if "kad" in low_token:
+					add.add("protocol: kad")
+				if "bittorrent" in low_token:
+					add.add("bittorrent")
+				if "gnutella" in low_token:
+					add.add("protocol: gnutella")
+				if "nmdc" in low_token or "direct connect" in low_token:
+					add.add("protocol: nmdc")
+				if re.search(r"\badc\b", low_token):
+					add.add("protocol: adc")
 
 			if key in {"component", "composant", "area"} or "component" in key:
 				mapped = _lookup(token.split()[0].strip("()"), AREA_MAP)
@@ -407,12 +407,14 @@ def classify_pr_content(*, title: str, body: str, paths: list[str], existing_lab
 	skip_reasons: list[str] = []
 	title_l = (title or "").lower()
 
-	# Conventional commit type is a weak signal only.
-	if title_l.startswith("docs") or title_l.startswith("docs("):
+	# Conventional commit type is a weak signal only (type: or type(scope):).
+	if re.match(r"^docs(\(|:|\s)", title_l):
 		add.add("documentation")
-	if title_l.startswith("ci") or title_l.startswith("ci(") or title_l.startswith("build"):
+	if re.match(r"^ci(\(|:|\s)", title_l):
 		add.add("ci")
-	if title_l.startswith("test") or title_l.startswith("test("):
+	if re.match(r"^build(\(|:|\s)", title_l):
+		add.add("build")
+	if re.match(r"^test(\(|:|\s)", title_l):
 		add.add("area: tests")
 
 	# fix:/feat: are NOT sufficient proof of regression/feature completeness.

@@ -72,8 +72,12 @@ def main() -> int:
 			"Envy/EDClient.cpp",
 			"Envy/Kademlia.cpp",
 			"Envy/BTClient.cpp",
+			"Envy/UploadTransferBT.cpp",
 			"Envy/G2Packet.cpp",
 			"Envy/DCClient.cpp",
+			"Envy/DownloadTransferDC.cpp",
+			"Envy/UploadTransferDC.cpp",
+			"Envy/Hashes/HashDescriptors.cpp",
 			"Envy/Datagrams.cpp",
 			"docs/LABELS.md",
 			".github/workflows/build.yml",
@@ -83,8 +87,11 @@ def main() -> int:
 	check("ed2k path", "protocol: ed2k" in add)
 	check("kad path", "protocol: kad" in add)
 	check("bt path", "bittorrent" in add)
+	check("bt upload path", "bittorrent" in classify_paths(["Envy/UploadTransferBT.cpp"])["add"])
 	check("g2 path", "protocol: gnutella" in add)
 	check("dc path", "protocol: nmdc" in add)
+	check("dc download transfer path", "protocol: nmdc" in classify_paths(["Envy/DownloadTransferDC.cpp"])["add"])
+	check("hashes dir is area:library", "area: library" in classify_paths(["Envy/Hashes/HashDescriptors.cpp"])["add"])
 	check("shared datagrams is area:network not all protocols", "area: network" in add)
 	# Datagrams alone must not invent every protocol — already covered by only matching area rule
 	check("docs path", "area: docs" in add)
@@ -107,6 +114,17 @@ def main() -> int:
 	check("pr adds ed2k from path", "protocol: ed2k" in pr["add"], str(pr))
 	check("fix prefix skip reason", any("regression" in s for s in pr["skip_reasons"]))
 	check("no blind issue label copy note", any("not copied" in s for s in pr["skip_reasons"]))
+
+	build_pr = classify_pr_content(title="build(msbuild): retarget props", body="", paths=[], existing_labels=[])
+	check("build title maps to build not ci", "build" in build_pr["add"] and "ci" not in build_pr["add"], str(build_pr))
+	building = classify_pr_content(title="building better buffers", body="", paths=[], existing_labels=[])
+	check("building word is not ci/build label", "ci" not in building["add"] and "build" not in building["add"], str(building))
+
+	# Multi-select protocol field keeps concrete protocols beside "not protocol-specific"
+	mixed_body = "### Protocol / network\n\nBitTorrent\nNot protocol-specific\nADC / ADCS (discussion only)\n"
+	mixed = classify_issue(title="[Feature]: indexer", body=mixed_body, existing_labels=["enhancement"])
+	check("mixed protocol keeps bittorrent", "bittorrent" in mixed["add"], str(mixed))
+	check("mixed protocol keeps adc", "protocol: adc" in mixed["add"], str(mixed))
 
 	# Fork/Draft-safe: empty paths still ok
 	empty = classify_pr_content(title="chore: nits", body="", paths=[], existing_labels=["documentation"])
@@ -170,6 +188,11 @@ def main() -> int:
 		)
 		bad_doc = load_labels_doc(path)
 		check("invalid hex detected", any("color" in e for e in validate_labels_doc(bad_doc)))
+
+	# quote(safe="") encodes slash labels used by Phase E PATCH
+	from urllib.parse import quote
+
+	check("slash label encoding", quote("area: ci/cd", safe="") == "area%3A%20ci%2Fcd")
 
 	# Idempotence: second classify with applied labels yields empty add
 	first = classify_issue(title="[kad] x", body="### Architecture\n\nx64\n", existing_labels=[])

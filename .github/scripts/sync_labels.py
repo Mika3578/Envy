@@ -119,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
 	# Update color/description mismatches for declared labels only
 	for name in sorted(set(report["color_mismatch"]) | set(report["description_mismatch"])):
 		item = declared[name]
-		encoded = quote(name)
+		# Encode '/' as well (e.g. area: ci/cd); default quote() leaves '/' intact.
+		encoded = quote(name, safe="")
 		subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
 			[
 				"gh",
