@@ -491,6 +491,9 @@ const LPCTSTR RT_GZIP = L"GZIP";
 #define CLIENT_NAME_CHAR		"Envy"
 #define CLIENT_NAME				L"Envy"
 #define CLIENT_HWND				L"EnvyMainWnd"
+// Isolated `/profile` sessions register a distinct class so a live second
+// launch's FindWindow(CLIENT_HWND) cannot activate an isolated main window.
+#define CLIENT_HWND_ISOLATED	L"EnvyMainWndIsolated"
 
 // G1/G2 4 character vendor code
 // ENVY, PEER, RAZA, RAZB, BEAR, LIME

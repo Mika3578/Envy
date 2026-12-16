@@ -195,6 +195,45 @@ static bool test_profile_overlong_equals_path_errors()
 		! g_createCalled;
 }
 
+// Short-name aliases of the same directory must share profile id / mutex / hive.
+// When the volume has short names disabled, GetShortPathNameW fails and this passes.
+static bool test_profile_short_and_long_path_same_identity()
+{
+	wchar_t szTemp[MAX_PATH];
+	const DWORD nTemp = GetTempPathW(MAX_PATH, szTemp);
+	if (nTemp == 0 || nTemp >= MAX_PATH)
+		return false;
+
+	wchar_t szDir[MAX_PATH];
+	if (swprintf_s(szDir, MAX_PATH, L"%sEnvyIsolatedAliasTest", szTemp) <= 0)
+		return false;
+	CreateDirectoryW(szDir, NULL);
+
+	wchar_t szShort[MAX_PATH];
+	const DWORD nShort = GetShortPathNameW(szDir, szShort, MAX_PATH);
+	if (nShort == 0 || nShort >= MAX_PATH || _wcsicmp(szShort, szDir) == 0)
+	{
+		RemoveDirectoryW(szDir);
+		return true; // short names unavailable — nothing to assert
+	}
+
+	IsolatedProfileDecision longDecision;
+	IsolatedProfileDecision shortDecision;
+	const bool okLong = IsolatedProfileResolve(true, szDir, &longDecision);
+	const bool okShort = IsolatedProfileResolve(true, szShort, &shortDecision);
+	const bool same =
+	    okLong && okShort &&
+	    longDecision.status == IsolatedProfileStatus::Ready &&
+	    shortDecision.status == IsolatedProfileStatus::Ready &&
+	    wcscmp(longDecision.profileId, shortDecision.profileId) == 0 &&
+	    wcscmp(longDecision.registryRoot, shortDecision.registryRoot) == 0 &&
+	    wcscmp(longDecision.mutexName, shortDecision.mutexName) == 0 &&
+	    _wcsicmp(longDecision.absolutePath, shortDecision.absolutePath) == 0;
+
+	RemoveDirectoryW(szDir);
+	return same;
+}
+
 void register_isolated_profile_policy_tests(TestSuite& suite)
 {
 	suite.add_test( "isolated_profile_absent", test_profile_absent_is_inactive );
@@ -210,6 +249,7 @@ void register_isolated_profile_policy_tests(TestSuite& suite)
 	suite.add_test("isolated_profile_guardrails_fail_null_root", test_guardrails_fail_null_registry_root);
 	suite.add_test("isolated_profile_guardrails_fail_prefix_only", test_guardrails_fail_isolated_prefix_without_id);
 	suite.add_test( "isolated_profile_overlong_equals_path", test_profile_overlong_equals_path_errors );
+	suite.add_test( "isolated_profile_short_long_same_id", test_profile_short_and_long_path_same_identity );
 }
 
 ENVY_REGISTER_TEST_MODULE( register_isolated_profile_policy_tests );

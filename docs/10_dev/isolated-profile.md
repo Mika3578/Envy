@@ -32,7 +32,7 @@ registry key after the profile's instance check.
 2. Launch a build with a fresh directory, for example:
 
    ```text
-   Envy.exe /profile %TEMP%\EnvyIsolatedSmoke -nowarn -nosplash
+   Envy.exe /profile "%TEMP%\EnvyIsolatedSmoke" -nowarn -nosplash
    ```
 
 3. Use the UI briefly (open Settings, let First-Run defaults settle), then exit.
@@ -46,8 +46,9 @@ registry key after the profile's instance check.
    `/profile <dir> -unregserver` and confirm that startup stops before making
    changes to the live profile or COM registrations.
 
-Windows MSBuild of this PR remains **NOT_RUN** while the PR is Draft. The
-steps above are the maintainer live check after `stage:live-test`.
+Windows MSBuild / EnvyTests evidence belongs on the current PR head (see the
+PR Validation section). The steps above are the maintainer live check after
+`stage:live-test`.
 
 ## Limits (writes that still escape)
 
@@ -61,6 +62,8 @@ It deliberately does **not** claim a full process sandbox. Remaining touches:
 | Shell protocol / Magnet / `.torrent` associations | Skipped (`CEnvyURL::Register`) |
 | `HKCU\…\Run` autostart value `Envy` | Skipped (`CheckStartup` / `SetStartup`) |
 | MFC OLE type-library / class factory registration | Skipped for isolated sessions |
+| Shared DDE service name `Envy` | Skipped (`DDEServer.Create`); live shell URL routing stays on the live process |
+| Main window class | Uses `EnvyMainWndIsolated` so live `FindWindow(EnvyMainWnd)` cannot activate an isolated session |
 | Plugin `DllRegisterServer` / `.exe /RegServer` at startup | Skipped (`CPlugins::Register`); many `.rgs` files still hardcode `HKCU\Software\Envy\Envy` and **HKCR** |
 | Crash dumps under `%LOCALAPPDATA%\Envy\CrashReports\` | Still use the shared Crashpad location (not `%AppData%\Envy`) |
 | Read-only probes of Explorer shell folders, HKCR icons, eMule/aMule import paths | Still read the real machine (no writes) |

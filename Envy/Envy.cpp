@@ -378,7 +378,18 @@ BOOL CEnvyApp::InitInstance()
 
 	if ( m_pfnRegisterApplicationRestart )
 	{
-		m_pfnRegisterApplicationRestart( L"-nowarn", 0 );
+		if ( m_bIsolatedProfile )
+		{
+			// Keep the resolved profile across OS restart; quote for spaces.
+			CString strRestart;
+			strRestart.Format( L"/profile \"%s\" -nowarn",
+				(LPCTSTR)m_sIsolatedProfilePath );
+			m_pfnRegisterApplicationRestart( strRestart, 0 );
+		}
+		else
+		{
+			m_pfnRegisterApplicationRestart( L"-nowarn", 0 );
+		}
 	}
 
 	ShowStartupText();
@@ -494,7 +505,10 @@ BOOL CEnvyApp::InitInstance()
 			Settings.General.GUIMode = GUI_TABBED;
 		}
 
-		DDEServer.Create();
+		// Isolated sessions must not claim the shared "Envy" DDE service used
+		// by shell URL routing for the live install.
+		if ( ! m_bIsolatedProfile )
+			DDEServer.Create();
 		IEProtocol.Create();
 
 		PurgeDeletes();
@@ -1063,8 +1077,8 @@ BOOL CEnvyApp::ParseCommandLine()
 		{
 			CloseHandle( m_pMutex );
 			m_pMutex = NULL;
-			// Isolated profiles use a private mutex; do not activate the live
-			// EnvyMainWnd belonging to the real Software\Envy\Envy profile.
+			// Live second launch: find only CLIENT_HWND. Isolated sessions
+			// register CLIENT_HWND_ISOLATED, so they are never activated here.
 			if (!m_bIsolatedProfile)
 				hWndPrior = FindWindow(CLIENT_HWND, NULL); // "EnvyMainWnd"
 			else if (!m_cmdInfo.m_bWait)

@@ -208,6 +208,61 @@ inline bool IsolatedProfileBuildMutexName(const wchar_t* pszId, wchar_t* pszMute
 	return nWritten > 0;
 }
 
+// Canonical directory identity for hashing (expands short names / reparse points).
+// Strips the \\?\ / \\?\UNC\ prefix so registry/mutex ids stay stable. Best-effort:
+// returns false when the path cannot be opened (tests may leave fake paths).
+inline bool IsolatedProfileCanonicalizeExistingDirectory(wchar_t* pszPath, size_t nPath)
+{
+	if (!pszPath || pszPath[0] == 0 || nPath == 0)
+		return false;
+
+	HANDLE hDir = CreateFileW(
+	    pszPath,
+	    FILE_READ_ATTRIBUTES,
+	    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+	    NULL,
+	    OPEN_EXISTING,
+	    FILE_FLAG_BACKUP_SEMANTICS,
+	    NULL);
+	if (hDir == INVALID_HANDLE_VALUE)
+		return false;
+
+	wchar_t szFinal[ISOLATED_PROFILE_PATH_MAX];
+	const DWORD nFinal = GetFinalPathNameByHandleW(
+	    hDir, szFinal, ISOLATED_PROFILE_PATH_MAX, FILE_NAME_NORMALIZED);
+	CloseHandle(hDir);
+	if (nFinal == 0 || nFinal >= ISOLATED_PROFILE_PATH_MAX)
+		return false;
+
+	wchar_t szNormalized[ISOLATED_PROFILE_PATH_MAX];
+	if (wcsncmp(szFinal, L"\\\\?\\UNC\\", 8) == 0)
+	{
+		szNormalized[0] = L'\\';
+		szNormalized[1] = L'\\';
+		if (!IsolatedProfileCopyTrunc(szNormalized + 2, ISOLATED_PROFILE_PATH_MAX - 2, szFinal + 8))
+			return false;
+	}
+	else if (wcsncmp(szFinal, L"\\\\?\\", 4) == 0)
+	{
+		if (!IsolatedProfileCopyTrunc(szNormalized, ISOLATED_PROFILE_PATH_MAX, szFinal + 4))
+			return false;
+	}
+	else if (!IsolatedProfileCopyTrunc(szNormalized, ISOLATED_PROFILE_PATH_MAX, szFinal))
+	{
+		return false;
+	}
+
+	size_t nLen = IsolatedProfileBoundedLength(szNormalized, ISOLATED_PROFILE_PATH_MAX);
+	while (nLen > 3 && (szNormalized[nLen - 1] == L'\\' || szNormalized[nLen - 1] == L'/'))
+	{
+		szNormalized[nLen - 1] = 0;
+		--nLen;
+	}
+	if (nLen == 0 || nLen >= nPath)
+		return false;
+	return IsolatedProfileCopyTrunc(pszPath, nPath, szNormalized);
+}
+
 // Create every missing path segment. Returns false when a segment cannot be created
 // or already exists as a non-directory.
 inline bool IsolatedProfileCreateDirectoryRecursive(const wchar_t* pszPath)
@@ -263,7 +318,10 @@ inline bool IsolatedProfileCreateDirectoryRecursive(const wchar_t* pszPath)
 				if (!CreateDirectoryW(szWork, NULL))
 				{
 					const DWORD nErr = GetLastError();
-					if (nErr != ERROR_ALREADY_EXISTS)
+					const DWORD nAfter = GetFileAttributesW(szWork);
+					if (nErr != ERROR_ALREADY_EXISTS ||
+					    nAfter == INVALID_FILE_ATTRIBUTES ||
+					    (nAfter & FILE_ATTRIBUTE_DIRECTORY) == 0)
 					{
 						szWork[i] = chSaved;
 						return false;
@@ -329,6 +387,10 @@ inline bool IsolatedProfileResolve(
 	IsolatedProfileCreateFn pfn = pfnCreate ? pfnCreate : IsolatedProfileCreateDirectoryRecursive;
 	if (!pfn(szAbsolute))
 		return IsolatedProfileSetError(pDecision, L"Could not create the /profile directory.");
+
+	// Prefer filesystem identity (long name / final path) when the directory exists.
+	// Tests that inject a fake create callback keep the GetFullPathNameW result.
+	IsolatedProfileCanonicalizeExistingDirectory(szAbsolute, ISOLATED_PROFILE_PATH_MAX);
 
 	if (!IsolatedProfileCopyTrunc(pDecision->absolutePath, ISOLATED_PROFILE_PATH_MAX, szAbsolute))
 		return IsolatedProfileSetError(pDecision, L"The /profile path is too long.");
