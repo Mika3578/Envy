@@ -31,9 +31,11 @@ From the repository root (PowerShell 7+):
 ./scripts/research/research-workspace.ps1 -Setup
 ./scripts/research/research-workspace.ps1 -Status
 ./scripts/research/research-workspace.ps1 -Acquire -All
-./scripts/research/research-workspace.ps1 -Export -ArchivePath $HOME/envy-research.zip
-./scripts/research/research-workspace.ps1 -Import -ArchivePath $HOME/envy-research.zip -Force
+./scripts/research/research-workspace.ps1 -Export -ArchivePath "$HOME/envy-research.zip"
+./scripts/research/research-workspace.ps1 -Import -ArchivePath "$HOME/envy-research.zip" -Force
 ```
+
+`~` / `$HOME` are expanded; relative paths resolve against PowerShell's current location.
 
 Self-test (synthetic temp tree; no network clients):
 

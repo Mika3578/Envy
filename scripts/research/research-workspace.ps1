@@ -16,9 +16,9 @@
 .EXAMPLE
   ./scripts/research/research-workspace.ps1 -Acquire -All
 .EXAMPLE
-  ./scripts/research/research-workspace.ps1 -Export -ArchivePath ~/envy-research.zip
+  ./scripts/research/research-workspace.ps1 -Export -ArchivePath "$HOME/envy-research.zip"
 .EXAMPLE
-  ./scripts/research/research-workspace.ps1 -Import -ArchivePath ~/envy-research.zip -Force
+  ./scripts/research/research-workspace.ps1 -Import -ArchivePath "$HOME/envy-research.zip" -Force
 #>
 [CmdletBinding(DefaultParameterSetName = 'Status')]
 param(
@@ -96,7 +96,8 @@ if ($Status) {
 	if ($st.seedMissing.Count) {
 		Write-Host ("Missing seed:      {0}" -f ($st.seedMissing -join ', ')) -ForegroundColor DarkYellow
 	}
-	if ($st.PSObject.Properties['sourcesError'] -and $st.sourcesError) {
+	# Status is an ordered dictionary; read keys directly (not PSObject.Properties).
+	if ($st.Contains('sourcesError') -and $st.sourcesError) {
 		Write-Host ("SOURCES error:     {0}" -f $st.sourcesError) -ForegroundColor Red
 		exit 1
 	}
@@ -104,9 +105,13 @@ if ($Status) {
 }
 
 if ($Acquire) {
-	$rows = Invoke-ResearchAcquire -ResearchRoot $ResearchRoot -Id $Id -All:$All -WhatIf:$WhatIf
+	$rows = @(Invoke-ResearchAcquire -ResearchRoot $ResearchRoot -Id $Id -All:$All -WhatIf:$WhatIf)
 	foreach ($row in $rows) {
-		Write-Host ("{0,-24} {1,-10} {2}" -f $row.id, $row.action, $(if ($row.head) { $row.head } else { $row.path }))
+		$detail = $row.path
+		if ($row.PSObject.Properties['head'] -and $row.head) {
+			$detail = $row.head
+		}
+		Write-Host ("{0,-24} {1,-10} {2}" -f $row.id, $row.action, $detail)
 	}
 	exit 0
 }

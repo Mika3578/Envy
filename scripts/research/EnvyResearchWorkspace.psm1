@@ -24,25 +24,44 @@ $script:SeedFiles = @(
 function Get-EnvyRepoRoot {
 	$here = $PSScriptRoot
 	# scripts/research -> repo root
-	return (Resolve-Path (Join-Path $here '..\..')).Path
+	return (Resolve-Path -LiteralPath (Join-Path $here '..\..')).Path
+}
+
+function Resolve-UserPath {
+	<#
+	.SYNOPSIS
+	  Expand ~ and resolve relative paths against PowerShell's current location.
+	#>
+	param([Parameter(Mandatory)][string]$Path)
+
+	$expanded = [Environment]::ExpandEnvironmentVariables($Path.Trim())
+	if ($expanded.StartsWith('~')) {
+		$homePath = [Environment]::GetFolderPath('UserProfile')
+		if (-not $homePath) { $homePath = $env:HOME }
+		if (-not $homePath) { throw "Cannot expand '~' (home directory unknown): $Path" }
+		if ($expanded -eq '~') {
+			$expanded = $homePath
+		} elseif ($expanded.StartsWith('~/') -or $expanded.StartsWith('~\')) {
+			$expanded = Join-Path $homePath $expanded.Substring(2)
+		}
+	}
+	if ([System.IO.Path]::IsPathRooted($expanded)) {
+		return [System.IO.Path]::GetFullPath($expanded)
+	}
+	$base = (Get-Location -PSProvider FileSystem).ProviderPath
+	return [System.IO.Path]::GetFullPath((Join-Path $base $expanded))
 }
 
 function Resolve-EnvyResearchRoot {
-	<#
-	.SYNOPSIS
-	  Resolve the private research root (ENVY_RESEARCH_ROOT or <repo>/.local/research).
-	#>
-	param(
-		[string]$Override
-	)
+	param([string]$Override)
 
 	if ($Override) {
-		return [System.IO.Path]::GetFullPath($Override)
+		return Resolve-UserPath -Path $Override
 	}
 	if ($env:ENVY_RESEARCH_ROOT) {
 		$fromEnv = $env:ENVY_RESEARCH_ROOT.Trim()
 		if ($fromEnv) {
-			return [System.IO.Path]::GetFullPath($fromEnv)
+			return Resolve-UserPath -Path $fromEnv
 		}
 	}
 	$repo = Get-EnvyRepoRoot
@@ -72,8 +91,30 @@ function Assert-PathInsideRoot {
 	}
 }
 
+function Invoke-GitQuiet {
+	# Native git often writes progress to stderr. On PowerShell 7.0/7.1 with
+	# $ErrorActionPreference Stop, merging stderr into the success stream can
+	# terminate. Keep stderr out of the pipeline and inspect $LASTEXITCODE.
+	param(
+		[Parameter(Mandatory)][string[]]$GitArgs,
+		[switch]$CaptureStdout
+	)
+	$prev = $ErrorActionPreference
+	$ErrorActionPreference = 'Continue'
+	try {
+		if ($CaptureStdout) {
+			$output = & git @GitArgs 2>$null
+			$code = $LASTEXITCODE
+			return [pscustomobject]@{ ExitCode = $code; Output = $output }
+		}
+		& git @GitArgs 1>$null 2>$null
+		return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $null }
+	} finally {
+		$ErrorActionPreference = $prev
+	}
+}
+
 function New-SourcesTemplateObject {
-	# Empty template — no client list. Operators fill SOURCES.json privately.
 	return [ordered]@{
 		schemaVersion = 1
 		notes         = 'Private research manifest. Populate repositories locally; do not commit this file.'
@@ -209,6 +250,7 @@ function Get-EnvyResearchWorkspaceStatus {
 		clonedCount     = 0
 		missingDirs     = @()
 		seedMissing     = @()
+		sourcesError    = $null
 	}
 
 	if (-not $status.exists) {
@@ -246,6 +288,76 @@ function Get-EnvyResearchWorkspaceStatus {
 	}
 
 	return $status
+}
+
+function Update-CloneToManifest {
+	param(
+		[string]$Dest,
+		[string]$Url,
+		[string]$RefName,
+		[string]$Sha
+	)
+
+	$prev = Get-Location
+	try {
+		Set-Location -LiteralPath $Dest
+		$setUrl = Invoke-GitQuiet -GitArgs @('remote', 'set-url', 'origin', $Url)
+		if ($setUrl.ExitCode -ne 0) {
+			$add = Invoke-GitQuiet -GitArgs @('remote', 'add', 'origin', $Url)
+			if ($add.ExitCode -ne 0) {
+				throw "Unable to set origin URL for $Dest"
+			}
+		}
+
+		if ($Sha) {
+			$have = Invoke-GitQuiet -GitArgs @('cat-file', '-e', "$Sha^{commit}")
+			if ($have.ExitCode -ne 0) {
+				$fetchSha = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', $Sha)
+				if ($fetchSha.ExitCode -ne 0) {
+					$unshallow = Invoke-GitQuiet -GitArgs @('fetch', '--unshallow', 'origin')
+					if ($unshallow.ExitCode -ne 0) {
+						$fetchAll = Invoke-GitQuiet -GitArgs @('fetch', 'origin')
+						if ($fetchAll.ExitCode -ne 0) {
+							throw "Unable to fetch sha $Sha for $Dest (remote may reject SHA wants)"
+						}
+					}
+				}
+			}
+			$co = Invoke-GitQuiet -GitArgs @('checkout', '--detach', $Sha)
+			if ($co.ExitCode -ne 0) {
+				throw "Unable to checkout sha $Sha for $Dest"
+			}
+			return
+		}
+
+		$fetchRef = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', $RefName)
+		if ($fetchRef.ExitCode -ne 0) {
+			$fetch = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin')
+			if ($fetch.ExitCode -ne 0) {
+				throw "git fetch failed for $Dest"
+			}
+		}
+
+		if ($RefName -and $RefName -ne 'HEAD') {
+			$co = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, "origin/$RefName")
+			if ($co.ExitCode -ne 0) {
+				$co2 = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, 'FETCH_HEAD')
+				if ($co2.ExitCode -ne 0) {
+					throw "Unable to update to ref $RefName for $Dest"
+				}
+			}
+		} else {
+			$co = Invoke-GitQuiet -GitArgs @('checkout', '-f', 'FETCH_HEAD')
+			if ($co.ExitCode -ne 0) {
+				$co2 = Invoke-GitQuiet -GitArgs @('checkout', '-f', 'origin/HEAD')
+				if ($co2.ExitCode -ne 0) {
+					throw "Unable to update HEAD for $Dest"
+				}
+			}
+		}
+	} finally {
+		Set-Location -LiteralPath $prev.Path
+	}
 }
 
 function Invoke-ResearchAcquire {
@@ -306,7 +418,13 @@ function Invoke-ResearchAcquire {
 		$sha = if ($null -ne $shaProp -and $shaProp.Value) { [string]$shaProp.Value } else { '' }
 
 		if ($WhatIf) {
-			$results.Add([pscustomobject]@{ id = $projId; action = 'whatif'; path = $dest; url = $url })
+			$results.Add([pscustomobject]@{
+					id     = $projId
+					action = 'whatif'
+					path   = $dest
+					url    = $url
+					head   = ''
+				})
 			continue
 		}
 
@@ -314,76 +432,82 @@ function Invoke-ResearchAcquire {
 			if (Test-Path -LiteralPath $dest) {
 				throw "Destination exists but is not a git clone: $dest"
 			}
-			# Prefer an explicit branch so bare remotes without HEAD still check out.
-			$cloneArgs = @('clone', '--depth', '1')
-			if ($refName -and $refName -ne 'HEAD') {
-				$cloneArgs += @('-b', $refName)
+			$cloneArgs = @('clone')
+			if ($sha) {
+				# Prefer enough history for an arbitrary pin; blobless keeps size down.
+				$cloneArgs += @('--filter=blob:none', '--no-checkout')
 			} else {
-				$cloneArgs += '--no-single-branch'
+				$cloneArgs += @('--depth', '1')
+				if ($refName -and $refName -ne 'HEAD') {
+					$cloneArgs += @('-b', $refName)
+				} else {
+					$cloneArgs += '--no-single-branch'
+				}
 			}
 			$cloneArgs += @('--', $url, $dest)
-			& git @cloneArgs 2>&1 | Out-Null
-			if ($LASTEXITCODE -ne 0) {
-				throw "git clone failed for $projId (exit $LASTEXITCODE)"
-			}
-		} else {
-			Push-Location $dest
-			try {
-				& git fetch --depth 1 origin $refName 2>&1 | Out-Null
-				if ($LASTEXITCODE -ne 0) {
-					& git fetch --depth 1 origin 2>&1 | Out-Null
-					if ($LASTEXITCODE -ne 0) {
-						throw "git fetch failed for $projId"
-					}
-				}
-			} finally {
-				Pop-Location
+			$clone = Invoke-GitQuiet -GitArgs $cloneArgs
+			if ($clone.ExitCode -ne 0) {
+				throw "git clone failed for $projId (exit $($clone.ExitCode))"
 			}
 		}
 
-		if ($sha) {
-			Push-Location $dest
-			try {
-				& git checkout --detach $sha 2>&1 | Out-Null
-				if ($LASTEXITCODE -ne 0) {
-					& git fetch --depth 1 origin $sha 2>&1 | Out-Null
-					if ($LASTEXITCODE -ne 0) { throw "Unable to fetch sha $sha for $projId" }
-					& git checkout --detach $sha 2>&1 | Out-Null
-					if ($LASTEXITCODE -ne 0) { throw "Unable to checkout sha $sha for $projId" }
-				}
-			} finally {
-				Pop-Location
-			}
-		} elseif ($refName -and $refName -ne 'HEAD') {
-			Push-Location $dest
-			try {
-				& git checkout $refName 2>&1 | Out-Null
-				if ($LASTEXITCODE -ne 0) {
-					& git checkout -B $refName "origin/$refName" 2>&1 | Out-Null
-					if ($LASTEXITCODE -ne 0) {
-						throw "Unable to checkout ref $refName for $projId"
-					}
-				}
-			} finally {
-				Pop-Location
-			}
-		}
+		Update-CloneToManifest -Dest $dest -Url $url -RefName $refName -Sha $sha
 
-		$head = ''
-		Push-Location $dest
+		$headInfo = $null
+		$prev = Get-Location
 		try {
-			$head = ((& git rev-parse HEAD 2>&1) | Out-String).Trim()
-			if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($head)) {
-				throw "Unable to read HEAD for $projId"
-			}
+			Set-Location -LiteralPath $dest
+			$headInfo = Invoke-GitQuiet -GitArgs @('rev-parse', 'HEAD') -CaptureStdout
 		} finally {
-			Pop-Location
+			Set-Location -LiteralPath $prev.Path
 		}
-		$results.Add([pscustomobject]@{ id = $projId; action = 'acquired'; path = $dest; head = $head })
+		if ($headInfo.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace([string]$headInfo.Output)) {
+			throw "Unable to read HEAD for $projId"
+		}
+		$head = ([string]$headInfo.Output).Trim()
+		$results.Add([pscustomobject]@{ id = $projId; action = 'acquired'; path = $dest; url = $url; head = $head })
 	}
-	# Native git stdout is discarded above so the pipeline stays clean.
-	# Callers should wrap with @() so a single row still has Count 1.
 	return $results.ToArray()
+}
+
+function Write-ZipTree {
+	param(
+		[Parameter(Mandatory)][string]$SourceDir,
+		[Parameter(Mandatory)][string]$ZipPath
+	)
+	# Compress-Archive skips hidden items (breaks .git). Use .NET ZipArchive with -Force enumeration.
+	Add-Type -AssemblyName System.IO.Compression
+	Add-Type -AssemblyName System.IO.Compression.FileSystem
+	if (Test-Path -LiteralPath $ZipPath) {
+		Remove-Item -LiteralPath $ZipPath -Force
+	}
+	$zip = [System.IO.Compression.ZipFile]::Open($ZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+	try {
+		$sourceFull = [System.IO.Path]::GetFullPath($SourceDir).TrimEnd('\', '/')
+		Get-ChildItem -LiteralPath $SourceDir -Force -Recurse | ForEach-Object {
+			if ($_.PSIsContainer) { return }
+			$full = $_.FullName
+			$rel = $full.Substring($sourceFull.Length).TrimStart('\', '/')
+			$rel = $rel -replace '\\', '/'
+			[void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+				$zip,
+				$full,
+				$rel,
+				[System.IO.Compression.CompressionLevel]::Optimal
+			)
+		}
+	} finally {
+		$zip.Dispose()
+	}
+}
+
+function Expand-ZipTree {
+	param(
+		[Parameter(Mandatory)][string]$ZipPath,
+		[Parameter(Mandatory)][string]$DestinationDir
+	)
+	Add-Type -AssemblyName System.IO.Compression.FileSystem
+	[System.IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $DestinationDir, $true)
 }
 
 function Export-EnvyResearchWorkspace {
@@ -399,13 +523,14 @@ function Export-EnvyResearchWorkspace {
 		throw "Research root missing: $root"
 	}
 
-	$archiveFull = [System.IO.Path]::GetFullPath($ArchivePath)
+	$archiveFull = Resolve-UserPath -Path $ArchivePath
 	$archiveDir = Split-Path -Parent $archiveFull
 	if ($archiveDir -and -not (Test-Path -LiteralPath $archiveDir)) {
 		New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
 	}
 
 	$stage = Join-Path ([System.IO.Path]::GetTempPath()) ("envy-research-export-" + [guid]::NewGuid().Guid)
+	$tmpZip = Join-Path ([System.IO.Path]::GetTempPath()) ("envy-research-export-" + [guid]::NewGuid().Guid + '.zip')
 	New-Item -ItemType Directory -Path $stage -Force | Out-Null
 	try {
 		$include = @(
@@ -430,19 +555,23 @@ function Export-EnvyResearchWorkspace {
 				Copy-Item -LiteralPath $src -Destination (Join-Path $stage 'repositories') -Recurse -Force
 			}
 		} else {
-			# Keep empty marker so import recreates the slot.
 			$reposStage = Join-Path $stage 'repositories'
 			New-Item -ItemType Directory -Path $reposStage -Force | Out-Null
 			'# repositories (re-acquire via -Acquire after import)' |
 				Set-Content -LiteralPath (Join-Path $reposStage 'README.md') -Encoding UTF8
 		}
 
+		Write-ZipTree -SourceDir $stage -ZipPath $tmpZip
+		# Atomic replace: only remove the previous archive after a successful temp zip.
 		if (Test-Path -LiteralPath $archiveFull) {
 			Remove-Item -LiteralPath $archiveFull -Force
 		}
-		Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $archiveFull -Force
+		Move-Item -LiteralPath $tmpZip -Destination $archiveFull -Force
 	} finally {
 		Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+		if (Test-Path -LiteralPath $tmpZip) {
+			Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
+		}
 	}
 	return $archiveFull
 }
@@ -455,7 +584,7 @@ function Import-EnvyResearchWorkspace {
 		[switch]$Force
 	)
 
-	$archiveFull = [System.IO.Path]::GetFullPath($ArchivePath)
+	$archiveFull = Resolve-UserPath -Path $ArchivePath
 	if (-not (Test-Path -LiteralPath $archiveFull)) {
 		throw "Archive not found: $archiveFull"
 	}
@@ -474,19 +603,11 @@ function Import-EnvyResearchWorkspace {
 	$stage = Join-Path ([System.IO.Path]::GetTempPath()) ("envy-research-import-" + [guid]::NewGuid().Guid)
 	New-Item -ItemType Directory -Path $stage -Force | Out-Null
 	try {
-		Expand-Archive -LiteralPath $archiveFull -DestinationPath $stage -Force
+		Expand-ZipTree -ZipPath $archiveFull -DestinationDir $stage
 		Get-ChildItem -LiteralPath $stage -Force | ForEach-Object {
 			$dest = Join-Path $root $_.Name
 			Assert-PathInsideRoot -Root $root -Candidate $dest
-			if ($_.PSIsContainer) {
-				if (Test-Path -LiteralPath $dest) {
-					Copy-Item -LiteralPath $_.FullName -Destination $root -Recurse -Force
-				} else {
-					Copy-Item -LiteralPath $_.FullName -Destination $dest -Recurse -Force
-				}
-			} else {
-				Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
-			}
+			Copy-Item -LiteralPath $_.FullName -Destination $dest -Recurse -Force
 		}
 	} finally {
 		Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
@@ -496,6 +617,7 @@ function Import-EnvyResearchWorkspace {
 
 Export-ModuleMember -Function @(
 	'Get-EnvyRepoRoot',
+	'Resolve-UserPath',
 	'Resolve-EnvyResearchRoot',
 	'Initialize-EnvyResearchWorkspace',
 	'Get-EnvyResearchWorkspaceStatus',

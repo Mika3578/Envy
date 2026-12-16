@@ -157,6 +157,52 @@ try {
 	& $script -Status -ResearchRoot $research
 	if ($LASTEXITCODE -ne 0) { throw "research-workspace.ps1 -Status failed: $LASTEXITCODE" }
 
+	# Broken SOURCES.json must fail Status (ordered-dict sourcesError path)
+	'{ not-json' | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
+	& $script -Status -ResearchRoot $research
+	if ($LASTEXITCODE -eq 0) { throw 'Status must exit non-zero for invalid SOURCES.json' }
+	ConvertTo-SourcesJson $manifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
+
+	# WhatIf must not throw under StrictMode (always emits head='')
+	$what = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a' -WhatIf)
+	Assert-True (@($what).Count -eq 1) 'WhatIf should return one row'
+	Assert-True ($what[0].PSObject.Properties['head'] -ne $null) 'WhatIf row must include head'
+
+	# Refresh must move an existing clone to a newer tip
+	Push-Location $workA
+	try {
+		'alpha2' | Set-Content -LiteralPath (Join-Path $workA 'README.md') -Encoding UTF8
+		& git add README.md | Out-Null
+		& git commit -m 'seed a2' | Out-Null
+		& git push origin main | Out-Null
+		$shaA2 = ((& git rev-parse HEAD) | Out-String).Trim()
+	} finally { Pop-Location }
+	$rowsRefresh = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a')
+	Assert-True ($rowsRefresh[0].head -eq $shaA2) 'Existing clone must refresh to latest tip'
+
+	# ~ expansion for archive paths
+	$tildeZip = Join-Path $tmp 'tilde-home.zip'
+	$fakeHome = Join-Path $tmp 'fake-home'
+	New-Item -ItemType Directory -Path $fakeHome -Force | Out-Null
+	$prevHome = $env:HOME
+	$prevUserProfile = $env:USERPROFILE
+	try {
+		$env:HOME = $fakeHome
+		$env:USERPROFILE = $fakeHome
+		$expanded = Resolve-UserPath -Path '~/pack.zip'
+		Assert-True ($expanded.StartsWith([System.IO.Path]::GetFullPath($fakeHome))) '~ must expand to home'
+	} finally {
+		if ($null -eq $prevHome) { Remove-Item Env:HOME -ErrorAction SilentlyContinue } else { $env:HOME = $prevHome }
+		if ($null -eq $prevUserProfile) { Remove-Item Env:USERPROFILE -ErrorAction SilentlyContinue } else { $env:USERPROFILE = $prevUserProfile }
+	}
+
+	# IncludeRepositories must preserve .git (hidden) metadata
+	$archiveWithRepos = Join-Path $tmp 'with-repos.zip'
+	$null = Export-EnvyResearchWorkspace -ResearchRoot $research -ArchivePath $archiveWithRepos -IncludeRepositories
+	$importRepos = Join-Path $tmp 'imported-repos'
+	$null = Import-EnvyResearchWorkspace -ArchivePath $archiveWithRepos -ResearchRoot $importRepos
+	Assert-True (Test-Path -LiteralPath (Join-Path $importRepos 'repositories' 'synth-a' '.git')) 'Export with repos must keep .git'
+
 	Write-Host 'research-workspace selftest: passed' -ForegroundColor Green
 } finally {
 	Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
