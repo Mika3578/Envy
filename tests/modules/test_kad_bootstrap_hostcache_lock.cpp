@@ -14,129 +14,24 @@
 //
 
 #include "../test_framework.h"
+#include "../test_source_scan.h"
 
 #include <cstddef>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 
 namespace
 {
 
-std::string StripCommentsAndStrings(const std::string& source)
-{
-	std::string out;
-	out.reserve(source.size());
-	enum State
-	{
-		Code,
-		LineComment,
-		BlockComment,
-		StringLit,
-		StringEscape,
-		CharLit,
-		CharEscape
-	};
-	State state = Code;
-	for (std::size_t i = 0; i < source.size(); ++i)
-	{
-		const char c = source[i];
-		const char next = (i + 1 < source.size()) ? source[i + 1] : '\0';
-		switch (state)
-		{
-		case Code:
-			if (c == '/' && next == '/')
-			{
-				state = LineComment;
-				++i;
-			}
-			else if (c == '/' && next == '*')
-			{
-				state = BlockComment;
-				++i;
-			}
-			else if (c == '"')
-				state = StringLit;
-			else if (c == '\'')
-				state = CharLit;
-			else
-				out.push_back(c);
-			break;
-		case LineComment:
-			if (c == '\n')
-			{
-				out.push_back(c);
-				state = Code;
-			}
-			break;
-		case BlockComment:
-			if (c == '*' && next == '/')
-			{
-				state = Code;
-				++i;
-			}
-			break;
-		case StringLit:
-			if (c == '\\')
-				state = StringEscape;
-			else if (c == '"')
-				state = Code;
-			break;
-		case StringEscape:
-			state = StringLit;
-			break;
-		case CharLit:
-			if (c == '\\')
-				state = CharEscape;
-			else if (c == '\'')
-				state = Code;
-			break;
-		case CharEscape:
-			state = CharLit;
-			break;
-		}
-	}
-	return out;
-}
-
-std::string ReadFile(const std::filesystem::path& path)
-{
-	std::ifstream in(path, std::ios::binary);
-	if (!in)
-		return {};
-	return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
-// Returns the brace-matched body that starts at the first '{' after pos.
-std::size_t MatchBrace(const std::string& source, std::size_t open)
-{
-	int depth = 0;
-	for (std::size_t i = open; i < source.size(); ++i)
-	{
-		if (source[i] == '{')
-			++depth;
-		else if (source[i] == '}' && --depth == 0)
-			return i;
-	}
-	return std::string::npos;
-}
+using test_source_scan::EnvyDir;
+using test_source_scan::ExtractFunctionBody;
+using test_source_scan::MatchBrace;
+using test_source_scan::ReadFile;
+using test_source_scan::StripCommentsAndStrings;
 
 std::string BootstrapBody()
 {
-	const std::filesystem::path path =
-		std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Envy" / "Kademlia.cpp";
-	const std::string source = StripCommentsAndStrings(ReadFile(path));
-	const std::size_t sig = source.find("void CKademlia::Bootstrap()");
-	if (sig == std::string::npos)
-		return {};
-	const std::size_t open = source.find('{', sig);
-	if (open == std::string::npos)
-		return {};
-	const std::size_t close = MatchBrace(source, open);
-	if (close == std::string::npos)
-		return {};
-	return source.substr(open, close - open + 1);
+	const std::string source = StripCommentsAndStrings(ReadFile(EnvyDir(__FILE__) / "Kademlia.cpp"));
+	return ExtractFunctionBody(source, "void CKademlia::Bootstrap()");
 }
 
 const char kLock[] = "CQuickLock oCacheLock(HostCache.Kademlia.m_pSection);";
