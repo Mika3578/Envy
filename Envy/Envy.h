@@ -51,19 +51,19 @@ class CAppCommandLineInfo : public CCommandLineInfo
 public:
 	CAppCommandLineInfo();
 
-	BOOL			m_bHelp;
-	BOOL			m_bTray;
-	BOOL			m_bWait;
-	BOOL			m_bNoSplash;
+	BOOL m_bHelp;
+	BOOL m_bTray;
+	BOOL m_bWait;
+	BOOL m_bNoSplash;
 	BOOL m_bNoSkin;
-	BOOL			m_bNoAlphaWarning;
-	BOOL			m_bNoLibrary;
-	BOOL			m_bNoDownloads;
-	BOOL			m_bNoLazyLibrary;
+	BOOL m_bNoAlphaWarning;
+	BOOL m_bNoLibrary;
+	BOOL m_bNoDownloads;
+	BOOL m_bNoLazyLibrary;
 	BOOL m_bProfile;           // /profile was seen (path may still be pending)
 	BOOL m_bExpectProfilePath; // Next non-flag token is the profile directory
-	INT				m_nGUIMode;
-	CString			m_sTask;
+	INT m_nGUIMode;
+	CString m_sTask;
 	CString m_sProfilePath; // Absolute or relative path from /profile
 
 	virtual void ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLast);
@@ -106,37 +106,38 @@ public:
 	bool			m_bLimitedConnections;		// Networking is limited (XP SP2)
 	bool			m_bIsWinXP;					// Windows XP pre-Vista feature set  (Was inverse m_bIsVistaOrNewer)
 	WORD			m_nWinVer;					// Windows version major/minor/sp concatenation (WinXP = 512)
-	DWORD			m_nLastInput;				// Time of last input event (in secs) (Chat idling)
-	HHOOK			m_hHookKbd;
-	HHOOK			m_hHookMouse;
-	UINT			m_nMouseWheel;				// System-defined number of lines to move with mouse wheel
-	CPacketWnd*		m_pPacketWnd;				// Packet Window (NULL - not opened)
+	DWORD m_nLastInput;                         // Time of last input event (in secs) (Chat idling)
+	HHOOK m_hHookKbd;
+	HHOOK m_hHookMouse;
+	UINT m_nMouseWheel;       // System-defined number of lines to move with mouse wheel
+	CPacketWnd* m_pPacketWnd; // Packet Window (NULL - not opened)
 
-	HCRYPTPROV		m_hCryptProv;				// Cryptography Context handle
+	HCRYPTPROV m_hCryptProv; // Cryptography Context handle
 
-	CAppCommandLineInfo m_cmdInfo;				// Command-line options
-	BOOL m_bIsolatedProfile;                    // `/profile` redirect is active
-	CString m_sIsolatedProfilePath;             // Absolute throwaway profile directory
-	CString m_sIsolatedMutexName;               // Per-profile single-instance mutex
+	CAppCommandLineInfo m_cmdInfo;  // Command-line options
+	BOOL m_bIsolatedProfile;        // `/profile` redirect is active
+	CString m_sIsolatedProfilePath; // Absolute throwaway profile directory
+	CString m_sIsolatedMutexName;   // Per-profile single-instance mutex
 
 	// Theme functions (Safe XP+)
-//	HINSTANCE		m_hTheme;
-//	HRESULT			(WINAPI *m_pfnSetWindowTheme)(HWND, LPCWSTR, LPCWSTR);														// WinXP+	SetWindowTheme() for CCoolInterface::EnableTheme()
-//	BOOL			(WINAPI *m_pfnIsThemeActive)(VOID);																			// WinXP+	IsThemeActive()  for CIRCTabCtrl
-//	HANDLE			(WINAPI *m_pfnOpenThemeData)(HWND, LPCWSTR);																// WinXP+	OpenThemeData()  for CIRCTabCtrl
-//	HRESULT			(WINAPI *m_pfnCloseThemeData)(HANDLE);																		// WinXP+	CloseThemeData() for CIRCTabCtrl
-//	HRESULT			(WINAPI *m_pfnDrawThemeBackground)(HANDLE, HDC, int, int, const RECT*, const RECT*);						// WinXP+	DrawThemeBackground() for CIRCTabCtrl
-//	HRESULT			(WINAPI *m_pfnEnableThemeDialogTexture)(HWND, DWORD);
-//	HRESULT			(WINAPI *m_pfnDrawThemeParentBackground)(HWND, HDC, RECT*);
-//	HRESULT			(WINAPI *m_pfnGetThemeBackgroundContentRect)(HANDLE, HDC, int, int, const RECT*, RECT*);
-//	HRESULT			(WINAPI *m_pfnDrawThemeText)(HANDLE, HDC, int, int, LPCWSTR, int, DWORD, DWORD, const RECT*);
-//	HRESULT			(WINAPI *m_pfnGetThemeSysFont)(HTHEME, int, __out LOGFONTW*);												// WinXP+	GetThemeSysFont() for local InitResources()
+	//	HINSTANCE		m_hTheme;
+	//	HRESULT			(WINAPI *m_pfnSetWindowTheme)(HWND, LPCWSTR, LPCWSTR);														// WinXP+	SetWindowTheme() for CCoolInterface::EnableTheme()
+	//	BOOL			(WINAPI *m_pfnIsThemeActive)(VOID);																			// WinXP+	IsThemeActive()  for CIRCTabCtrl
+	//	HANDLE			(WINAPI *m_pfnOpenThemeData)(HWND, LPCWSTR);																// WinXP+	OpenThemeData()  for CIRCTabCtrl
+	//	HRESULT			(WINAPI *m_pfnCloseThemeData)(HANDLE);																		// WinXP+	CloseThemeData() for CIRCTabCtrl
+	//	HRESULT			(WINAPI *m_pfnDrawThemeBackground)(HANDLE, HDC, int, int, const RECT*, const RECT*);						// WinXP+	DrawThemeBackground() for CIRCTabCtrl
+	//	HRESULT			(WINAPI *m_pfnEnableThemeDialogTexture)(HWND, DWORD);
+	//	HRESULT			(WINAPI *m_pfnDrawThemeParentBackground)(HWND, HDC, RECT*);
+	//	HRESULT			(WINAPI *m_pfnGetThemeBackgroundContentRect)(HANDLE, HDC, int, int, const RECT*, RECT*);
+	//	HRESULT			(WINAPI *m_pfnDrawThemeText)(HANDLE, HDC, int, int, LPCWSTR, int, DWORD, DWORD, const RECT*);
+	//	HRESULT			(WINAPI *m_pfnGetThemeSysFont)(HTHEME, int, __out LOGFONTW*);												// WinXP+	GetThemeSysFont() for local InitResources()
 
 	// Kernel functions (Safe Vista+)
-	HRESULT			(WINAPI *m_pfnRegisterApplicationRestart)(__in_opt PCWSTR pwzCommandline, __in DWORD dwFlags);				// Vista+	RegisterApplicationRestart() for InitInstance()
+	HRESULT(WINAPI* m_pfnRegisterApplicationRestart)
+	(__in_opt PCWSTR pwzCommandline, __in DWORD dwFlags); // Vista+	RegisterApplicationRestart() for InitInstance()
 
 	// User functions (Safe Vista+)
-	HINSTANCE		m_hUser32;
+	HINSTANCE m_hUser32;
 	BOOL			(WINAPI *m_pfnChangeWindowMessageFilter)(UINT message, DWORD dwFlag);										// Vista+	ChangeWindowMessageFilter()  for InitInstance()
 	BOOL			(WINAPI *m_pfnShutdownBlockReasonCreate)(_In_ HWND hWnd, _In_ LPCWSTR pwszReason);
 	BOOL			(WINAPI *m_pfnShutdownBlockReasonDestroy)(_In_ HWND hWnd);
@@ -488,12 +489,12 @@ const LPCTSTR RT_GZIP = L"GZIP";
 // Network ID's:
 
 // Client's name
-#define CLIENT_NAME_CHAR		"Envy"
-#define CLIENT_NAME				L"Envy"
-#define CLIENT_HWND				L"EnvyMainWnd"
+#define CLIENT_NAME_CHAR "Envy"
+#define CLIENT_NAME L"Envy"
+#define CLIENT_HWND L"EnvyMainWnd"
 // Isolated `/profile` sessions register a distinct class so a live second
 // launch's FindWindow(CLIENT_HWND) cannot activate an isolated main window.
-#define CLIENT_HWND_ISOLATED	L"EnvyMainWndIsolated"
+#define CLIENT_HWND_ISOLATED L"EnvyMainWndIsolated"
 
 // G1/G2 4 character vendor code
 // ENVY, PEER, RAZA, RAZB, BEAR, LIME

@@ -131,7 +131,7 @@ void CAppCommandLineInfo::ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLa
 		return;
 	}
 
-	if ( bFlag )
+	if (bFlag)
 	{
 		m_bExpectProfilePath = FALSE;
 		if (const auto path = IsolatedProfilePathAfterEquals(pszParam))
@@ -147,7 +147,7 @@ void CAppCommandLineInfo::ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLa
 			m_sProfilePath.Empty();
 			return;
 		}
-		if ( _wcsicmp( pszParam, L"tray" ) == 0 )	// lstrcmpi()
+		if (_wcsicmp(pszParam, L"tray") == 0) // lstrcmpi()
 		{
 			m_bTray = TRUE;
 			m_bNoSplash = TRUE;
@@ -163,12 +163,12 @@ void CAppCommandLineInfo::ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLa
 			m_bNoAlphaWarning = TRUE;
 			return;
 		}
-		if ( _wcsicmp( pszParam, L"noskin" ) == 0 )
+		if (_wcsicmp(pszParam, L"noskin") == 0)
 		{
 			m_bNoSkin = TRUE;
 			return;
 		}
-		if ( _wcsicmp( pszParam, L"nolib" ) == 0 || _wcsicmp( pszParam, L"nolibrary" ) == 0 )
+		if (_wcsicmp(pszParam, L"nolib") == 0 || _wcsicmp(pszParam, L"nolibrary") == 0)
 		{
 			m_bNoLibrary = TRUE;
 			return;
@@ -319,17 +319,17 @@ BOOL CEnvyApp::InitInstance()
 	CWinApp::InitInstance();
 	CrashReporter::Initialize();
 
-	CWinApp::SetRegistryKey( CLIENT_NAME );
+	CWinApp::SetRegistryKey(CLIENT_NAME);
 
 	if (!ParseCommandLine()) // Handle -flags, create mutex, optional /profile.
 		return FALSE;
 
-	AfxOleInit();				// Initializes OLE support for the application.
-	AfxGetThread()->m_lpfnOleTermOrFreeLib = AfxOleTermOrFreeLibSafe;	// Rare crash workaround
-	CoInitializeSecurity( NULL, -1, NULL, NULL, RPC_C_AUTHN_LEVEL_PKT, RPC_C_IMP_LEVEL_IMPERSONATE, NULL, EOAC_NONE, NULL );
+	AfxOleInit();                                                     // Initializes OLE support for the application.
+	AfxGetThread()->m_lpfnOleTermOrFreeLib = AfxOleTermOrFreeLibSafe; // Rare crash workaround
+	CoInitializeSecurity(NULL, -1, NULL, NULL, RPC_C_AUTHN_LEVEL_PKT, RPC_C_IMP_LEVEL_IMPERSONATE, NULL, EOAC_NONE, NULL);
 
 	GetVersionNumber();         // Calls CrashReporter::SetIdentity when version is known.
-	Settings.Load();			// Loads settings.			Depends on GetVersionNumber()
+	Settings.Load();            // Loads settings.			Depends on GetVersionNumber()
 	InitResources();			// Loads theApp settings.	Depends on Settings::Load()
 	CoolInterface.Load();		// Loads colors and fonts.	Depends on InitResources()
 
@@ -339,8 +339,8 @@ BOOL CEnvyApp::InitInstance()
 
 	CWinApp::LoadStdProfileSettings();
 	CWinApp::EnableShellOpen();
-//	RegisterShellFileTypes();
-//	Register();					// Re-register Envy Type Library (In Splash)
+	//	RegisterShellFileTypes();
+	//	Register();					// Re-register Envy Type Library (In Splash)
 
 	// Keep COM registration off the isolated-profile path so `/profile` does
 	// not rewrite the live type library / class entries used by the install.
@@ -351,44 +351,44 @@ BOOL CEnvyApp::InitInstance()
 		COleObjectFactory::UpdateRegistryAll(TRUE);
 	}
 
-// Obsolete single check, moved to ParseCommandLine()
-//	m_pMutex = CreateMutex( NULL, FALSE, L"Global\\Envy" );
-//	if ( m_pMutex == NULL )
-//		return FALSE;		// Mutex probably created in another multi-user session
-//
-//	if ( GetLastError() == ERROR_ALREADY_EXISTS )
-//	{
-//		CloseHandle( m_pMutex );
-//		m_pMutex = NULL;
-//
-//		// Show first instance instead
-//		if ( CWnd* pWnd = CWnd::FindWindow( CLIENT_HWND, NULL ) )	// L"EnvyMainWnd"
-//		{
-//			pWnd->SendMessage( WM_SYSCOMMAND, SC_RESTORE );
-//			pWnd->ShowWindow( SW_SHOWNORMAL );
-//			pWnd->BringWindowToTop();
-//			pWnd->SetForegroundWindow();
-//		}
-//		return FALSE;
-//	}
-//	// else only app instance, continue.
+	// Obsolete single check, moved to ParseCommandLine()
+	//	m_pMutex = CreateMutex( NULL, FALSE, L"Global\\Envy" );
+	//	if ( m_pMutex == NULL )
+	//		return FALSE;		// Mutex probably created in another multi-user session
+	//
+	//	if ( GetLastError() == ERROR_ALREADY_EXISTS )
+	//	{
+	//		CloseHandle( m_pMutex );
+	//		m_pMutex = NULL;
+	//
+	//		// Show first instance instead
+	//		if ( CWnd* pWnd = CWnd::FindWindow( CLIENT_HWND, NULL ) )	// L"EnvyMainWnd"
+	//		{
+	//			pWnd->SendMessage( WM_SYSCOMMAND, SC_RESTORE );
+	//			pWnd->ShowWindow( SW_SHOWNORMAL );
+	//			pWnd->BringWindowToTop();
+	//			pWnd->SetForegroundWindow();
+	//		}
+	//		return FALSE;
+	//	}
+	//	// else only app instance, continue.
 
-	if ( m_pfnSetCurrentProcessExplicitAppUserModelID )
-		m_pfnSetCurrentProcessExplicitAppUserModelID( CLIENT_NAME );
+	if (m_pfnSetCurrentProcessExplicitAppUserModelID)
+		m_pfnSetCurrentProcessExplicitAppUserModelID(CLIENT_NAME);
 
-	if ( m_pfnRegisterApplicationRestart )
+	if (m_pfnRegisterApplicationRestart)
 	{
-		if ( m_bIsolatedProfile )
+		if (m_bIsolatedProfile)
 		{
 			// Keep the resolved profile across OS restart; quote for spaces.
 			CString strRestart;
-			strRestart.Format( L"/profile \"%s\" -nowarn",
-				(LPCTSTR)m_sIsolatedProfilePath );
-			m_pfnRegisterApplicationRestart( strRestart, 0 );
+			strRestart.Format(L"/profile \"%s\" -nowarn",
+			                  (LPCTSTR)m_sIsolatedProfilePath);
+			m_pfnRegisterApplicationRestart(strRestart, 0);
 		}
 		else
 		{
-			m_pfnRegisterApplicationRestart( L"-nowarn", 0 );
+			m_pfnRegisterApplicationRestart(L"-nowarn", 0);
 		}
 	}
 
@@ -467,7 +467,7 @@ BOOL CEnvyApp::InitInstance()
 
 	// Test and (re)register plugins first
 
-	CComPtr< IUnknown > pTest( Plugins.GetPlugin( L"ImageService", L".png" ) );
+	CComPtr<IUnknown> pTest(Plugins.GetPlugin(L"ImageService", L".png"));
 	if (!m_bIsolatedProfile && (!pTest || Settings.Live.FirstRun))
 	{
 		pTest.Release();
@@ -496,36 +496,36 @@ BOOL CEnvyApp::InitInstance()
 	}
 
 	SplashStep( L"Up", nSplashSteps, false );
-		if ( m_cmdInfo.m_nGUIMode != -1 )
-		{
-			Settings.General.GUIMode = m_cmdInfo.m_nGUIMode;
-		}
-		if ( Settings.General.GUIMode != GUI_WINDOWED && Settings.General.GUIMode != GUI_TABBED && Settings.General.GUIMode != GUI_BASIC )
-		{
-			Settings.General.GUIMode = GUI_TABBED;
-		}
+	if (m_cmdInfo.m_nGUIMode != -1)
+	{
+		Settings.General.GUIMode = m_cmdInfo.m_nGUIMode;
+	}
+	if (Settings.General.GUIMode != GUI_WINDOWED && Settings.General.GUIMode != GUI_TABBED && Settings.General.GUIMode != GUI_BASIC)
+	{
+		Settings.General.GUIMode = GUI_TABBED;
+	}
 
-		// Isolated sessions must not claim the shared "Envy" DDE service used
-		// by shell URL routing for the live install.
-		if ( ! m_bIsolatedProfile )
-			DDEServer.Create();
-		IEProtocol.Create();
+	// Isolated sessions must not claim the shared "Envy" DDE service used
+	// by shell URL routing for the live install.
+	if (!m_bIsolatedProfile)
+		DDEServer.Create();
+	IEProtocol.Create();
 
-		PurgeDeletes();
+	PurgeDeletes();
 
-	SplashStep( L"Network Winsock" );
-		if ( ! Network.Init() )
-			return FALSE;
+	SplashStep(L"Network Winsock");
+	if (!Network.Init())
+		return FALSE;
 
-		// Obsolete for reference & deletion
-		//WSADATA wsaData;
-		//for ( int i = 1; i <= 2; i++ )
-		//{
-		//	if ( WSAStartup( MAKEWORD( 1, 1 ), &wsaData ) ) return FALSE;
-		//	if ( wsaData.wVersion == MAKEWORD( 1, 1 ) ) break;
-		//	if ( i == 2 ) return FALSE;
-		//	WSACleanup();
-		//}
+	// Obsolete for reference & deletion
+	//WSADATA wsaData;
+	//for ( int i = 1; i <= 2; i++ )
+	//{
+	//	if ( WSAStartup( MAKEWORD( 1, 1 ), &wsaData ) ) return FALSE;
+	//	if ( wsaData.wVersion == MAKEWORD( 1, 1 ) ) break;
+	//	if ( i == 2 ) return FALSE;
+	//	WSACleanup();
+	//}
 
 	SplashStep( L"Register" );
 		Register();		// CEnvyURL::Register( TRUE )
@@ -954,14 +954,14 @@ BOOL CEnvyApp::KeepAlive()
 
 BOOL CEnvyApp::ParseCommandLine()
 {
-	CWinApp::ParseCommandLine( m_cmdInfo );
+	CWinApp::ParseCommandLine(m_cmdInfo);
 	if (m_cmdInfo.m_bNoSkin && !m_cmdInfo.m_bProfile)
 		ClearSkins();
 
-	if ( m_cmdInfo.m_bHelp )
+	if (m_cmdInfo.m_bHelp)
 	{
 		// Unskinned Banner/Font Workaround:
-		Images.m_bmBanner.Attach( CImageFile::LoadBitmapFromResource( IDB_BANNER ) );
+		Images.m_bmBanner.Attach(CImageFile::LoadBitmapFromResource(IDB_BANNER));
 		Skin.m_nBanner = 50;
 
 #ifndef XPSUPPORT
@@ -971,9 +971,9 @@ BOOL CEnvyApp::ParseCommandLine()
 		const BOOL bIsXP = !IsWindowsVistaOrGreater();
 #endif // WIN64
 
-		CoolInterface.m_fntNormal.CreateFont( -11, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-		DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-		DEFAULT_PITCH|FF_DONTCARE, bIsXP ? L"Tahoma" : L"Segoe UI" );
+		CoolInterface.m_fntNormal.CreateFont(-11, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+		                                     DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+		                                     DEFAULT_PITCH | FF_DONTCARE, bIsXP ? L"Tahoma" : L"Segoe UI");
 
 		MsgBox( //IDS_COMMANDLINE,	// No translation available yet
 		    L"\nEnvy command-line options:\n\n"
@@ -1041,13 +1041,13 @@ BOOL CEnvyApp::ParseCommandLine()
 		}
 	}
 
-	AfxSetPerUserRegistration( m_cmdInfo.m_bRegisterPerUser || ! IsRunAsAdmin() );
+	AfxSetPerUserRegistration(m_cmdInfo.m_bRegisterPerUser || !IsRunAsAdmin());
 
 	if (bRegistrationCommand)
 	{
-		m_cmdInfo.m_bRunEmbedded = TRUE;	// Suppress dialog
+		m_cmdInfo.m_bRunEmbedded = TRUE; // Suppress dialog
 
-		ProcessShellCommand( m_cmdInfo );
+		ProcessShellCommand(m_cmdInfo);
 
 		return FALSE;
 	}
@@ -1057,25 +1057,25 @@ BOOL CEnvyApp::ParseCommandLine()
 	                                 : CString(L"Global\\Envy"); // CLIENT_NAME
 
 	HWND hWndPrior = NULL;
-	for ( ;; )	// Loop if "wait"
+	for (;;) // Loop if "wait"
 	{
 		m_pMutex = CreateMutex(NULL, FALSE, strMutexName);
 
-		if ( m_pMutex == NULL )
+		if (m_pMutex == NULL)
 		{
 			// Mutex likely created in another multi-user session
-			Images.m_bmBanner.Attach( CImageFile::LoadBitmapFromResource( IDB_BANNER ) );		// Unskinned Banner Workaround
+			Images.m_bmBanner.Attach(CImageFile::LoadBitmapFromResource(IDB_BANNER)); // Unskinned Banner Workaround
 			Skin.m_nBanner = 50;
 			AfxMessageBox(
-				L"Envy appears to be open in another user session."
-				L"\n\nPlease close it before continuing.",
-				MB_ICONEXCLAMATION | MB_OK );
+			    L"Envy appears to be open in another user session."
+			    L"\n\nPlease close it before continuing.",
+			    MB_ICONEXCLAMATION | MB_OK);
 			return FALSE;
 		}
 
-		if ( GetLastError() == ERROR_ALREADY_EXISTS )
+		if (GetLastError() == ERROR_ALREADY_EXISTS)
 		{
-			CloseHandle( m_pMutex );
+			CloseHandle(m_pMutex);
 			m_pMutex = NULL;
 			// Live second launch: find only CLIENT_HWND. Isolated sessions
 			// register CLIENT_HWND_ISOLATED, so they are never activated here.
@@ -1099,10 +1099,10 @@ BOOL CEnvyApp::ParseCommandLine()
 		if (m_bIsolatedProfile && m_pMutex != NULL)
 			break;
 
-		Sleep( 500 );	// Wait for first instance exit, and try again
+		Sleep(500); // Wait for first instance exit, and try again
 	}
 
-	if ( hWndPrior )
+	if (hWndPrior)
 	{
 		// Windows scheduling not implemented!
 		//if ( ! m_cmdInfo.m_sTask.IsEmpty() )
@@ -1131,19 +1131,19 @@ BOOL CEnvyApp::ParseCommandLine()
 		DWORD_PTR dwResult;
 		SendMessageTimeout( hWndPrior, WM_COMMAND, ID_TRAY_OPEN, 0, SMTO_NORMAL, 250, &dwResult );
 		ShowWindow( hWndPrior, SW_SHOWNA );
-		BringWindowToTop( hWndPrior );
-		SetForegroundWindow( hWndPrior );
+		BringWindowToTop(hWndPrior);
+		SetForegroundWindow(hWndPrior);
 
-		return FALSE;	// Don't start second instance
+		return FALSE; // Don't start second instance
 	}
 
-	if ( m_cmdInfo.m_bWait )
-		Sleep( 1000 );	// Wait for other instance complete exit
+	if (m_cmdInfo.m_bWait)
+		Sleep(1000); // Wait for other instance complete exit
 
 	if (m_bIsolatedProfile && m_cmdInfo.m_bNoSkin)
 		ClearSkins();
 
-	return TRUE;		// Continue Envy execution
+	return TRUE; // Continue Envy execution
 }
 
 BOOL CEnvyApp::Register()
@@ -1152,11 +1152,11 @@ BOOL CEnvyApp::Register()
 		return TRUE;
 
 	COleObjectFactory::UpdateRegistryAll();
-	AfxOleRegisterTypeLib( AfxGetInstanceHandle(), LIBID_Envy );
-	CEnvyURL::Register( TRUE, TRUE );
+	AfxOleRegisterTypeLib(AfxGetInstanceHandle(), LIBID_Envy);
+	CEnvyURL::Register(TRUE, TRUE);
 
 	// See http://msdn.microsoft.com/en-us/gg465010#_Toc243450447 for TaskBar
-	if ( theApp.m_nWinVer >= WIN_7 )
+	if (theApp.m_nWinVer >= WIN_7)
 	{
 #if 0 && defined(_MSC_VER) && (_MSC_VER >= 1600) && (NTDDI_VERSION >= NTDDI_WIN7)
 		// Disabled: CJumpList wrapper is not in the repository (Phase 0 v145 build).
@@ -1207,14 +1207,14 @@ BOOL CEnvyApp::Unregister()
 	if (!m_bIsolatedProfile)
 		CEnvyURL::Register(FALSE, TRUE);
 
-	AfxOleUnregisterTypeLib( LIBID_Envy );
-	AfxOleUnregisterTypeLib( LIBID_Envy );
-	AfxOleUnregisterTypeLib( LIBID_Envy );
-	COleObjectFactory::UpdateRegistryAll( FALSE );
-	COleObjectFactory::UpdateRegistryAll( FALSE );
-	COleObjectFactory::UpdateRegistryAll( FALSE );
+	AfxOleUnregisterTypeLib(LIBID_Envy);
+	AfxOleUnregisterTypeLib(LIBID_Envy);
+	AfxOleUnregisterTypeLib(LIBID_Envy);
+	COleObjectFactory::UpdateRegistryAll(FALSE);
+	COleObjectFactory::UpdateRegistryAll(FALSE);
+	COleObjectFactory::UpdateRegistryAll(FALSE);
 
-	return TRUE;	// Don't call CWinApp::Unregister(), it removes Envy settings
+	return TRUE; // Don't call CWinApp::Unregister(), it removes Envy settings
 }
 
 void CEnvyApp::WinHelp(DWORD_PTR /*dwData*/, UINT /*nCmd*/)
@@ -3486,13 +3486,13 @@ void PurgeDeletes()
 	HKEY hKey = NULL;
 	LSTATUS nResult = RegOpenKeyEx(HKEY_CURRENT_USER,
 	                               CRegistry::KeyPath(L"\\Delete"), 0, KEY_ALL_ACCESS, &hKey);
-	if ( ERROR_SUCCESS == nResult )
+	if (ERROR_SUCCESS == nResult)
 	{
-		CList< CString > pRemove;
-		for ( DWORD nIndex = 0; ; ++nIndex )
+		CList<CString> pRemove;
+		for (DWORD nIndex = 0;; ++nIndex)
 		{
 			DWORD nPath = MAX_PATH * 2;
-			TCHAR szPath[ MAX_PATH * 2 ] = {};
+			TCHAR szPath[MAX_PATH * 2] = {};
 			DWORD nType;
 			DWORD nMode = 8;
 			TCHAR szMode[ 8 ] = {};
