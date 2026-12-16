@@ -10,6 +10,38 @@
 // Redirects followed by WinINet are not covered here.
 namespace TrackerUrlPolicy
 {
+// Parses a dotted-quad IPv4 literal and returns its first octet.
+// Returns false for anything else (DNS names, short forms, bad octets).
+inline bool ParseIPv4FirstOctet(std::wstring_view host, unsigned int& nFirst) noexcept
+{
+	unsigned int nOctets = 0;
+	size_t i = 0;
+	while (nOctets < 4)
+	{
+		const size_t nStart = i;
+		unsigned int nValue = 0;
+		while (i < host.size() && host[i] >= L'0' && host[i] <= L'9')
+		{
+			nValue = nValue * 10 + static_cast<unsigned int>(host[i] - L'0');
+			if (nValue > 255 || i - nStart >= 3)
+				return false;
+			++i;
+		}
+		if (i == nStart)
+			return false;
+		if (nOctets == 0)
+			nFirst = nValue;
+		++nOctets;
+		if (nOctets < 4)
+		{
+			if (i >= host.size() || host[i] != L'.')
+				return false;
+			++i;
+		}
+	}
+	return i == host.size();
+}
+
 inline bool IsLoopbackHttpTracker(std::wstring_view url) noexcept
 {
 	constexpr std::wstring_view kScheme = L"://";
@@ -46,12 +78,13 @@ inline bool IsLoopbackHttpTracker(std::wstring_view url) noexcept
 			return true;
 	}
 
-	// First octet of a literal IPv4 address: 127.x.x.x or 0.x.x.x.
-	if (host.size() >= 2 && host[0] == L'1' && host[1] == L'2' && host.size() >= 4 &&
-	    host[2] == L'7' && host[3] == L'.')
-		return true;
-	if (host == L"0" || (host.size() >= 2 && host[0] == L'0' && host[1] == L'.'))
-		return true;
-	return false;
+	// Only a literal IPv4 address counts here: a DNS name such as
+	// "127.example.org" is not a loopback address.
+	// Digits and dots only but not four valid octets ("127.1", "0"): inet_aton()
+	// reads these as IPv4 too, so refuse them rather than guess.
+	unsigned int nFirst = 0;
+	if (!ParseIPv4FirstOctet(host, nFirst))
+		return host.find_first_not_of(L"0123456789.") == host.npos;
+	return nFirst == 0 || nFirst == 127;
 }
 } // namespace TrackerUrlPolicy
