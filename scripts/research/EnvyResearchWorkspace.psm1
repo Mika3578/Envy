@@ -311,7 +311,8 @@ function Update-CloneToManifest {
 		[string]$Dest,
 		[string]$Url,
 		[string]$RefName,
-		[string]$Sha
+		[string]$Sha,
+		[switch]$SkipCleanCheck
 	)
 
 	$prev = Get-Location
@@ -325,7 +326,10 @@ function Update-CloneToManifest {
 			}
 		}
 
-		Assert-CleanCloneWorktree -Dest $Dest
+		# Fresh `--no-checkout` clones report every tracked file as deleted; skip until first pin.
+		if (-not $SkipCleanCheck) {
+			Assert-CleanCloneWorktree -Dest $Dest
+		}
 
 		if ($Sha) {
 			$have = Invoke-GitQuiet -GitArgs @('cat-file', '-e', "$Sha^{commit}")
@@ -368,13 +372,15 @@ function Update-CloneToManifest {
 			if ($fetch.ExitCode -ne 0) {
 				throw "git fetch failed for $Dest"
 			}
-			# No -f: dirty trees already rejected above; never discard local edits silently.
-			$co = Invoke-GitQuiet -GitArgs @('checkout', 'FETCH_HEAD')
+			# Prefer origin/HEAD (remote default). Avoid bare FETCH_HEAD after a
+			# multi-ref fetch, which can check out a non-default tip.
+			$setHead = Invoke-GitQuiet -GitArgs @('remote', 'set-head', 'origin', '-a')
+			if ($setHead.ExitCode -ne 0) {
+				throw "Unable to resolve origin/HEAD for $Dest"
+			}
+			$co = Invoke-GitQuiet -GitArgs @('checkout', '--detach', 'origin/HEAD')
 			if ($co.ExitCode -ne 0) {
-				$co2 = Invoke-GitQuiet -GitArgs @('checkout', 'origin/HEAD')
-				if ($co2.ExitCode -ne 0) {
-					throw "Unable to update HEAD for $Dest"
-				}
+				throw "Unable to update HEAD for $Dest"
 			}
 		}
 	} finally {
@@ -450,6 +456,7 @@ function Invoke-ResearchAcquire {
 			continue
 		}
 
+		$justCloned = $false
 		if (-not (Test-Path -LiteralPath (Join-Path $dest '.git'))) {
 			if (Test-Path -LiteralPath $dest) {
 				throw "Destination exists but is not a git clone: $dest"
@@ -462,18 +469,18 @@ function Invoke-ResearchAcquire {
 				$cloneArgs += @('--depth', '1')
 				if ($refName -and $refName -ne 'HEAD') {
 					$cloneArgs += @('-b', $refName)
-				} else {
-					$cloneArgs += '--no-single-branch'
 				}
+				# Default-branch clone (no --no-single-branch): origin/HEAD is unambiguous.
 			}
 			$cloneArgs += @('--', $url, $dest)
 			$clone = Invoke-GitQuiet -GitArgs $cloneArgs
 			if ($clone.ExitCode -ne 0) {
 				throw "git clone failed for $projId (exit $($clone.ExitCode))"
 			}
+			$justCloned = $true
 		}
 
-		Update-CloneToManifest -Dest $dest -Url $url -RefName $refName -Sha $sha
+		Update-CloneToManifest -Dest $dest -Url $url -RefName $refName -Sha $sha -SkipCleanCheck:$justCloned
 
 		$headInfo = $null
 		$prev = Get-Location
@@ -629,6 +636,29 @@ function Import-EnvyResearchWorkspace {
 		Get-ChildItem -LiteralPath $stage -Force | ForEach-Object {
 			$dest = Join-Path $root $_.Name
 			Assert-PathInsideRoot -Root $root -Candidate $dest
+
+			# Default export ships a repositories/ stub (README only). Never wipe
+			# existing clones when the archive has no .git trees under repositories/.
+			if ($_.Name -eq 'repositories' -and $_.PSIsContainer) {
+				$stagedClones = @(
+					Get-ChildItem -LiteralPath $_.FullName -Force -Directory -ErrorAction SilentlyContinue |
+						Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '.git') }
+				)
+				if ($stagedClones.Count -eq 0) {
+					if (-not (Test-Path -LiteralPath $dest)) {
+						New-Item -ItemType Directory -Path $dest -Force | Out-Null
+					}
+					Get-ChildItem -LiteralPath $_.FullName -Force | ForEach-Object {
+						$childDest = Join-Path $dest $_.Name
+						Assert-PathInsideRoot -Root $root -Candidate $childDest
+						if ((-not $_.PSIsContainer) -or -not (Test-Path -LiteralPath $childDest)) {
+							Copy-Item -LiteralPath $_.FullName -Destination $childDest -Recurse -Force
+						}
+					}
+					return
+				}
+			}
+
 			# Copy-Item -Recurse nests when $dest already exists as a directory
 			# (handoffs -> handoffs/handoffs). Replace the top-level entry instead.
 			if (Test-Path -LiteralPath $dest) {

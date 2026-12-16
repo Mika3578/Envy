@@ -161,6 +161,14 @@ try {
 	Assert-True (-not (Test-Path -LiteralPath (Join-Path $forceRoot 'handoffs' 'handoffs'))) 'Force import must not nest handoffs/handoffs'
 	Assert-True (-not (Test-Path -LiteralPath (Join-Path $forceRoot 'handoffs' 'old.md'))) 'Force import must replace existing handoffs/'
 
+	# Default export stub must not wipe existing clones on -Import -Force
+	$keepClones = Join-Path $tmp 'keep-clones'
+	Copy-Item -LiteralPath $research -Destination $keepClones -Recurse -Force
+	Assert-True (Test-Path -LiteralPath (Join-Path $keepClones 'repositories' 'synth-a' '.git')) 'precondition: clone present'
+	$null = Import-EnvyResearchWorkspace -ArchivePath $archive -ResearchRoot $keepClones -Force
+	Assert-True (Test-Path -LiteralPath (Join-Path $keepClones 'repositories' 'synth-a' '.git')) 'Force import of stub must preserve clones'
+	Assert-True (Test-Path -LiteralPath (Join-Path $keepClones 'handoffs' 'note.md')) 'Force import still updates handoffs'
+
 	# Entry script smoke (Status)
 	$script = Join-Path $PSScriptRoot 'research-workspace.ps1'
 	& $script -Status -ResearchRoot $research
@@ -209,6 +217,51 @@ try {
 	}
 	ConvertTo-SourcesJson $badManifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
 	Assert-Throws { Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a' } -Pattern "ref 'no-such-branch'"
+	ConvertTo-SourcesJson $manifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
+
+	# HEAD / omitted ref must follow remote default (origin/HEAD), not an arbitrary FETCH_HEAD tip
+	$remoteHead = Join-Path $tmp 'remote-head.git'
+	$workHead = Join-Path $tmp 'seed-head'
+	New-Item -ItemType Directory -Path $remoteHead -Force | Out-Null
+	Push-Location $remoteHead
+	try { & git init --bare | Out-Null } finally { Pop-Location }
+	New-Item -ItemType Directory -Path $workHead -Force | Out-Null
+	Push-Location $workHead
+	try {
+		& git init | Out-Null
+		& git config user.email 'selftest@users.noreply.github.com'
+		& git config user.name 'selftest'
+		'default' | Set-Content -LiteralPath (Join-Path $workHead 'README.md') -Encoding UTF8
+		& git add README.md | Out-Null
+		& git commit -m 'default tip' | Out-Null
+		& git branch -M main | Out-Null
+		& git checkout -b other | Out-Null
+		'other' | Set-Content -LiteralPath (Join-Path $workHead 'README.md') -Encoding UTF8
+		& git add README.md | Out-Null
+		& git commit -m 'other tip' | Out-Null
+		& git remote add origin $remoteHead
+		& git push -u origin main | Out-Null
+		& git push -u origin other | Out-Null
+		& git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main | Out-Null
+		# Bare repos need HEAD -> main
+		Push-Location $remoteHead
+		try { & git symbolic-ref HEAD refs/heads/main | Out-Null } finally { Pop-Location }
+		$shaDefault = ((& git rev-parse main) | Out-String).Trim()
+	} finally { Pop-Location }
+	$urlHead = 'file://' + ($remoteHead -replace '\\', '/')
+	if ($urlHead -notmatch '^file:///') {
+		$urlHead = 'file:///' + ($remoteHead -replace '\\', '/')
+	}
+	$headManifest = [ordered]@{
+		schemaVersion = 1
+		notes         = 'synthetic selftest only'
+		repositories  = @(
+			[ordered]@{ id = 'synth-head'; url = $urlHead; acquireDefault = $true }
+		)
+	}
+	ConvertTo-SourcesJson $headManifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
+	$rowsHead = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-head')
+	Assert-True ($rowsHead[0].head -eq $shaDefault) 'HEAD acquire must follow remote default branch'
 	ConvertTo-SourcesJson $manifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
 
 	# ~ expansion for archive paths (HOME / USERPROFILE override)
