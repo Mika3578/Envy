@@ -48,15 +48,16 @@ runtime proof with **Evidence @ SHA** when applicable.
 
 ## Anti-4D checklist
 
-Use this before opening a PR, adding helpers, or declaring work done. Fail the
-check if any item is true without an explicit, written justification.
+Use this before opening a PR, adding helpers, or declaring work done. Each
+**Ask** is a failure condition: if the answer is **yes**, fail the check
+unless you record an explicit written justification.
 
-| # | Failure mode | Ask |
+| # | Failure mode | Ask (yes = fail) |
 | ---: | --- | --- |
 | 1 | **Duplication** | Does an open PR, existing helper, script, test, or doc already own this change? |
 | 2 | **Drift** | Did the diff grow beyond the stated objective (extra networks, refactors, drive-bys)? |
-| 3 | **Deluge** | Is the diff a reviewable, coherent batch — or a flood of unrelated files / formatting / re-encodes? |
-| 4 | **Done-faking** | Is “done” backed by the right evidence class (tests, CI, Evidence @ SHA), not by presence of code or a dry-run alone? |
+| 3 | **Deluge** | Is the diff a flood of unrelated files, formatting sweeps, or re-encodes rather than one reviewable coherent batch? |
+| 4 | **Done-faking** | Is “done” claimed without the right evidence class (tests, CI, Evidence @ SHA), relying only on code presence or a dry-run? |
 
 Stop and shrink or retarget when duplication, drift, or deluge appears. Do not
 mark Ready, claim live interop, or advertise protocol capabilities on incomplete
