@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import sys
 import unittest
@@ -30,10 +31,44 @@ class EvidenceVocabularyTests(unittest.TestCase):
             tuple(state.value for state in EvidenceState),
         )
         self.assertIsInstance(CANONICAL_EVIDENCE_STATES, tuple)
-        # Guard against accidental re-derivation from the enum in constants.py.
-        self.assertNotEqual(
-            id(CANONICAL_EVIDENCE_STATES),
-            id(tuple(state.value for state in EvidenceState)),
+
+    def test_canonical_is_literal_tuple_in_source(self) -> None:
+        # Runtime id() checks cannot detect re-derivation; inspect the assignment AST.
+        constants_path = _INTEROP_ROOT / "envy_interop" / "constants.py"
+        tree = ast.parse(constants_path.read_text(encoding="utf-8"))
+        assign: ast.AST | None = None
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id == "CANONICAL_EVIDENCE_STATES":
+                        assign = node
+                        break
+            elif (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == "CANONICAL_EVIDENCE_STATES"
+            ):
+                assign = node
+            if assign is not None:
+                break
+        self.assertIsNotNone(assign, "CANONICAL_EVIDENCE_STATES assignment missing")
+        assert assign is not None  # narrow for type checkers
+        value = assign.value
+        self.assertIsInstance(value, ast.Tuple, "CANONICAL_EVIDENCE_STATES must be a tuple literal")
+        assert isinstance(value, ast.Tuple)
+        for elt in value.elts:
+            self.assertIsInstance(elt, ast.Constant)
+            assert isinstance(elt, ast.Constant)
+            self.assertIsInstance(elt.value, str)
+        names = {n.id for n in ast.walk(value) if isinstance(n, ast.Name)}
+        self.assertNotIn(
+            "EvidenceState",
+            names,
+            "CANONICAL_EVIDENCE_STATES must not be derived from EvidenceState",
+        )
+        self.assertEqual(
+            tuple(elt.value for elt in value.elts if isinstance(elt, ast.Constant)),
+            CANONICAL_EVIDENCE_STATES,
         )
 
     def _payload(self) -> dict:
