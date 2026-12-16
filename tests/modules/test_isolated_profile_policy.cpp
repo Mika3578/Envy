@@ -197,6 +197,29 @@ static bool test_profile_overlong_equals_path_errors()
 
 // Short-name aliases of the same directory must share profile id / mutex / hive.
 // When the volume has short names disabled, GetShortPathNameW fails and this passes.
+static bool test_profile_quote_path_for_command_line()
+{
+	wchar_t szQuoted[ISOLATED_PROFILE_PATH_MAX + 8];
+
+	if (!IsolatedProfileQuotePathForCommandLine(L"C:\\Temp\\Smoke", szQuoted,
+	                                          std::size(szQuoted)))
+		return false;
+	if (wcscmp(szQuoted, L"\"C:\\Temp\\Smoke\"") != 0)
+		return false;
+
+	if (!IsolatedProfileQuotePathForCommandLine(L"C:\\", szQuoted, std::size(szQuoted)))
+		return false;
+	if (wcscmp(szQuoted, L"\"C:\\\\\"") != 0)
+		return false;
+
+	if (!IsolatedProfileQuotePathForCommandLine(L"C:\\foo\\", szQuoted, std::size(szQuoted)))
+		return false;
+	if (wcscmp(szQuoted, L"\"C:\\foo\\\\\"") != 0)
+		return false;
+
+	return true;
+}
+
 static bool test_profile_short_and_long_path_same_identity()
 {
 	wchar_t szTemp[MAX_PATH];
@@ -249,6 +272,7 @@ void register_isolated_profile_policy_tests(TestSuite& suite)
 	suite.add_test("isolated_profile_guardrails_fail_null_root", test_guardrails_fail_null_registry_root);
 	suite.add_test("isolated_profile_guardrails_fail_prefix_only", test_guardrails_fail_isolated_prefix_without_id);
 	suite.add_test( "isolated_profile_overlong_equals_path", test_profile_overlong_equals_path_errors );
+	suite.add_test("isolated_profile_quote_argv", test_profile_quote_path_for_command_line);
 	suite.add_test( "isolated_profile_short_long_same_id", test_profile_short_and_long_path_same_identity );
 }
 

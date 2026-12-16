@@ -154,6 +154,52 @@ inline const wchar_t* IsolatedProfileTrimQuotes(const wchar_t* psz, wchar_t* psz
 	return psz;
 }
 
+// Quote a directory path for a Windows argv token (RegisterApplicationRestart, etc.).
+// Doubles trailing backslashes so a drive root such as C:\ does not escape the closing quote.
+inline bool IsolatedProfileQuotePathForCommandLine(
+    const wchar_t* pszPath, wchar_t* pszQuoted, size_t nQuoted)
+{
+	if (!pszPath || !pszQuoted || nQuoted < 4)
+		return false;
+
+	size_t nIdx = 0;
+	pszQuoted[nIdx++] = L'"';
+
+	for (size_t i = 0; pszPath[i] != 0; ++i)
+	{
+		const wchar_t ch = pszPath[i];
+		if (ch == L'"')
+		{
+			if (nIdx + 2 >= nQuoted)
+				return false;
+			pszQuoted[nIdx++] = L'\\';
+			pszQuoted[nIdx++] = L'"';
+		}
+		else
+		{
+			if (nIdx + 2 >= nQuoted)
+				return false;
+			pszQuoted[nIdx++] = ch;
+		}
+	}
+
+	size_t nTrailing = 0;
+	for (size_t pos = nIdx; pos > 1 && pszQuoted[pos - 1] == L'\\'; --pos)
+		++nTrailing;
+	for (size_t i = 0; i < nTrailing; ++i)
+	{
+		if (nIdx + 2 >= nQuoted)
+			return false;
+		pszQuoted[nIdx++] = L'\\';
+	}
+
+	if (nIdx + 1 >= nQuoted)
+		return false;
+	pszQuoted[nIdx++] = L'"';
+	pszQuoted[nIdx] = 0;
+	return true;
+}
+
 // Return the argument even when it is empty or too long, so resolution can reject it.
 inline std::optional<std::wstring_view> IsolatedProfilePathAfterEquals(std::wstring_view flag)
 {

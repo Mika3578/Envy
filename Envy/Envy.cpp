@@ -380,11 +380,16 @@ BOOL CEnvyApp::InitInstance()
 	{
 		if (m_bIsolatedProfile)
 		{
-			// Keep the resolved profile across OS restart; quote for spaces.
-			CString strRestart;
-			strRestart.Format(L"/profile \"%s\" -nowarn",
-			                  (LPCTSTR)m_sIsolatedProfilePath);
-			m_pfnRegisterApplicationRestart(strRestart, 0);
+			// Keep the resolved profile across OS restart; quote for spaces / drive roots.
+			wchar_t szQuotedProfile[ISOLATED_PROFILE_PATH_MAX + 8];
+			if (IsolatedProfileQuotePathForCommandLine(
+			        m_sIsolatedProfilePath, szQuotedProfile,
+			        sizeof(szQuotedProfile) / sizeof(szQuotedProfile[0])))
+			{
+				CString strRestart;
+				strRestart.Format(L"/profile %s -nowarn", szQuotedProfile);
+				m_pfnRegisterApplicationRestart(strRestart, 0);
+			}
 		}
 		else
 		{
