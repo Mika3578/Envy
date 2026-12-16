@@ -533,6 +533,7 @@ void CBTTrackerRequest::ProcessHTTP()
 	if (TrackerUrlPolicy::IsLoopbackHttpTracker(std::wstring_view(m_sURL)))
 	{
 		theApp.Message(MSG_DEBUG, L"[BT] Tracker refused, local address: %s", (LPCTSTR)CString(m_sAddress, (int)BtTrackerLogLength(m_sAddress)));
+		OnTrackerEvent(false, LoadString(IDS_BT_TRACKER_DOWN)); // Report failure so the torrent moves on to the next tracker
 		return;
 	}
 
