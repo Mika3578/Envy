@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import sys
-import tempfile
 from pathlib import Path
 
 from labels_lib import (
@@ -183,15 +182,17 @@ def main() -> int:
 	bad["sync_policy"] = {"auto_delete_undeclared": True}
 	check("rejects auto_delete policy", any("auto_delete" in e for e in validate_labels_doc(bad)))
 
-	# Malformed color detection
-	with tempfile.TemporaryDirectory() as tmp:
-		path = Path(tmp) / "labels.yml"
-		path.write_text(
-			'version: 1\nlabels:\n  - name: "x"\n    color: "ZZZZZZ"\n    description: "bad"\n    category: t\n    attribution: m\n    state: live\n',
-			encoding="utf-8",
-		)
-		bad_doc = load_labels_doc(path)
-		check("invalid hex detected", any("color" in e for e in validate_labels_doc(bad_doc)))
+	# Malformed color detection (fixture must stay under the repository root)
+	fixture_dir = ROOT / ".local" / "label-selftest"
+	fixture_dir.mkdir(parents=True, exist_ok=True)
+	path = fixture_dir / "bad-labels.yml"
+	path.write_text(
+		'version: 1\nlabels:\n  - name: "x"\n    color: "ZZZZZZ"\n    description: "bad"\n    category: t\n    attribution: m\n    state: live\n',
+		encoding="utf-8",
+	)
+	bad_doc = load_labels_doc(path)
+	check("invalid hex detected", any("color" in e for e in validate_labels_doc(bad_doc)))
+	path.unlink(missing_ok=True)
 
 	# quote(safe="") encodes slash labels used by Phase E PATCH
 	from urllib.parse import quote

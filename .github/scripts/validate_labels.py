@@ -37,7 +37,7 @@ def _check_file_references(names: set[str]) -> list[str]:
 	stale = ROOT / ".github" / "workflows" / "stale.yml"
 	if stale.is_file():
 		text = stale.read_text(encoding="utf-8")
-		for match in re.finditer(r"exempt-(?:issue|pr)-labels:\s*(.+)$", text, re.M):
+		for match in re.finditer(r"exempt-(?:issue|pr)-labels:\s*([^\n]+)", text):
 			raw = match.group(1).strip().strip('"').strip("'")
 			for part in raw.split(","):
 				name = part.strip().strip('"').strip("'")

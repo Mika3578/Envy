@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Compare .github/labels.yml to remote labels (dry-run by default).
+"""Compare .github/labels.yml to a remote label inventory (dry-run by default).
 
-Never deletes undeclared remote labels. Create/update requires --apply and
-explicit --i-authorize-remote-mutations (Phase E).
+Remote inventory is a JSON file produced by the caller (for example
+`gh api --paginate repos/OWNER/REPO/labels`). This script does not invoke
+`gh` or a shell. Optional --apply uses the GitHub REST API via https with
+GITHUB_TOKEN and never deletes undeclared remote labels.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
-import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 from labels_lib import (
 	ROOT,
@@ -27,36 +31,7 @@ from labels_lib import (
 )
 
 COLOR_RE = re.compile(r"^[0-9A-Fa-f]{6}$")
-
-
-def _gh_api_paginate(api_path: str) -> list[dict[str, Any]]:
-	# api_path is constructed only from require_repo() output.
-	if not re.fullmatch(r"repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/labels", api_path):
-		raise ValueError(f"refusing unexpected gh api path: {api_path!r}")
-	proc = subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-		["gh", "api", api_path, "--paginate"],
-		check=True,
-		capture_output=True,
-		text=True,
-	)
-	text = proc.stdout.strip()
-	if not text:
-		return []
-	decoder = json.JSONDecoder()
-	items: list[dict[str, Any]] = []
-	idx = 0
-	while idx < len(text):
-		while idx < len(text) and text[idx].isspace():
-			idx += 1
-		if idx >= len(text):
-			break
-		chunk, offset = decoder.raw_decode(text[idx:])
-		idx += offset
-		if isinstance(chunk, list):
-			items.extend(chunk)
-		elif isinstance(chunk, dict):
-			items.append(chunk)
-	return items
+DEFAULT_LABELS = ROOT / ".github" / "labels.yml"
 
 
 def _require_color(color: str) -> str:
@@ -66,56 +41,76 @@ def _require_color(color: str) -> str:
 	return value
 
 
-def _create_label(*, repo: str, name: str, color: str, description: str) -> None:
+def _api_request(*, method: str, repo: str, path_suffix: str, payload: dict[str, str]) -> None:
 	safe_repo = require_repo(repo)
+	token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+	if not token:
+		raise RuntimeError("GITHUB_TOKEN or GH_TOKEN is required for --apply")
+	if not path_suffix.startswith("/"):
+		raise ValueError(f"invalid API path suffix: {path_suffix!r}")
+	url = f"https://api.github.com/repos/{safe_repo}{path_suffix}"
+	body = json.dumps(payload).encode("utf-8")
+	request = urllib.request.Request(
+		url,
+		data=body,
+		method=method,
+		headers={
+			"Accept": "application/vnd.github+json",
+			"Authorization": f"Bearer {token}",
+			"Content-Type": "application/json",
+			"X-GitHub-Api-Version": "2022-11-28",
+			"User-Agent": "envy-label-sync",
+		},
+	)
+	try:
+		with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310 — scheme fixed to https
+			response.read()
+	except urllib.error.HTTPError as exc:
+		detail = exc.read().decode("utf-8", errors="replace")
+		raise RuntimeError(f"GitHub API {method} {url} failed: {exc.code} {detail}") from exc
+
+
+def _create_label(*, repo: str, name: str, color: str, description: str) -> None:
 	safe_name = require_label_names([name])[0]
 	safe_color = _require_color(color)
-	safe_description = (description or "")[:100]
-	subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-		[
-			"gh",
-			"api",
-			f"repos/{safe_repo}/labels",
-			"-f",
-			f"name={safe_name}",
-			"-f",
-			f"color={safe_color}",
-			"-f",
-			f"description={safe_description}",
-		],
-		check=True,
+	_api_request(
+		method="POST",
+		repo=repo,
+		path_suffix="/labels",
+		payload={
+			"name": safe_name,
+			"color": safe_color,
+			"description": (description or "")[:100],
+		},
 	)
 
 
 def _update_label(*, repo: str, name: str, color: str, description: str) -> None:
-	safe_repo = require_repo(repo)
 	safe_name = require_label_names([name])[0]
 	safe_color = _require_color(color)
-	safe_description = (description or "")[:100]
-	encoded = quote(safe_name, safe="")
-	subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-		[
-			"gh",
-			"api",
-			"-X",
-			"PATCH",
-			f"repos/{safe_repo}/labels/{encoded}",
-			"-f",
-			f"new_name={safe_name}",
-			"-f",
-			f"color={safe_color}",
-			"-f",
-			f"description={safe_description}",
-		],
-		check=True,
+	encoded = urllib.parse.quote(safe_name, safe="")
+	_api_request(
+		method="PATCH",
+		repo=repo,
+		path_suffix=f"/labels/{encoded}",
+		payload={
+			"new_name": safe_name,
+			"color": safe_color,
+			"description": (description or "")[:100],
+		},
 	)
 
 
 def main(argv: list[str] | None = None) -> int:
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("--repo", default="Mika3578/Envy")
-	parser.add_argument("--labels", type=Path, default=ROOT / ".github" / "labels.yml")
-	parser.add_argument("--remote-json", type=Path, help="Use a saved remote inventory instead of API")
+	parser.add_argument("--labels", type=Path, default=DEFAULT_LABELS)
+	parser.add_argument(
+		"--remote-json",
+		type=Path,
+		required=True,
+		help="Remote label inventory JSON (under the repository root)",
+	)
 	parser.add_argument("--apply", action="store_true", help="Apply create/update (requires auth flag)")
 	parser.add_argument(
 		"--i-authorize-remote-mutations",
@@ -129,11 +124,8 @@ def main(argv: list[str] | None = None) -> int:
 	repo = require_repo(args.repo)
 	labels_path = require_repo_path(args.labels, root=ROOT)
 	doc = load_labels_doc(labels_path)
-	if args.remote_json:
-		remote_path = require_repo_path(args.remote_json, root=ROOT)
-		remote = json.loads(remote_path.read_text(encoding="utf-8"))
-	else:
-		remote = _gh_api_paginate(f"repos/{repo}/labels")
+	remote_path = require_repo_path(args.remote_json, root=ROOT)
+	remote = json.loads(remote_path.read_text(encoding="utf-8"))
 
 	report = diff_remote_vs_declared(remote, doc)
 	if args.as_json:

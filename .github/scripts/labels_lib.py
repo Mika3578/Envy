@@ -125,7 +125,8 @@ PATH_AREA_RULES: list[tuple[re.Pattern[str], str]] = [
 	(re.compile(r"(?i)^Envy/(WndPacket|WndSearchMonitor|Graph|Statistics)"), "area: diagnostics"),
 	(re.compile(r"(?i)^tests/"), "area: tests"),
 	(re.compile(r"(?i)^\.github/"), "area: ci/cd"),
-	(re.compile(r"(?i)^(docs/|.*\.md$)"), "area: docs"),
+	(re.compile(r"(?i)^docs/"), "area: docs"),
+	(re.compile(r"(?i).*\.md$"), "area: docs"),
 	(re.compile(r"(?i)^Installer/"), "area: release"),
 	(re.compile(r"(?i)^Plugins/"), "plugins"),
 ]
@@ -202,12 +203,12 @@ def require_repo_path(path: Path, *, root: Path | None = None) -> Path:
 
 
 def load_labels_doc(path: Path) -> dict[str, Any]:
-	# Callers that accept CLI paths must pass require_repo_path(...) first.
-	text = path.read_text(encoding="utf-8")
+	safe_path = require_repo_path(path if isinstance(path, Path) else Path(path), root=ROOT)
+	text = safe_path.read_text(encoding="utf-8")
 	if yaml is not None:
 		doc = yaml.safe_load(text)
 		if not isinstance(doc, dict):
-			raise ValueError(f"{path}: expected mapping at root")
+			raise ValueError(f"{safe_path}: expected mapping at root")
 		return doc
 	# Minimal fallback parser for the fields we emit (no third-party install).
 	return _parse_labels_yaml_fallback(text)

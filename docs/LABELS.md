@@ -58,9 +58,13 @@ markers are not labeler-managed and are not removed by that sync.
 3. Update `.github/labels.yml`, `.github/settings.yml` (live subset), and this document together.
 4. Validate with `python3 .github/scripts/validate_labels.py` and
    `python3 .github/scripts/labels_automation.selftest.py`.
-5. Remote create/update is Phase E: run
-   `python3 .github/scripts/sync_labels.py --apply --i-authorize-remote-mutations`
-   only with explicit maintainer authorization. Never auto-delete undeclared remote labels.
+5. Remote create/update is Phase E: fetch a remote inventory, then apply with
+   explicit maintainer authorization (or use the `Label sync` workflow with
+   `authorize_remote_mutations=true`):
+   `gh api --paginate repos/OWNER/REPO/labels > remote-labels.json`
+   `python3 .github/scripts/sync_labels.py --remote-json remote-labels.json --apply --i-authorize-remote-mutations`
+   Never auto-delete undeclared remote labels.
+
 6. Roll back by restoring definitions from the saved inventory under the audit
    evidence folder and replaying associations if a migration changed membership.
 

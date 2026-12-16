@@ -37,11 +37,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 <<'PY'
-          import json, os, subprocess
+          import json, os, re, subprocess, sys
           from pathlib import Path
-          import sys
+
           sys.path.insert(0, str(Path(".github/scripts").resolve()))
-          from labels_lib import classify_issue
+          from labels_lib import classify_issue, require_issue_number, require_label_names, require_repo
 
           labels_json = os.environ.get("ISSUE_LABELS_JSON") or "[]"
           existing = [item.get("name", "") for item in json.loads(labels_json)]
@@ -50,22 +50,28 @@ jobs:
               body=os.environ.get("ISSUE_BODY") or "",
               existing_labels=existing,
           )
-          Path("/tmp/issue-classify.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+          Path("issue-classify.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
           print(json.dumps(result, indent=2, sort_keys=True))
-          add = result.get("add") or []
+          add = require_label_names(result.get("add") or [])
           if not add:
               raise SystemExit(0)
+
+          number = require_issue_number(int(os.environ["ISSUE_NUMBER"]))
+          repo = require_repo(os.environ["REPOSITORY"])
+          if not re.fullmatch(r"[1-9][0-9]*", str(number)):
+              raise SystemExit("refusing unexpected issue number")
           subprocess.run(
               [
                   "gh",
                   "issue",
                   "edit",
-                  os.environ["ISSUE_NUMBER"],
+                  str(number),
                   "--repo",
-                  os.environ["REPOSITORY"],
+                  repo,
                   "--add-label",
                   ",".join(add),
               ],
               check=True,
+              shell=False,
           )
           PY

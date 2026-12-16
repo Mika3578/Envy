@@ -36,19 +36,26 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Dry-run divergence report
-        if: ${{ inputs.authorize_remote_mutations == false }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 .github/scripts/sync_labels.py --repo "${{ github.repository }}"
-
-      - name: Apply create/update (authorized)
-        if: ${{ inputs.authorize_remote_mutations == true }}
+      - name: Fetch remote label inventory
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          ARGS=(--repo "${{ github.repository }}" --apply --i-authorize-remote-mutations)
+          gh api --paginate "repos/${{ github.repository }}/labels" > remote-labels.json
+
+      - name: Dry-run divergence report
+        if: ${{ inputs.authorize_remote_mutations == false }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/sync_labels.py --repo "${{ github.repository }}" --remote-json remote-labels.json
+
+      - name: Apply create/update (authorized)
+        if: ${{ inputs.authorize_remote_mutations == true }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ARGS=(--repo "${{ github.repository }}" --remote-json remote-labels.json --apply --i-authorize-remote-mutations)
           if [ "${{ inputs.create_proposed }}" = "true" ]; then
             ARGS+=(--create-proposed)
           fi
