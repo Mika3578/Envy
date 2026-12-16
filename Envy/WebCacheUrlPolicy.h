@@ -38,6 +38,20 @@ inline bool IsLocalOrPrivateTarget(std::wstring_view url) noexcept
 
 	if (host.empty())
 		return true;
+	// Non-ASCII hosts are refused: the resolver applies IDN mapping, which can
+	// turn fullwidth digits or dots into an ASCII local or private address.
+	for (const wchar_t ch : host)
+	{
+		if (ch > 0x7F)
+			return true;
+	}
+	// A single trailing dot names the same host ("localhost.", "10.0.0.1.")
+	if (host.back() == L'.')
+	{
+		host.remove_suffix(1);
+		if (host.empty())
+			return true;
+	}
 	if (host.size() == 9)
 	{
 		bool bLocalhost = true;

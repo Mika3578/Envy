@@ -39,11 +39,25 @@ static bool test_malformed_cache_urls_rejected()
 	       IsLocalOrPrivateTarget(L"http://192.168.1.1 /"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 }
 
+static bool test_trailing_dot_and_non_ascii_hosts_rejected()
+{
+	using WebCacheUrlPolicy::IsLocalOrPrivateTarget;
+	return IsLocalOrPrivateTarget(L"http://localhost./announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://LOCALHOST.:80/x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://127.0.0.1./x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://10.0.0.1./x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://\uff4c\uff4f\uff43\uff41\uff4c\uff48\uff4f\uff53\uff54/x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://\uff11\uff10.0.0.1/x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://127\u30020\u30020\u30021/x") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLocalOrPrivateTarget(L"http://cache.example.org./x"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+}
+
 void register_webcache_url_policy_tests(TestSuite& suite)
 {
 	suite.add_test("webcache_public_urls_allowed", test_public_cache_urls_allowed);
 	suite.add_test("webcache_local_private_urls_rejected", test_local_and_private_cache_urls_rejected);
 	suite.add_test("webcache_malformed_urls_rejected", test_malformed_cache_urls_rejected);
+	suite.add_test("webcache_trailing_dot_non_ascii_rejected", test_trailing_dot_and_non_ascii_hosts_rejected);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_webcache_url_policy_tests);
