@@ -47,3 +47,20 @@ inline std::wstring NmdcNickBase(const std::wstring& sNick)
 		return sNick;
 	return sNick.substr(0, sNick.size() - std::wstring(kProfileNickUrlSuffix).size());
 }
+
+// IRC NICK rejects spaces and most punctuation in the default profile form
+// ("Envy <ver> - https://..."). Reuse the NMDC base, then replace spaces so
+// an empty Settings.IRC.Nick never persists an invalid value. User-chosen
+// nicknames are returned unchanged.
+inline std::wstring IrcNickBase(const std::wstring& sNick)
+{
+	std::wstring sBase = NmdcNickBase(sNick);
+	if (!IsDefaultProfileNick(sNick))
+		return sBase;
+	for (wchar_t& ch : sBase)
+	{
+		if (ch == L' ')
+			ch = L'_';
+	}
+	return sBase;
+}
