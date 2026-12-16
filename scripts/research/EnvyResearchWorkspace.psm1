@@ -318,6 +318,25 @@ function Assert-CleanCloneWorktree {
 	}
 }
 
+function Get-FetchHeadCommitSha {
+	# Read `.git/FETCH_HEAD` bytes directly. Do not `checkout FETCH_HEAD` (name collision)
+	# or write into `refs/remotes/origin/HEAD` (symbolic-ref dereference) / `origin/$RefName`
+	# (path conflicts such as feature vs feature/foo).
+	$fetchHead = Join-Path (Get-Location).ProviderPath '.git' 'FETCH_HEAD'
+	if (-not (Test-Path -LiteralPath $fetchHead)) {
+		return $null
+	}
+	$line = Get-Content -LiteralPath $fetchHead -TotalCount 1 -ErrorAction SilentlyContinue
+	if ([string]::IsNullOrWhiteSpace($line)) {
+		return $null
+	}
+	$sha = ([string](($line -split '\s+', 2)[0])).Trim().ToLowerInvariant()
+	if ($sha -notmatch '^[0-9a-f]{40}$') {
+		return $null
+	}
+	return $sha
+}
+
 function Update-CloneToManifest {
 	param(
 		[string]$Dest,
@@ -361,25 +380,30 @@ function Update-CloneToManifest {
 		}
 
 		if ($RefName -and $RefName -ne 'HEAD') {
-			# Named ref must fetch successfully. Store under an unambiguous remote-tracking ref
-			# (never check out bare FETCH_HEAD — it can collide with a branch/file of that name).
-			$tracking = "refs/remotes/origin/$RefName"
-			$fetchRef = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', "+${RefName}:${tracking}")
+			# Fetch the named tip only; check out the hex from FETCH_HEAD (no tracking-path write).
+			$fetchRef = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', $RefName)
 			if ($fetchRef.ExitCode -ne 0) {
 				throw "git fetch of ref '$RefName' failed for $Dest"
 			}
-			$co = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, $tracking)
+			$tip = Get-FetchHeadCommitSha
+			if (-not $tip) {
+				throw "Unable to read fetched tip for ref $RefName in $Dest"
+			}
+			$co = Invoke-GitQuiet -GitArgs @('checkout', '-B', $RefName, $tip)
 			if ($co.ExitCode -ne 0) {
 				throw "Unable to update to ref $RefName for $Dest"
 			}
 		} else {
-			# Fetch the remote's current default tip into an unambiguous tracking ref.
-			$tracking = 'refs/remotes/origin/HEAD'
-			$fetch = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', "+HEAD:${tracking}")
+			# Fetch current remote default; check out the hex tip (avoids symbolic origin/HEAD).
+			$fetch = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', 'HEAD')
 			if ($fetch.ExitCode -ne 0) {
 				throw "git fetch of HEAD failed for $Dest"
 			}
-			$co = Invoke-GitQuiet -GitArgs @('checkout', '--detach', $tracking)
+			$tip = Get-FetchHeadCommitSha
+			if (-not $tip) {
+				throw "Unable to read fetched HEAD tip for $Dest"
+			}
+			$co = Invoke-GitQuiet -GitArgs @('checkout', '--detach', $tip)
 			if ($co.ExitCode -ne 0) {
 				throw "Unable to update HEAD for $Dest"
 			}

@@ -309,6 +309,31 @@ try {
 	$rowsRetry = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-retry')
 	Assert-True ($rowsRetry[0].head -eq $shaRetry) 'Interrupted no-checkout SHA clone must finish on retry'
 
+	# Leftover nested tracking path must not block a later sibling/parent ref fetch
+	Push-Location $workA
+	try {
+		& git checkout -b feature | Out-Null
+		'feature' | Set-Content -LiteralPath (Join-Path $workA 'README.md') -Encoding UTF8
+		& git add README.md | Out-Null
+		& git commit -m 'feature tip' | Out-Null
+		& git push -u origin feature | Out-Null
+		$shaFeature = ((& git rev-parse HEAD) | Out-String).Trim()
+		& git checkout main | Out-Null
+	} finally { Pop-Location }
+	$trackingNest = Join-Path $research 'repositories' 'synth-a' '.git' 'refs' 'remotes' 'origin' 'feature'
+	New-Item -ItemType Directory -Path $trackingNest -Force | Out-Null
+	('0' * 40) | Set-Content -LiteralPath (Join-Path $trackingNest 'foo') -Encoding ascii -NoNewline
+	$featureManifest = [ordered]@{
+		schemaVersion = 1
+		notes         = 'synthetic selftest only'
+		repositories  = @(
+			[ordered]@{ id = 'synth-a'; url = $urlA; ref = 'feature'; acquireDefault = $true }
+		)
+	}
+	ConvertTo-SourcesJson $featureManifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
+	$rowsFeature = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-a')
+	Assert-True ($rowsFeature[0].head -eq $shaFeature) 'Named ref must ignore leftover nested tracking path'
+
 	ConvertTo-SourcesJson $manifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
 
 	# ~ expansion for archive paths (HOME / USERPROFILE override)
