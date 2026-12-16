@@ -19,6 +19,7 @@
 #include "StdAfx.h"
 #include "Settings.h"
 #include "Envy.h"
+#include "Registry.h"
 #include "ImageServices.h"
 #include "ImageFile.h"
 #include "Plugins.h"
@@ -363,8 +364,8 @@ BOOL CImageServices::IsFileViewable(LPCTSTR pszPath)
 BOOL CImageServices::LookupUniversalPlugins(service_list& oList)
 {
 	HUSKEY hKey;
-	if ( SHRegOpenUSKey( REGISTRY_KEY L"\\Plugins\\ImageService",
-		KEY_READ, NULL, &hKey, FALSE ) == ERROR_SUCCESS )
+	if (SHRegOpenUSKey(CRegistry::KeyPath(L"\\Plugins\\ImageService"),
+	                   KEY_READ, NULL, &hKey, FALSE) == ERROR_SUCCESS)
 	{
 		for ( DWORD nKey = 0; ; nKey++ )
 		{
