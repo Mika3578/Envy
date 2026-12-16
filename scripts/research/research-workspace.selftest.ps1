@@ -1,0 +1,163 @@
+#!/usr/bin/env pwsh
+#Requires -Version 7.0
+# Synthetic coverage for research-workspace helpers (no hard-coded clients, no network).
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$modulePath = Join-Path $PSScriptRoot 'EnvyResearchWorkspace.psm1'
+Import-Module $modulePath -Force
+
+function Assert-True {
+	param([bool]$Condition, [string]$Message)
+	if (-not $Condition) { throw $Message }
+}
+
+function Assert-Throws {
+	param([scriptblock]$Block, [string]$Pattern = '')
+	$threw = $false
+	try { & $Block } catch {
+		$threw = $true
+		if ($Pattern -and $_.Exception.Message -notmatch $Pattern) {
+			throw "Throw message mismatch. Expected /$Pattern/ got: $($_.Exception.Message)"
+		}
+	}
+	if (-not $threw) { throw 'Expected script block to throw' }
+}
+
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("envy-research-selftest-" + [guid]::NewGuid().Guid)
+New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+
+try {
+	# --- Resolve root: override and ENVY_RESEARCH_ROOT ---
+	$resolved = Resolve-EnvyResearchRoot -Override (Join-Path $tmp 'override-root')
+	Assert-True ($resolved -eq [System.IO.Path]::GetFullPath((Join-Path $tmp 'override-root'))) 'Override root mismatch'
+
+	$envPrev = $env:ENVY_RESEARCH_ROOT
+	try {
+		$env:ENVY_RESEARCH_ROOT = Join-Path $tmp 'env-root'
+		$fromEnv = Resolve-EnvyResearchRoot
+		Assert-True ($fromEnv -eq [System.IO.Path]::GetFullPath((Join-Path $tmp 'env-root'))) 'ENVY_RESEARCH_ROOT mismatch'
+	} finally {
+		if ($null -eq $envPrev) { Remove-Item Env:ENVY_RESEARCH_ROOT -ErrorAction SilentlyContinue }
+		else { $env:ENVY_RESEARCH_ROOT = $envPrev }
+	}
+
+	# --- Setup skeleton ---
+	$research = Join-Path $tmp 'research'
+	$root = Initialize-EnvyResearchWorkspace -ResearchRoot $research
+	Assert-True (Test-Path -LiteralPath (Join-Path $root 'SOURCES.json')) 'SOURCES.json missing after setup'
+	Assert-True (Test-Path -LiteralPath (Join-Path $root 'repositories')) 'repositories/ missing after setup'
+
+	$template = Get-Content -LiteralPath (Join-Path $root 'SOURCES.json') -Raw
+	Assert-True ($template -match '"repositories"\s*:\s*\[\s*\]') 'Template must ship an empty repositories array'
+	Assert-True ($template -notmatch 'emule|amule|gnutella|bittorrent') 'Tracked template must not hard-code clients'
+
+	$st = Get-EnvyResearchWorkspaceStatus -ResearchRoot $research
+	Assert-True ($st.exists -eq $true) 'Status should report exists'
+	Assert-True ($st.sourcesPresent -eq $true) 'SOURCES should be present'
+	Assert-True ($st.repositoryCount -eq 0) 'Empty template has zero entries'
+
+	# --- Synthetic local "remotes" (no network) ---
+	$remoteA = Join-Path $tmp 'remote-a.git'
+	$remoteB = Join-Path $tmp 'remote-b.git'
+	New-Item -ItemType Directory -Path $remoteA -Force | Out-Null
+	New-Item -ItemType Directory -Path $remoteB -Force | Out-Null
+	Push-Location $remoteA
+	try {
+		& git init --bare | Out-Null
+	} finally { Pop-Location }
+	Push-Location $remoteB
+	try {
+		& git init --bare | Out-Null
+	} finally { Pop-Location }
+
+	$workA = Join-Path $tmp 'seed-a'
+	New-Item -ItemType Directory -Path $workA -Force | Out-Null
+	Push-Location $workA
+	try {
+		& git init | Out-Null
+		& git config user.email 'selftest@users.noreply.github.com'
+		& git config user.name 'selftest'
+		'alpha' | Set-Content -LiteralPath (Join-Path $workA 'README.md') -Encoding UTF8
+		& git add README.md | Out-Null
+		& git commit -m 'seed a' | Out-Null
+		& git branch -M main | Out-Null
+		& git remote add origin $remoteA
+		& git push -u origin main | Out-Null
+	} finally { Pop-Location }
+
+	$workB = Join-Path $tmp 'seed-b'
+	New-Item -ItemType Directory -Path $workB -Force | Out-Null
+	Push-Location $workB
+	try {
+		& git init | Out-Null
+		& git config user.email 'selftest@users.noreply.github.com'
+		& git config user.name 'selftest'
+		'beta' | Set-Content -LiteralPath (Join-Path $workB 'README.md') -Encoding UTF8
+		& git add README.md | Out-Null
+		& git commit -m 'seed b' | Out-Null
+		& git branch -M main | Out-Null
+		& git remote add origin $remoteB
+		& git push -u origin main | Out-Null
+		$shaB = (& git rev-parse HEAD).Trim()
+	} finally { Pop-Location }
+
+	# Explicit file:// URLs (path-only Uri AbsoluteUri can be null on some hosts)
+	$urlA = 'file://' + ($remoteA -replace '\\', '/')
+	$urlB = 'file://' + ($remoteB -replace '\\', '/')
+	if ($urlA -notmatch '^file:///') {
+		# Windows drive paths become file:///C:/...
+		$urlA = 'file:///' + ($remoteA -replace '\\', '/')
+		$urlB = 'file:///' + ($remoteB -replace '\\', '/')
+	}
+
+	$manifest = [ordered]@{
+		schemaVersion = 1
+		notes         = 'synthetic selftest only'
+		repositories  = @(
+			[ordered]@{ id = 'synth-a'; url = $urlA; ref = 'main'; acquireDefault = $true },
+			[ordered]@{ id = 'synth-b'; url = $urlB; ref = 'main'; sha = $shaB; acquireDefault = $false }
+		)
+	}
+	ConvertTo-SourcesJson $manifest | Set-Content -LiteralPath (Join-Path $root 'SOURCES.json') -Encoding UTF8
+
+	# Default acquire = acquireDefault only
+	$rows = @(Invoke-ResearchAcquire -ResearchRoot $research)
+	Assert-True (@($rows).Count -eq 1) ("Default acquire should select one acquireDefault entry (got {0})" -f (@($rows).Count))
+	Assert-True ($rows[0].id -eq 'synth-a') 'Expected synth-a'
+	Assert-True (Test-Path -LiteralPath (Join-Path $root 'repositories' 'synth-a' '.git')) 'synth-a clone missing'
+
+	$rowsAll = @(Invoke-ResearchAcquire -ResearchRoot $research -All)
+	Assert-True (@($rowsAll).Count -eq 2) ("-All should acquire both (got {0})" -f (@($rowsAll).Count))
+	Assert-True (Test-Path -LiteralPath (Join-Path $root 'repositories' 'synth-b' '.git')) 'synth-b clone missing'
+
+	Push-Location (Join-Path $root 'repositories' 'synth-b')
+	try {
+		$headB = ((& git rev-parse HEAD) | Out-String).Trim()
+	} finally { Pop-Location }
+	Assert-True ($headB -eq $shaB) 'synth-b should be pinned to sha'
+
+	Assert-Throws { Assert-SafeResearchId -Id '../evil' } -Pattern 'Invalid repository id'
+	Assert-Throws { Invoke-ResearchAcquire -ResearchRoot $research -Id 'missing-id' } -Pattern 'Unknown repository id'
+
+	# --- Export / import round-trip (metadata; no repository trees) ---
+	$archive = Join-Path $tmp 'pack.zip'
+	'note' | Set-Content -LiteralPath (Join-Path $root 'handoffs' 'note.md') -Encoding UTF8
+	$exported = Export-EnvyResearchWorkspace -ResearchRoot $research -ArchivePath $archive
+	Assert-True (Test-Path -LiteralPath $exported) 'Export archive missing'
+
+	$importRoot = Join-Path $tmp 'imported'
+	$imported = Import-EnvyResearchWorkspace -ArchivePath $archive -ResearchRoot $importRoot
+	Assert-True (Test-Path -LiteralPath (Join-Path $imported 'SOURCES.json')) 'Import lost SOURCES.json'
+	Assert-True (Test-Path -LiteralPath (Join-Path $imported 'handoffs' 'note.md')) 'Import lost handoff note'
+	Assert-True (-not (Test-Path -LiteralPath (Join-Path $imported 'repositories' 'synth-a' '.git'))) 'Default export must omit clones'
+
+	# Entry script smoke (Status)
+	$script = Join-Path $PSScriptRoot 'research-workspace.ps1'
+	& $script -Status -ResearchRoot $research
+	if ($LASTEXITCODE -ne 0) { throw "research-workspace.ps1 -Status failed: $LASTEXITCODE" }
+
+	Write-Host 'research-workspace selftest: passed' -ForegroundColor Green
+} finally {
+	Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+}

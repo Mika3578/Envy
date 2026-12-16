@@ -127,6 +127,10 @@ jobs:
         shell: pwsh
         run: pwsh scripts/version-label.selftest.ps1
 
+      - name: Research workspace self-test
+        shell: pwsh
+        run: pwsh scripts/research/research-workspace.selftest.ps1
+
       - name: Installer Main.iss UTF-8 copyright guard
         shell: bash
         run: |
