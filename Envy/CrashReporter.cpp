@@ -102,7 +102,7 @@ void CaptureLocalDump(EXCEPTION_POINTERS* pointers)
 	{
 		MINIDUMP_EXCEPTION_INFORMATION info = { GetCurrentThreadId(), pointers, FALSE };
 		const BOOL saved = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
-		                                    MiniDumpNormal, &info, nullptr, nullptr);
+		                                     MiniDumpNormal, &info, nullptr, nullptr);
 		if (!saved)
 		{
 			FILE_DISPOSITION_INFO discard = { TRUE };
