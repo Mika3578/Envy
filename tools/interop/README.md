@@ -68,7 +68,20 @@ Every scenario and capability row tracks:
 | --- | --- |
 | **production** | `implemented` / `partial` / `not_implemented` in ENVY source |
 | **harness** | `automated` / `evidence_hooks` / `registered_only` / `not_applicable` |
-| **evidence** | `verified` / `unverified` / `pending_operator` / `not_applicable` |
+| **evidence** | `verified` / `unverified` / `pending_operator` / `NOT_RUN` / `not_applicable` |
+
+Evidence axis detail:
+
+| Token | Meaning |
+| --- | --- |
+| `verified` | Live interop evidence attached for the named scope |
+| `unverified` | Production/harness exist; live proof not demonstrated |
+| `pending_operator` | Operator run is the next required step (pack/checklist ready) |
+| `NOT_RUN` | Campaign/scenario was not executed (no attempt yet) |
+| `not_applicable` | No live evidence is expected (e.g. production absent) |
+
+Do not conflate axis tokens with scenario **results** (`PASS` / `FAIL` /
+`SKIP` / `NOT_IMPLEMENTED`).
 
 Examples:
 
@@ -76,6 +89,8 @@ Examples:
   **evidence_hooks**, live evidence **unverified**.
 - Buddy — production **not_implemented**, harness **registered_only**,
   evidence **not_applicable**.
+- Operator campaign not started — evidence **NOT_RUN** (distinct from
+  `pending_operator`, which means the run is queued/ready).
 
 ### Final run results
 

@@ -53,5 +53,19 @@ foreach ($f in $dirty) {
 	}
 }
 
+# Interop evidence vocabulary (cheap; no peers / no production protocol code).
+$python = Get-Command python3 -ErrorAction SilentlyContinue
+if (-not $python) { $python = Get-Command python -ErrorAction SilentlyContinue }
+if ($python) {
+	Write-Host '-- interop evidence vocabulary --' -ForegroundColor DarkCyan
+	& $python.Source (Join-Path $root 'tools/interop/check_evidence_vocabulary.py')
+	if ($LASTEXITCODE -ne 0) {
+		Write-Error 'Interop evidence vocabulary check failed.'
+		exit 1
+	}
+} else {
+	Write-Host '-- python not on PATH (skip evidence vocabulary; interop CI still runs) --' -ForegroundColor DarkYellow
+}
+
 Write-Host 'ci-fast OK' -ForegroundColor Green
 exit 0

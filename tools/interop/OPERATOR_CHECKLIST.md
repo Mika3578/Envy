@@ -103,6 +103,9 @@ ENVY has no complete headless/control surface. Expect to click:
 
 1. Open `tools/interop/artifacts/run-*/run-summary.md`.
 2. Confirm `production_state` / `harness_state` / `evidence_state` columns.
+   Evidence tokens: `verified` / `unverified` / `pending_operator` / `NOT_RUN` /
+   `not_applicable`. Use `NOT_RUN` when the campaign was not executed; use
+   `pending_operator` when the pack is ready and waiting on the Windows run.
 3. Attach **sanitized** logs and evidence JSON to issue #160.
 4. Keep raw `.pcap` out of git.
 5. Open focused protocol issues for any FAIL — do not patch production inside
