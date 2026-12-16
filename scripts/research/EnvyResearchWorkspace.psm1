@@ -292,8 +292,20 @@ function Get-EnvyResearchWorkspaceStatus {
 	return $status
 }
 
+function Test-IsUnfinishedNoCheckout {
+	# `--no-checkout` / interrupted first pin: only `.git` is present. Retry must be allowed.
+	$items = @(
+		Get-ChildItem -LiteralPath . -Force -ErrorAction SilentlyContinue |
+			Where-Object { $_.Name -ne '.git' }
+	)
+	return ($items.Count -eq 0)
+}
+
 function Assert-CleanCloneWorktree {
 	param([string]$Dest)
+	if (Test-IsUnfinishedNoCheckout) {
+		return
+	}
 	$st = Invoke-GitQuiet -GitArgs @('status', '--porcelain') -CaptureStdout
 	if ($st.ExitCode -ne 0) {
 		throw "Unable to inspect worktree status for $Dest"
@@ -311,8 +323,7 @@ function Update-CloneToManifest {
 		[string]$Dest,
 		[string]$Url,
 		[string]$RefName,
-		[string]$Sha,
-		[switch]$SkipCleanCheck
+		[string]$Sha
 	)
 
 	$prev = Get-Location
@@ -326,10 +337,7 @@ function Update-CloneToManifest {
 			}
 		}
 
-		# Fresh `--no-checkout` clones report every tracked file as deleted; skip until first pin.
-		if (-not $SkipCleanCheck) {
-			Assert-CleanCloneWorktree -Dest $Dest
-		}
+		Assert-CleanCloneWorktree -Dest $Dest
 
 		if ($Sha) {
 			$have = Invoke-GitQuiet -GitArgs @('cat-file', '-e', "$Sha^{commit}")
@@ -368,17 +376,14 @@ function Update-CloneToManifest {
 				}
 			}
 		} else {
-			$fetch = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin')
+			# Fetch the remote's current default tip explicitly. A shallow single-branch
+			# clone may not yet have a renamed default; `fetch origin HEAD` always tracks it
+			# and leaves a single-line FETCH_HEAD (unlike a multi-ref fetch).
+			$fetch = Invoke-GitQuiet -GitArgs @('fetch', '--depth', '1', 'origin', 'HEAD')
 			if ($fetch.ExitCode -ne 0) {
-				throw "git fetch failed for $Dest"
+				throw "git fetch of HEAD failed for $Dest"
 			}
-			# Prefer origin/HEAD (remote default). Avoid bare FETCH_HEAD after a
-			# multi-ref fetch, which can check out a non-default tip.
-			$setHead = Invoke-GitQuiet -GitArgs @('remote', 'set-head', 'origin', '-a')
-			if ($setHead.ExitCode -ne 0) {
-				throw "Unable to resolve origin/HEAD for $Dest"
-			}
-			$co = Invoke-GitQuiet -GitArgs @('checkout', '--detach', 'origin/HEAD')
+			$co = Invoke-GitQuiet -GitArgs @('checkout', '--detach', 'FETCH_HEAD')
 			if ($co.ExitCode -ne 0) {
 				throw "Unable to update HEAD for $Dest"
 			}
@@ -456,7 +461,6 @@ function Invoke-ResearchAcquire {
 			continue
 		}
 
-		$justCloned = $false
 		if (-not (Test-Path -LiteralPath (Join-Path $dest '.git'))) {
 			if (Test-Path -LiteralPath $dest) {
 				throw "Destination exists but is not a git clone: $dest"
@@ -470,17 +474,16 @@ function Invoke-ResearchAcquire {
 				if ($refName -and $refName -ne 'HEAD') {
 					$cloneArgs += @('-b', $refName)
 				}
-				# Default-branch clone (no --no-single-branch): origin/HEAD is unambiguous.
+				# Default-branch clone (no --no-single-branch); HEAD refresh fetches HEAD explicitly.
 			}
 			$cloneArgs += @('--', $url, $dest)
 			$clone = Invoke-GitQuiet -GitArgs $cloneArgs
 			if ($clone.ExitCode -ne 0) {
 				throw "git clone failed for $projId (exit $($clone.ExitCode))"
 			}
-			$justCloned = $true
 		}
 
-		Update-CloneToManifest -Dest $dest -Url $url -RefName $refName -Sha $sha -SkipCleanCheck:$justCloned
+		Update-CloneToManifest -Dest $dest -Url $url -RefName $refName -Sha $sha
 
 		$headInfo = $null
 		$prev = Get-Location

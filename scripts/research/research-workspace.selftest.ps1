@@ -262,6 +262,53 @@ try {
 	ConvertTo-SourcesJson $headManifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
 	$rowsHead = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-head')
 	Assert-True ($rowsHead[0].head -eq $shaDefault) 'HEAD acquire must follow remote default branch'
+
+	# After remote default switches, HEAD refresh must follow the new tip
+	Push-Location $remoteHead
+	try { & git symbolic-ref HEAD refs/heads/other | Out-Null } finally { Pop-Location }
+	Push-Location $workHead
+	try { $shaOther = ((& git rev-parse other) | Out-String).Trim() } finally { Pop-Location }
+	$rowsHead2 = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-head')
+	Assert-True ($rowsHead2[0].head -eq $shaOther) 'HEAD refresh must follow changed remote default'
+
+	# Interrupted --no-checkout SHA clone must be retryable
+	$remoteRetry = Join-Path $tmp 'remote-retry.git'
+	$workRetry = Join-Path $tmp 'seed-retry'
+	New-Item -ItemType Directory -Path $remoteRetry -Force | Out-Null
+	Push-Location $remoteRetry
+	try { & git init --bare | Out-Null } finally { Pop-Location }
+	New-Item -ItemType Directory -Path $workRetry -Force | Out-Null
+	Push-Location $workRetry
+	try {
+		& git init | Out-Null
+		& git config user.email 'selftest@users.noreply.github.com'
+		& git config user.name 'selftest'
+		'retry' | Set-Content -LiteralPath (Join-Path $workRetry 'README.md') -Encoding UTF8
+		& git add README.md | Out-Null
+		& git commit -m 'retry seed' | Out-Null
+		& git branch -M main | Out-Null
+		& git remote add origin $remoteRetry
+		& git push -u origin main | Out-Null
+		$shaRetry = ((& git rev-parse HEAD) | Out-String).Trim()
+	} finally { Pop-Location }
+	$urlRetry = 'file://' + ($remoteRetry -replace '\\', '/')
+	if ($urlRetry -notmatch '^file:///') {
+		$urlRetry = 'file:///' + ($remoteRetry -replace '\\', '/')
+	}
+	$retryDest = Join-Path $research 'repositories' 'synth-retry'
+	& git clone --filter=blob:none --no-checkout -- $urlRetry $retryDest 1>$null 2>$null
+	Assert-True (Test-Path -LiteralPath (Join-Path $retryDest '.git')) 'precondition: unfinished no-checkout clone'
+	$retryManifest = [ordered]@{
+		schemaVersion = 1
+		notes         = 'synthetic selftest only'
+		repositories  = @(
+			[ordered]@{ id = 'synth-retry'; url = $urlRetry; ref = 'main'; sha = $shaRetry; acquireDefault = $false }
+		)
+	}
+	ConvertTo-SourcesJson $retryManifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
+	$rowsRetry = @(Invoke-ResearchAcquire -ResearchRoot $research -Id 'synth-retry')
+	Assert-True ($rowsRetry[0].head -eq $shaRetry) 'Interrupted no-checkout SHA clone must finish on retry'
+
 	ConvertTo-SourcesJson $manifest | Set-Content -LiteralPath (Join-Path $research 'SOURCES.json') -Encoding UTF8
 
 	# ~ expansion for archive paths (HOME / USERPROFILE override)
