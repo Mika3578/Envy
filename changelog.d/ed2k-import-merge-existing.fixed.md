@@ -1,0 +1,1 @@
+**ED2K .part.met import merge** — When a compatible download already owns the same ED2K identity, import complementary `.part` fragments into it instead of refusing or creating a duplicate; keep name, sources, priority, and pause state, and still require size match plus Phase 3 path/met hardening.

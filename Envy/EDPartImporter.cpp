@@ -23,6 +23,7 @@
 #include "EDPartFilename.h"
 #include "EDPartPath.h"
 #include "EDPartMetPolicy.h"
+#include "EDPartMergePolicy.h"
 #include "EDPacket.h"
 #include "Transfers.h"
 #include "Download.h"
@@ -272,15 +273,8 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	if ( pFile.Read( &nParts, 2 ) != 2 )
 		return FALSE;
 
-	{
-		CQuickLock oTransfersLock( Transfers.m_pSection );
-
-		if ( Downloads.FindByED2K( oED2K ) )
-		{
-			Message( IDS_ED2K_EPI_ALREADY );
-			return FALSE;
-		}
-	}
+	// Do not reject on FindByED2K here: Phase 4 merges complementary bytes into
+	// an existing compatible download under the create/merge lock below.
 
 	UINT nHashsetBytes = 0;
 	if (!EDPartHashsetByteLengthOk(nParts, &nHashsetBytes))
@@ -415,12 +409,6 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 	Message(IDS_ED2K_EPI_DETECTED, strName, Settings.SmartVolume(nSize));
 
-	if ( ! Downloads.IsSpaceAvailable( nSize, Downloads.dlPathIncomplete ) )
-	{
-		Message( IDS_ED2K_EPI_DISK_SPACE );
-		return FALSE;
-	}
-
 	const std::wstring sSource = EDPartBuildSourcePath(
 	    pszPath, static_cast<size_t>(_tcslen(pszPath)),
 	    pszFile, static_cast<size_t>(_tcslen(pszFile)),
@@ -463,11 +451,80 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 	CQuickLock oTransfersLock(Transfers.m_pSection);
 
-	// Re-check under the create lock (TOCTOU). Phase 4 owns merge-into-existing;
-	// product semantics stay reject-if-present for now.
-	if (Downloads.FindByED2K(oED2K))
+	CDownload* pExisting = Downloads.FindByED2K(oED2K);
+	const bool bFoundExisting = (pExisting != NULL);
+	const bool bSizeCompatible =
+		bFoundExisting &&
+		EDPartImportSizeCompatible(pExisting->m_nSize, nSize);
+	const bool bTargetAcceptsMerge =
+		bFoundExisting &&
+		EDPartImportTargetAcceptsMerge(pExisting->IsCompleted(),
+		                               pExisting->IsMoving(),
+		                               pExisting->IsTasking());
+	const EDPartImportDisposition nDisposition =
+		EDPartDecideImport(bFoundExisting, bSizeCompatible, bTargetAcceptsMerge);
+
+	if (nDisposition == EDPartImportDisposition::RejectSizeMismatch)
 	{
-		Message(IDS_ED2K_EPI_ALREADY);
+		Message(IDS_ED2K_EPI_SIZE_MISMATCH);
+		return FALSE;
+	}
+
+	if (nDisposition == EDPartImportDisposition::RejectUnavailable)
+	{
+		// Distinguish a transient busy task from a completed/moving download so
+		// successive imports can retry after the current merge finishes.
+		if (pExisting != NULL && pExisting->IsTasking() &&
+		    !pExisting->IsCompleted() && !pExisting->IsMoving())
+			Message(IDS_ED2K_EPI_MERGE_BUSY);
+		else
+			Message(IDS_ED2K_EPI_ALREADY);
+		return FALSE;
+	}
+
+	if (nDisposition == EDPartImportDisposition::MergeExisting)
+	{
+		ASSERT(pExisting != NULL);
+
+		// Install a usable hashset when the existing download still needs one.
+		// Do not rewrite name, pause state, priority, sources, or group links.
+		BYTE* pHashset = NULL;
+		DWORD nHashset = 0;
+		if (pExisting->NeedHashset())
+		{
+			if (!pED2K.ToBytes(&pHashset, &nHashset) ||
+			    !pExisting->SetHashset(pHashset, nHashset))
+			{
+				if (pHashset)
+					GlobalFree(pHashset);
+				return FALSE;
+			}
+			if (pHashset)
+				GlobalFree(pHashset);
+			pExisting->m_bED2KTrusted = true;
+		}
+
+		const BOOL bMergeValidation = !pExisting->NeedHashset();
+
+		// Persist hashset / metadata changes before queueing the async merge.
+		if (!pExisting->Save())
+			return FALSE;
+
+		Message(IDS_ED2K_EPI_COPY_START, (LPCTSTR)strPath, (LPCTSTR)pExisting->m_sPath);
+
+		// RunMergeFile intersects destination empty ranges with source-present
+		// bytes (gaps erased). SubmitData failures fail the merge task (Phase 3).
+		pExisting->MergeFile(strPath, bMergeValidation, &oGaps);
+
+		Message(IDS_ED2K_EPI_MERGED,
+		        Settings.SmartVolume(pExisting->GetVolumeRemaining()));
+		return TRUE;
+	}
+
+	// Create a new download only when no compatible target exists.
+	if (!Downloads.IsSpaceAvailable(nSize, Downloads.dlPathIncomplete))
+	{
+		Message(IDS_ED2K_EPI_DISK_SPACE);
 		return FALSE;
 	}
 
@@ -482,7 +539,6 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 	BYTE* pHashset = NULL;
 	DWORD nHashset = 0;
-	BOOL bMergeValidation = FALSE;
 	if (!pED2K.ToBytes(&pHashset, &nHashset) ||
 	    !pDownload->SetHashset(pHashset, nHashset))
 	{
@@ -496,7 +552,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	// Validate merged bytes when a usable ED2K hashset is installed. Without a
 	// complete part hashset, keep the legacy non-validating merge rather than
 	// inventing a new format path (RunMergeFile would otherwise no-op).
-	bMergeValidation = !pDownload->NeedHashset();
+	const BOOL bMergeValidation = !pDownload->NeedHashset();
 
 	if (!pDownload->Save())
 	{
