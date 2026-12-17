@@ -1,6 +1,8 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-17
+
+- **Changelog Entry:** 2026-12-17 — Portable CMake slice (D-015): root `CMakeLists.txt` no longer implies full-app migration; presets `portable-core-debug` / `windows-x64-*` build the `EnvyCore` scaffold (lifecycle + packet framing predicates) with ctest. Linux portable-core validated; MSVC windows-x64 remains maintainer NOT_RUN. Complements advisory HashLib CI (#614); does not close #91/#161.
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 

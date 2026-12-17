@@ -33,7 +33,7 @@ Avoid “complete” / “fully compatible” unless live interop evidence exist
 | Local crash reports | implemented (#90 / #354) | x64: BugSplat SDK v8.0.0; Win32: Crashpad (upload off) | Stage A/B hybrid; after Stage C (#455): native BugSplat on x64 only |
 | Linux x86_64 product | planned | aMule | planned → supported only with CI evidence |
 | macOS ARM64 product | planned | aMule | planned → supported only with CI evidence |
-| EnvyCore portable boundary | not implemented | eMule Qt, aria2-next | planned (#161) |
+| EnvyCore portable boundary | partial (CMake scaffold + framing predicates; no headless/API) | eMule Qt, aria2-next | planned (#161) |
 | Portable platform abstraction | not implemented | aMule, aria2-next | planned |
 | ED2K basic interop | partial / unverified live | eMule Community, aMule | implemented (full baseline) |
 | Kad2 | partial / unverified live | eMule Community, aMule | interoperable |

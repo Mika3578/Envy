@@ -1,0 +1,1 @@
+**EnvyCore portable CMake slice** - Add an `EnvyCore` static library with lifecycle helpers and packet framing predicates, plus `portable-core-debug` / `windows-x64-*` CMake presets and ctest targets (D-015). Full MFC builds remain on `Visual Studio/Envy.sln`.
