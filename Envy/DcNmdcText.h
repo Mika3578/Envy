@@ -15,6 +15,7 @@
 #include <windows.h>
 
 #include <cstring>
+#include <cwchar>
 #include <string>
 
 // 0 means "use the Windows ANSI code page" (DC++ default when hub encoding is blank).
@@ -121,5 +122,10 @@ inline std::string EncodeNmdcText(__in LPCWSTR pszString, __in UINT nCodePage)
 {
 	if (pszString == nullptr || *pszString == 0)
 		return std::string();
-	return EncodeNmdcText(pszString, static_cast<int>(wcslen(pszString)), nCodePage);
+	// Bound the NUL scan (hub nick/path fields); refuse absurd lengths.
+	constexpr size_t kMaxWide = 1u << 20;
+	const size_t nWide = wcsnlen(pszString, kMaxWide);
+	if (nWide == 0 || nWide >= kMaxWide || nWide > static_cast<size_t>(INT_MAX))
+		return std::string();
+	return EncodeNmdcText(pszString, static_cast<int>(nWide), nCodePage);
 }
