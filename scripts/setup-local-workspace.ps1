@@ -131,13 +131,16 @@ git clone --depth 1 https://github.com/arvidn/libtorrent.git .local/references/l
 # aMule (ED2K/Kad interoperability; canonical org amule-org)
 git clone --depth 1 https://github.com/amule-org/amule.git .local/references/amule
 
+# eMule Qt (architecture / daemon-IPC / REST ideas — not ED2K wire authority)
+git clone --depth 1 https://github.com/ModderMule/emule-qt.git .local/references/emule-qt
+
 # aria2-next (multi-protocol engine/API reference; registry name for aria2 line)
 git clone --depth 1 https://github.com/AnInsomniacy/aria2-next.git .local/references/aria2-next
 
-# DC++ has no first-class GitHub canonical (SourceForge Mercurial).
-# Manual: https://sourceforge.net/p/dcplusplus/code/
-#         https://dcplusplus.sourceforge.net/
-# Git-friendly DC implementation reference from the same registry table:
+# DC++: no first-class GitHub canonical — SourceForge Mercurial (manual checkout).
+#   https://sourceforge.net/p/dcplusplus/code/
+#   https://dcplusplus.sourceforge.net/
+# Optional git-friendly DC implementation from the same registry table:
 git clone --depth 1 https://github.com/airdcpp/airdcpp-core.git .local/references/airdcpp-core
 ```
 
