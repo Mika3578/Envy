@@ -5,6 +5,7 @@
 #include "../Envy/XML.h"
 #include "../Envy/XmlParseValidate.h"
 #include "../Envy/DownloadTransferHttpValidate.h"
+#include "../Envy/Strings.h"
 #include "test_framework.h"
 
 static CString NestedXml(unsigned nDepth)
@@ -88,6 +89,19 @@ static bool test_native_xml_byte_encodings()
 	CAutoPtr<CXMLElement> pB(CXMLElement::FromPeerBytes(pLe, sizeof(pLe)));
 	CAutoPtr<CXMLElement> pC(CXMLElement::FromPeerBytes(pBe, sizeof(pBe)));
 	return pA && pB && pC && pA->Equals(pB) && pA->Equals(pC);
+}
+
+// Unescape must not read past nLength into adjacent text (entity / digit / space).
+static bool test_native_xml_unescape_stays_within_length()
+{
+	// Prefix "a&am" plus adjacent "p;X" would match &amp; if Unescape over-read.
+	const CString sJoined = L"a&amp;X";
+	const CString sBounded = Unescape(sJoined, 4);
+	const CString sFull = Unescape(sJoined, -1);
+	const CString sNum = Unescape(L"&#65;", -1);
+	const CString sTruncNum = Unescape(L"&#65;Y", 4); // "&#65" without ';'
+	return sBounded == L"a&am" && sFull == L"a&X" && sNum == L"A" &&
+	       sTruncNum == L"A";
 }
 
 struct TestSocket
@@ -174,6 +188,7 @@ int main()
 	suite.add_test("native_xml_shared_budget_and_depth_restore", test_native_xml_shared_budget_and_depth_restore);
 	suite.add_test("native_xml_malformed_and_empty", test_native_xml_malformed_and_empty);
 	suite.add_test("native_xml_byte_encodings", test_native_xml_byte_encodings);
+	suite.add_test("native_xml_unescape_stays_within_length", test_native_xml_unescape_stays_within_length);
 	suite.add_test("native_http_close_drains_past_header_cap", test_native_http_close_drains_past_header_cap);
 	const int nResult = suite.run_all_tests() == 0 ? 0 : 1;
 	WSACleanup();
