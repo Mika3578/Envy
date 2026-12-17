@@ -44,6 +44,7 @@ Issue reference: `Fixes #...` / `Closes #...` / `Related to #...` / `None`
 ## Checklist
 - [ ] Changes are scoped and reviewable
 - [ ] No personal emails; no forged bot identities; avoid AI promo signatures (`AGENTS.md` rule 16)
+- [ ] No private AI session/project/thread URLs, hidden HTML attribution, auto `Requested by` lines, or local home paths in this description
 - [ ] Tests added/updated where practical
 - [ ] Documentation updated when behavior or policy changed
 - [ ] `changelog.d/` fragment added for user-visible changes (no direct `CHANGELOG.md` edit)

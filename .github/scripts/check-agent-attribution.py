@@ -55,6 +55,36 @@ PROCESS_COMMENT_RE = re.compile(
 CONTRIBUTOR_AGENT_MARKER_RE = re.compile(
     r"(?i)<!--\s*(CURSOR_AGENT_|CODEX_|COPILOT_)[A-Z0-9_-]*\s*-->"
 )
+# Confirmed private session / platform attribution disclosures (FAIL).
+# Keep patterns structured so ordinary technical tool-name mentions stay PASS.
+PRIVATE_SESSION_HTML_ATTR_RE = re.compile(
+    r"(?is)<!--[^>]*\b(?:claude-projects-attribution|ccr-projects-attribution)\b[^>]*-->"
+)
+PRIVATE_REQUESTED_BY_RE = re.compile(
+    r"(?im)^[ \t]*_?Requested by\b[^\n]*(?:project[ \t]+thread|claude\.ai/)"
+)
+PRIVATE_AI_SESSION_URL_RE = re.compile(
+    r"(?i)\b(?:https?://)?(?:claude\.ai/code/project/|chatgpt\.com/(?:c|share)/|"
+    r"chat\.openai\.com/(?:c|share)/|cursor\.com/agents/[A-Za-z0-9_-]+)"
+)
+PRIVATE_SESSION_TOKEN_RE = re.compile(
+    r"(?i)\b(?:chan|cmsg)_[A-Za-z0-9]{12,}\b"
+)
+LOCAL_HOME_PATH_RE = re.compile(
+    r"(?i)(?:^|[\s\"'`=(])(?:/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|"
+    r"[A-Z]:\\Users\\[A-Za-z0-9._-]+|~/(?:[A-Za-z0-9._-]+/)+)"
+)
+# Redact secrets/PII from CI annotations and stderr (never echo matches raw).
+REDACT_PATTERNS = (
+    (re.compile(r"(?i)https?://claude\.ai/[^\s)\]>\"']+"), "[REDACTED_AI_URL]"),
+    (re.compile(r"(?i)https?://(?:chatgpt\.com|chat\.openai\.com)/[^\s)\]>\"']+"), "[REDACTED_AI_URL]"),
+    (re.compile(r"(?i)https?://cursor\.com/agents/[^\s)\]>\"']+"), "[REDACTED_AI_URL]"),
+    (re.compile(r"(?i)\b(?:chan|cmsg)_[A-Za-z0-9]{8,}\b"), "[REDACTED_SESSION_ID]"),
+    (re.compile(r"(?i)\b[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}\b"), "[REDACTED_EMAIL]"),
+    (re.compile(r"(?i)/Users/[A-Za-z0-9._-]+"), "[REDACTED_LOCAL_PATH]"),
+    (re.compile(r"(?i)/home/[A-Za-z0-9._-]+"), "[REDACTED_LOCAL_PATH]"),
+    (re.compile(r"(?i)[A-Z]:\\Users\\[A-Za-z0-9._-]+"), "[REDACTED_LOCAL_PATH]"),
+)
 AUTOMATED_PR_SECTION_RES = (
     re.compile(
         r"<!--\s*This is an auto-generated description by cubic\.\s*-->"
@@ -290,13 +320,23 @@ def read_bounded_input_file(path_str: str, label: str, findings: list[Finding]) 
     return resolved.read_text(encoding="utf-8", errors="replace")
 
 
+def redact_for_log(text: str) -> str:
+    """Redact private URLs, session ids, emails, and home paths from CI output."""
+    out = text
+    for pattern, replacement in REDACT_PATTERNS:
+        out = pattern.sub(replacement, out)
+    return out
+
+
 def report(findings: list[Finding], severity: str, msg: str) -> None:
-    line = f"{severity}: {msg}"
+    safe = redact_for_log(msg)
+    line = f"{severity}: {safe}"
     print(line, file=sys.stderr)
     if os.environ.get("ATTRIBUTION_CI_ANNOTATE") == "1":
         ann = "error" if severity == SEVERITY_FAIL else "warning"
-        print(f"::{ann}::{msg}", file=sys.stderr)
-    findings.append(Finding(severity, msg))
+        # GitHub annotations must not echo private session material.
+        print(f"::{ann}::{safe}", file=sys.stderr)
+    findings.append(Finding(severity, safe))
 
 
 def strip_automated_pr_sections(text: str) -> str:
@@ -305,6 +345,48 @@ def strip_automated_pr_sections(text: str) -> str:
     for pattern in AUTOMATED_PR_SECTION_RES:
         out = pattern.sub("", out)
     return out
+
+
+def scan_private_session_disclosures(
+    findings: list[Finding], label: str, text: str
+) -> None:
+    """FAIL on confirmed private AI session / platform attribution leaks.
+
+    Technical mentions of Claude, Cursor, Copilot, Codex, ChatGPT, or Grok
+    without session URLs, thread ids, or auto Requested-by blocks remain PASS.
+    """
+    if PRIVATE_SESSION_HTML_ATTR_RE.search(text):
+        report(
+            findings,
+            SEVERITY_FAIL,
+            f"{label}: hidden HTML AI project attribution comment discloses "
+            "private session metadata.",
+        )
+    if PRIVATE_REQUESTED_BY_RE.search(text):
+        report(
+            findings,
+            SEVERITY_FAIL,
+            f"{label}: auto 'Requested by' line with a private AI project "
+            "thread link is prohibited.",
+        )
+    if PRIVATE_AI_SESSION_URL_RE.search(text):
+        report(
+            findings,
+            SEVERITY_FAIL,
+            f"{label}: private AI session or project URL is prohibited.",
+        )
+    if PRIVATE_SESSION_TOKEN_RE.search(text):
+        report(
+            findings,
+            SEVERITY_FAIL,
+            f"{label}: private AI session or thread identifier is prohibited.",
+        )
+    if LOCAL_HOME_PATH_RE.search(text):
+        report(
+            findings,
+            SEVERITY_FAIL,
+            f"{label}: local home-directory path is prohibited in contribution text.",
+        )
 
 
 def _reject_email(
@@ -343,8 +425,12 @@ def scan_text(
     *,
     allow_ai_author_email: bool = False,
     privacy_text: str | None = None,
+    scan_private_sessions: bool = True,
 ) -> None:
     privacy_source = privacy_text if privacy_text is not None else text
+    if scan_private_sessions:
+        # Private session checks always use the full privacy source.
+        scan_private_session_disclosures(findings, label, privacy_source)
     if GENERATED_LINE_RE.search(text):
         report(
             findings,
@@ -378,6 +464,7 @@ def scan_pr_text(findings: list[Finding], label: str, text: str) -> None:
             f"{label}: agent automation marker in contributor text is discouraged.",
         )
     # Editorial signatures may ignore stripped bot blocks; privacy must not.
+    # Private session URLs in bot footers still FAIL: they are public on the PR.
     scan_text(findings, label, contributor, privacy_text=text)
 
 
@@ -770,13 +857,27 @@ def scan_commits(
         scan_text(findings, f"commit {short} message", body)
 
 
-def _exemption_flags_for_path(path: str) -> tuple[bool, bool]:
+def _exemption_flags_for_path(path: str) -> tuple[bool, bool, bool]:
+    """Return (skip_signatures, skip_policy_emails, skip_private_session_literals).
+
+    Policy docs and the scanner itself embed example tokens; do not FAIL those
+    paths for documenting the ban. PR title/body/comments are never exempt.
+    """
     if path == ".github/scripts/check-agent-attribution.selftest.sh":
-        return True, False
+        return True, False, True
     if path == ".github/scripts/check-agent-attribution.py":
         # Scanner source embeds forbidden phrases inside regex literals.
-        return True, True
-    return False, False
+        return True, True, True
+    if path in {
+        "AGENTS.md",
+        "CLAUDE.md",
+        "docs/10_dev/agents-and-automation.md",
+        ".github/pull_request_template.md",
+        ".github/copilot-instructions.md",
+        ".claude/settings.json",
+    }:
+        return False, False, True
+    return False, False, False
 
 
 class _DiffPatchParser:
@@ -787,12 +888,14 @@ class _DiffPatchParser:
         self.in_hunk = False
         self.skip_signatures = False
         self.skip_policy_emails = False
+        self.skip_private_sessions = False
 
     def on_diff_git(self) -> None:
         self.in_file = True
         self.in_hunk = False
         self.skip_signatures = False
         self.skip_policy_emails = False
+        self.skip_private_sessions = False
 
     def on_binary(self) -> None:
         self.in_file = False
@@ -800,7 +903,11 @@ class _DiffPatchParser:
 
     def on_header_line(self, line: str) -> None:
         if line.startswith("+++ b/"):
-            self.skip_signatures, self.skip_policy_emails = _exemption_flags_for_path(line[6:])
+            (
+                self.skip_signatures,
+                self.skip_policy_emails,
+                self.skip_private_sessions,
+            ) = _exemption_flags_for_path(line[6:])
             return
         if line.startswith("@@"):
             self.in_hunk = True
@@ -809,7 +916,11 @@ class _DiffPatchParser:
         if not line.startswith("+"):
             return
         _scan_added_diff_line(
-            findings, line[1:], self.skip_signatures, self.skip_policy_emails
+            findings,
+            line[1:],
+            self.skip_signatures,
+            self.skip_policy_emails,
+            self.skip_private_sessions,
         )
 
 
@@ -831,7 +942,11 @@ def _scan_diff_patch(findings: list[Finding], patch: str) -> None:
 
 
 def _scan_added_diff_line(
-    findings: list[Finding], payload: str, skip_signatures: bool, skip_policy_emails: bool
+    findings: list[Finding],
+    payload: str,
+    skip_signatures: bool,
+    skip_policy_emails: bool,
+    skip_private_sessions: bool = False,
 ) -> None:
     if PROCESS_COMMENT_RE.search("+" + payload):
         report(
@@ -866,8 +981,15 @@ def _scan_added_diff_line(
             )
         if not skip_signatures:
             _scan_trailers(findings, "added diff line", payload)
+        if not skip_private_sessions:
+            scan_private_session_disclosures(findings, "added diff line", payload)
         return
-    scan_text(findings, "added diff line", payload)
+    scan_text(
+        findings,
+        "added diff line",
+        payload,
+        scan_private_sessions=not skip_private_sessions,
+    )
 
 
 def scan_diff(findings: list[Finding], from_sha: str, to_sha: str) -> None:

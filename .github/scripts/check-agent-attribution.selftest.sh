@@ -551,4 +551,61 @@ else:
 print("gh_api validation ok")
 PY
 
+# Private AI session / platform attribution disclosures (FAIL).
+cat >"$TMP/pr-claude-projects.md" <<'EOF'
+<!-- claude-projects-attribution: {"github_login":"example"} -->
+_Requested by **Example** · [project thread](https://claude.ai/code/project/chan_0123456789ABCDEF?thread=cmsg_0123456789ABCDEFGH)_
+
+## Summary
+Technical change only.
+EOF
+expect_fail "Claude Projects attribution HTML and Requested-by thread" --pr-body "$TMP/pr-claude-projects.md"
+
+cat >"$TMP/pr-chatgpt-session.md" <<'EOF'
+## Summary
+See the discussion at https://chatgpt.com/c/01234567-89ab-cdef-0123-456789abcdef
+EOF
+expect_fail "ChatGPT private chat URL in PR body" --pr-body "$TMP/pr-chatgpt-session.md"
+
+cat >"$TMP/pr-cursor-agent-url.md" <<'EOF'
+## Summary
+Cloud run: https://cursor.com/agents/bc-01234567-89ab-cdef-0123-456789abcdef
+EOF
+expect_fail "Cursor agent session URL in PR body" --pr-body "$TMP/pr-cursor-agent-url.md"
+
+cat >"$TMP/pr-local-path.md" <<'EOF'
+## Validation
+Built from /Users/example/src/Envy
+EOF
+expect_fail "local home path in PR body" --pr-body "$TMP/pr-local-path.md"
+
+cat >"$TMP/pr-tool-mention-ok.md" <<'EOF'
+## Summary
+Clarify Copilot review classification and Cursor Cloud Agent draft rules.
+Technical mentions of Claude, Codex, ChatGPT, and Grok are allowed.
+EOF
+expect_pass "technical AI tool names without session material" --pr-body "$TMP/pr-tool-mention-ok.md"
+
+"${PYTHON:-python3}" - "$ROOT/.github/scripts/check-agent-attribution.py" <<'PY'
+import importlib.util
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("authscan_redact", path)
+mod = importlib.util.module_from_spec(spec)
+sys.modules["authscan_redact"] = mod
+spec.loader.exec_module(mod)
+raw = (
+    "leak https://claude.ai/code/project/chan_0123456789ABCDEF "
+    "and user@evil.example plus /Users/secret/proj"
+)
+red = mod.redact_for_log(raw)
+assert "claude.ai/code/project" not in red.lower(), red
+assert "chan_0123456789ABCDEF" not in red, red
+assert "user@evil.example" not in red, red
+assert "/Users/secret" not in red, red
+assert "[REDACTED_AI_URL]" in red and "[REDACTED_EMAIL]" in red, red
+print("redaction helper ok")
+PY
+
 echo "check-agent-attribution.selftest passed"
