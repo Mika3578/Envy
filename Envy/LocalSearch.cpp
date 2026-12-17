@@ -40,6 +40,7 @@
 #include "G1Packet.h"
 #include "G2Packet.h"
 #include "DCPacket.h"
+#include "DcNmdcText.h"
 #include "HostCache.h"
 #include "BTClients.h"
 
@@ -734,22 +735,39 @@ void CLocalSearch::AddHitDC(CDCPacket* pPacket, CSchemaMap& /*pSchemas*/, CLibra
 
 	CBuffer pAnswer;
 	pAnswer.Add( _P("$SR ") );
-	pAnswer.Print(m_pSearch->m_sMyNick, nCodePage);
+	// Encode via EncodeNmdcText so WC_NO_BEST_FIT and DBCS '|' sanitization apply.
+	{
+		const std::string sNick = EncodeNmdcText(m_pSearch->m_sMyNick, nCodePage);
+		pAnswer.Add(sNick.c_str(), sNick.size());
+	}
 	pAnswer.Add( _P(" ") );
-	pAnswer.Print(pFile->m_sName, nCodePage);
+	{
+		const std::string sName = EncodeNmdcText(pFile->m_sName, nCodePage);
+		pAnswer.Add(sName.c_str(), sName.size());
+	}
 	pAnswer.Add( _P("\x05") );
 	CString strSize;
 	strSize.Format( L"%I64u %d/%d", pFile->m_nSize, nFreeSlots, nTotalSlots );
-	pAnswer.Print(strSize); // ASCII digits / separators
+	{
+		const std::string sSize = EncodeNmdcText(strSize, nCodePage); // ASCII digits / separators
+		pAnswer.Add(sSize.c_str(), sSize.size());
+	}
 	pAnswer.Add( _P("\x05") );
-	pAnswer.Print(strHubName, nCodePage);
+	{
+		const std::string sHub = EncodeNmdcText(strHubName, nCodePage);
+		pAnswer.Add(sHub.c_str(), sHub.size());
+	}
 	pAnswer.Add( _P(" (") );
-	pAnswer.Print(HostToString(&m_pSearch->m_pMyHub)); // ASCII host:port
+	{
+		const std::string sHost = EncodeNmdcText(HostToString(&m_pSearch->m_pMyHub), nCodePage); // ASCII host:port
+		pAnswer.Add(sHost.c_str(), sHost.size());
+	}
 	pAnswer.Add( _P(")") );
 	if ( ! m_pSearch->m_bUDP )
 	{
 		pAnswer.Add( _P("\x05") );
-		pAnswer.Print(m_pSearch->m_sUserNick, nCodePage);
+		const std::string sUser = EncodeNmdcText(m_pSearch->m_sUserNick, nCodePage);
+		pAnswer.Add(sUser.c_str(), sUser.size());
 	}
 	pAnswer.Add( _P("|") );
 

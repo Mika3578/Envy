@@ -838,13 +838,19 @@ BOOL CDCClient::OnError(const std::string& strParams)
 	return TRUE;
 }
 
+void CDCClient::WriteNmdcText(const CString& sText)
+{
+	const std::string sBytes = EncodeNmdcText(sText, m_nCodePage);
+	Write(sBytes.c_str(), sBytes.size());
+}
+
 BOOL CDCClient::Greetings()
 {
 	ASSERT( IsValid() );
 	ASSERT( ! m_sNick.IsEmpty() );
 
 	Write( _P("$MyNick ") );
-	Write(m_sNick, m_nCodePage);
+	WriteNmdcText(m_sNick);
 	Write( _P("|") );
 
 	std::string sLock = GenerateLock();
@@ -852,7 +858,7 @@ BOOL CDCClient::Greetings()
 	Write( _P("$Lock ") );
 	Write( sLock.c_str(), sLock.size() );
 	Write( _P(" Pk=" CLIENT_NAME_CHAR "/") );
-	Write( theApp.m_sVersion );
+	WriteNmdcText(theApp.m_sVersion);
 	Write( _P("|") );
 
 	return TRUE;
@@ -941,7 +947,7 @@ BOOL CDCClient::Handshake()
 	CString strDirection;
 	strDirection.Format( L"$Direction %s %i|",
 		( m_pDownloadTransfer ? L"Download" : L"Upload" ), m_nNumber );
-	Write( strDirection );
+	WriteNmdcText(strDirection);
 
 	m_bNumberSent = TRUE;
 
@@ -959,7 +965,7 @@ BOOL CDCClient::Handshake()
 
 BOOL CDCClient::SendCommand(const CString& strSend)
 {
-	Write( strSend );
+	WriteNmdcText(strSend);
 
 	LogOutgoing();
 
