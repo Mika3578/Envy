@@ -1183,7 +1183,7 @@ CString Escape(const CString& strValue)
 // True if [psz, pszEnd) starts with pszEntity without reading past pszEnd.
 static inline bool UnescapeStartsWithEntity(const TCHAR* psz, const TCHAR* pszEnd, LPCTSTR pszEntity, size_t nEntity)
 {
-	return (size_t)( pszEnd - psz ) >= nEntity && _tcsnicmp( psz, pszEntity, nEntity ) == 0;
+	return (size_t)(pszEnd - psz) >= nEntity && _tcsnicmp(psz, pszEntity, nEntity) == 0;
 }
 
 CString Unescape(const TCHAR* __restrict pszXML, int nLength)
@@ -1206,7 +1206,7 @@ CString Unescape(const TCHAR* __restrict pszXML, int nLength)
 		{
 			if ( pszValue != pszOut ) *pszOut++ = ' ';
 			pszXML++;
-			while ( pszXML < pszNull && *pszXML && IsSpace( *pszXML ) && *pszXML != 0xa0 ) pszXML++;
+			while (pszXML < pszNull && *pszXML && IsSpace(*pszXML) && *pszXML != 0xa0) pszXML++;
 			if ( pszXML >= pszNull || ! *pszXML ) break;
 		}
 
@@ -1225,46 +1225,46 @@ CString Unescape(const TCHAR* __restrict pszXML, int nLength)
 				// Decimal numeric character reference, digits only within [pszXML, pszNull).
 				int nChar = 0;
 				const TCHAR* pszDigits = pszXML;
-				for ( ; pszXML < pszNull && *pszXML >= L'0' && *pszXML <= L'9' ; pszXML++ )
+				for (; pszXML < pszNull && *pszXML >= L'0' && *pszXML <= L'9'; pszXML++)
 				{
-					if ( nChar <= 0x10FFFF )
-						nChar = nChar * 10 + ( *pszXML - L'0' );
+					if (nChar <= 0x10FFFF)
+						nChar = nChar * 10 + (*pszXML - L'0');
 				}
 
-				if ( pszXML > pszDigits )
+				if (pszXML > pszDigits)
 				{
 					*pszOut++ = (TCHAR)nChar;
-					while ( pszXML < pszNull && *pszXML && *pszXML != L';' ) pszXML++;
+					while (pszXML < pszNull && *pszXML && *pszXML != L';') pszXML++;
 					if ( pszXML >= pszNull || ! *pszXML ) break;
 					pszXML++;
 				}
 			}
-			else if ( UnescapeStartsWithEntity( pszXML, pszNull, L"quot;", 5 ) )	// Most common
+			else if (UnescapeStartsWithEntity(pszXML, pszNull, L"quot;", 5)) // Most common
 			{
 				*pszOut++ = '\"';
 				pszXML += 5;
 			}
-			else if ( UnescapeStartsWithEntity( pszXML, pszNull, L"apos;", 5 ) )
+			else if (UnescapeStartsWithEntity(pszXML, pszNull, L"apos;", 5))
 			{
 				*pszOut++ = '\'';
 				pszXML += 5;
 			}
-			else if ( UnescapeStartsWithEntity( pszXML, pszNull, L"lt;", 3 ) )
+			else if (UnescapeStartsWithEntity(pszXML, pszNull, L"lt;", 3))
 			{
 				*pszOut++ = '<';
 				pszXML += 3;
 			}
-			else if ( UnescapeStartsWithEntity( pszXML, pszNull, L"gt;", 3 ) )
+			else if (UnescapeStartsWithEntity(pszXML, pszNull, L"gt;", 3))
 			{
 				*pszOut++ = '>';
 				pszXML += 3;
 			}
-			else if ( UnescapeStartsWithEntity( pszXML, pszNull, L"nbsp;", 5 ) )	// Not XML spec, but common from HTML
+			else if (UnescapeStartsWithEntity(pszXML, pszNull, L"nbsp;", 5)) // Not XML spec, but common from HTML
 			{
 				*pszOut++ = ' ';
 				pszXML += 5;
 			}
-			else if ( UnescapeStartsWithEntity( pszXML, pszNull, L"amp;", 4 ) )
+			else if (UnescapeStartsWithEntity(pszXML, pszNull, L"amp;", 4))
 			{
 				*pszOut++ = '&';
 				pszXML += 4;
