@@ -41,13 +41,13 @@ bool test_rejects_traversal_and_separators()
 bool test_build_source_path_default_and_partfilename()
 {
 	const std::wstring sDefault = EDPartBuildSourcePath(
-		L"D:\\emule\\temp", 13, L"001", 3, NULL, 0);
+	    L"D:\\emule\\temp", 13, L"001", 3, NULL, 0);
 	const std::wstring sNamed = EDPartBuildSourcePath(
-		L"D:\\emule\\temp", 13, L"001", 3, L"myfile.part", 11);
+	    L"D:\\emule\\temp", 13, L"001", 3, L"myfile.part", 11);
 	const std::wstring sBad = EDPartBuildSourcePath(
-		L"D:\\emule\\temp", 13, L"001", 3, L"..\\..\\Windows\\x.part", 20);
+	    L"D:\\emule\\temp", 13, L"001", 3, L"..\\..\\Windows\\x.part", 20);
 	const std::wstring sAbs = EDPartBuildSourcePath(
-		L"D:\\emule\\temp", 13, L"001", 3, L"C:\\Windows\\x.part", 17);
+	    L"D:\\emule\\temp", 13, L"001", 3, L"C:\\Windows\\x.part", 17);
 	return sDefault == L"D:\\emule\\temp\\001.part" &&
 	       sNamed == L"D:\\emule\\temp\\myfile.part" &&
 	       sBad.empty() && sAbs.empty();

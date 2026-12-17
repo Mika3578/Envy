@@ -618,11 +618,11 @@ bool CDownloadWithTiger::RunMergeFile(LPCTSTR szFilename, BOOL bMergeValidation,
 		while ( ( dwToRead = (DWORD)min( qwLength, (QWORD)nBufferLength ) ) != 0 && pTask->IsThreadEnabled() )
 		{
 			DWORD dwReaded = 0;
-			if ( SUCCEEDED( oSource.Read( pBuf, dwToRead, dwReaded ) ) && dwReaded )
+			if (SUCCEEDED(oSource.Read(pBuf, dwToRead, dwReaded)) && dwReaded)
 			{
 				// A failed write must stop the merge; advancing past it would
 				// leave provisional holes while the task still reports success.
-				if ( ! SubmitData( qwOffset, pBuf, (QWORD)dwReaded ) )
+				if (!SubmitData(qwOffset, pBuf, (QWORD)dwReaded))
 					return false;
 
 				qwOffset += (QWORD)dwReaded;
