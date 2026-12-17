@@ -5,6 +5,13 @@ vcpkg/
 vcpkg_installed/
 **/node_modules/
 .local/
+.local/references/
 .cache/
 .continue/
 compile_commands.json
+
+# Heavy trees — keep out of auto-index / embedding context
+Services/
+ThirdParty/
+Skins/
+Data/
