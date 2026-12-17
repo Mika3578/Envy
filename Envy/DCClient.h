@@ -95,7 +95,7 @@ protected:
 	std::string		GenerateLock() const;				// Generating challenge for this client
 	int				GenerateNumber() const;				// Generating direction number
 	BOOL			Greetings();						// First part of handshaking - Send $MyNick, $Lock
-	void			WriteNmdcText(const CString& sText);	// Queue NMDC text with hub code page + DBCS '|' sanitize
+	void WriteNmdcText(const CString& sText); // Queue NMDC text with hub code page + DBCS '|' sanitize
 	BOOL			CanDownload() const;				// Can Envy start download?
 	BOOL			CanUpload() const;					// Can Envy start upload?
 	void			DetachDownload();					// Close download
