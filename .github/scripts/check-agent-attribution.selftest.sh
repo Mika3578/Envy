@@ -595,14 +595,17 @@ spec = importlib.util.spec_from_file_location("authscan_redact", path)
 mod = importlib.util.module_from_spec(spec)
 sys.modules["authscan_redact"] = mod
 spec.loader.exec_module(mod)
+# Use an allowlisted documentation domain so the selftest source itself does
+# not FAIL authorship-hygiene --diff email scanning (evil.example is not
+# allowlisted; *.example.com is).
 raw = (
     "leak https://claude.ai/code/project/chan_0123456789ABCDEF "
-    "and user@evil.example plus /Users/secret/proj"
+    "and user@evil.example.com plus /Users/secret/proj"
 )
 red = mod.redact_for_log(raw)
 assert "claude.ai/code/project" not in red.lower(), red
 assert "chan_0123456789ABCDEF" not in red, red
-assert "user@evil.example" not in red, red
+assert "user@evil.example.com" not in red, red
 assert "/Users/secret" not in red, red
 assert "[REDACTED_AI_URL]" in red and "[REDACTED_EMAIL]" in red, red
 print("redaction helper ok")
