@@ -88,12 +88,16 @@ int main()
 			"bt_short_incomplete");
 	}
 
-	// Oversized length-prefix (> max) → corrupt.
+	// Oversized length-prefix (> max) → corrupt even with a full body available.
+	// 0x01000000 is kBtPacketLengthMax and is still a legal length.
 	{
-		const std::uint8_t kHuge[] = { 0x01, 0x00, 0x00, 0x00 };
+		const std::uint8_t kHuge[] = { 0x01, 0x00, 0x00, 0x01 };
 		std::uint32_t nLength = 0;
 		Expect(envy::core::framing::BtReadLengthPrefix(kHuge, sizeof(kHuge), nLength), "bt_huge_read");
-		Expect(envy::core::framing::BtFrameIsCorruptOrIncomplete(nLength, 0), "bt_huge_corrupt");
+		Expect(nLength == envy::core::framing::kBtPacketLengthMax + 1u, "bt_huge_value");
+		Expect(!envy::core::framing::BtPacketLengthOk(nLength), "bt_huge_reject_over_max");
+		Expect(envy::core::framing::BtFrameIsCorruptOrIncomplete(nLength, nLength),
+			"bt_huge_corrupt");
 	}
 
 	// ED2K: zero length and buffer shorter than header.
@@ -142,7 +146,7 @@ int main()
 	}
 
 	if (hugeFixture.empty())
-		hugeFixture = { 0x01, 0x00, 0x00, 0x00 };
+		hugeFixture = { 0x01, 0x00, 0x00, 0x01 };
 
 	Expect(ClassifyBtCapture(hugeFixture, bCorrupt), "fixture_huge_classify");
 	Expect(bCorrupt, "fixture_huge_corrupt");
