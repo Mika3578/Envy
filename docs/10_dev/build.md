@@ -134,45 +134,51 @@ representative first-party file and run cppcheck against it to validate
 suppression-list **parsing** (syntax / match on that file); that probe does
 not prove every suppression entry is narrowly scoped.
 
-## 🔧 Secondary Build: CMake (Limited)
+## 🔧 Secondary Build: CMake (portable slice)
+
+Full Windows MFC application authority remains `Visual Studio/Envy.sln`
+(D-015). Root CMake configures the **portable slice** only: `EnvyCore`,
+optional HashLib, and their ctest targets. Do not treat CMake as a full-app
+migration path.
 
 ### Current Status
-- **Supported:** HashLib library only
-- **Missing:** Main application, services, plugins, MFC integration
-- **Use Case:** Library development, cross-platform HashLib usage
+- **Supported via presets:** `EnvyCore` (portable C++20) + optional HashLib
+- **Missing from CMake:** Main MFC application, services, plugins
+- **Use Case:** Portable-core development, Linux cloud agent validation, HashLib
 
 ### Prerequisites
-- **CMake:** 3.20+
-- **Visual Studio 2026:** For MSVC compiler
+- **CMake:** 3.20+ (presets require 3.25+)
+- **Windows MSVC path:** Visual Studio 2026 + vcpkg (`VCPKG_ROOT`)
+- **Portable-core path:** any host C++20 toolchain (g++/clang); no vcpkg
 
-### Build Steps
+### Portable EnvyCore (Linux / any host)
 
-#### Step 1: Configure
 ```bash
-# Create build directory
-mkdir build
-cd build
-
-# Configure for Visual Studio 2026
-cmake .. -G "Visual Studio 18 2026" -A x64
+cmake --preset portable-core-debug
+cmake --build --preset portable-core-debug
+ctest --preset portable-core-debug --output-on-failure
 ```
 
-#### Step 2: Build HashLib
-```bash
-# Build HashLib library
-cmake --build . --config Release --target HashLib
+Optional Ninja: `portable-core-debug-ninja`. Local compiler overrides:
+copy `CMakeUserPresets.json.example` → `CMakeUserPresets.json` (gitignored).
+
+### Windows x64 + EnvyCore (MSVC — maintainer)
+
+```text
+cmake --preset windows-x64-debug
+cmake --build --preset windows-x64-debug
+ctest --preset windows-x64-debug --output-on-failure
 ```
 
-#### Step 3: Optional - Build Tests
-```bash
-# Note: The repository currently contains standalone test programs under `tests/`,
-# but the CMake `add_subdirectory(tests)` hook expects `tests/CMakeLists.txt`,
-# which is not present. BUILD_TESTS is therefore not usable yet.
-```
+Release: `windows-x64-release`. Legacy aliases `x64-debug` / `x64-release`
+still resolve to the windows-x64 presets.
 
-#### Step 4: Verify
-- Check `build/Release/HashLib.dll` (library)
-- Check `build/bin/Release/HashLibTests.exe` (if tests enabled)
+### HashLib-only (Windows-oriented)
+
+```bash
+cmake -S . -B out/build/hashlib -DENVY_BUILD_ENVYCORE=OFF -DENVY_BUILD_HASHLIB=ON
+cmake --build out/build/hashlib --config Release --target HashLib
+```
 
 ## 🔍 Troubleshooting
 

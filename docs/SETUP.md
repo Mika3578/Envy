@@ -24,12 +24,24 @@ cd Envy
 3. Restore NuGet packages if prompted.
 4. Build `Release|x64` (or the platform whose triplet you restored).
 
-### CMake path (limited)
+### CMake path (portable slice only; D-015)
+
+Full app: use `Visual Studio/Envy.sln` above. CMake is for `EnvyCore` / HashLib.
+
 ```bash
-cmake -S . -B build -DBUILD_TESTS=ON
-cmake --build build
-ctest --test-dir build
+# Portable EnvyCore + ctest (Linux cloud agents / any host)
+cmake --preset portable-core-debug
+cmake --build --preset portable-core-debug
+ctest --preset portable-core-debug --output-on-failure
+
+# Windows MSVC + EnvyCore (requires VS 2026 + VCPKG_ROOT)
+cmake --preset windows-x64-debug
+cmake --build --preset windows-x64-debug
+ctest --preset windows-x64-debug --output-on-failure
 ```
+
+Optional local overrides: copy `CMakeUserPresets.json.example` to
+`CMakeUserPresets.json` (gitignored).
 
 ## Runtime Assets
 The app expects data/resources from repository folders such as `Data/`, `Languages/`, `Skins/`, and service DLL outputs. Visual Studio post-build steps copy selected assets (e.g., `Vendors.xml`) into output directories.

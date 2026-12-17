@@ -21,11 +21,11 @@ Canonical companions:
 | --- | --- |
 | Product | Windows-native MFC monolith (`Envy/`) |
 | Authoritative build | `Visual Studio/Envy.sln` (MSVC `v145`, Win32 + x64) |
-| CMake | Partial / non-authoritative (`CMakeLists.txt`, `CMakePresets.json`); HashLib + selected tests |
+| CMake | Partial / non-authoritative (`CMakeLists.txt`, `CMakePresets.json`); portable `EnvyCore` presets + optional HashLib/tests (D-015) |
 | vcpkg | `supports: windows & (x86 \| x64 \| arm64)` — Windows-only today |
 | CI | GitHub Actions on Windows: x64 + Win32 Release (and Debug on `develop`) |
-| Headless / EnvyCore | Not extracted; planned under #161 |
-| Protocol test seam | Planned under #91 (parsers/state machines without MFC windows) |
+| Headless / EnvyCore | Scaffold static library + lifecycle/version + framing predicates under CMake (`EnvyCore/`); headless/API still planned under #161 |
+| Protocol test seam | First framing predicates + ctest harness present (`packet_framing.hpp`); broader parser extraction still #91 |
 | IPv6 | Helpers exist; core connection path still IPv4-centric (#89, `docs/ipv6/`) |
 | Remote/Web | Limited HTML control surface on the P2P HTTP port; not a portable headless API (`docs/20_arch/remote-api.md`) |
 
