@@ -487,7 +487,13 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		ASSERT(pExisting != NULL);
 
 		// Install a usable hashset when the existing download still needs one.
-		// Do not rewrite name, pause state, priority, sources, or group links.
+		// Do not rewrite name, priority, sources, or group links. Temporarily
+		// pause an active download so live transfers cannot fill the same holes
+		// while MergeFile snapshots empty ranges (restore after queueing).
+		const bool bWasUserPaused = pExisting->IsPaused(true);
+		if (!pExisting->IsPaused())
+			pExisting->Pause(FALSE);
+
 		BYTE* pHashset = NULL;
 		DWORD nHashset = 0;
 		if (pExisting->NeedHashset())
@@ -497,6 +503,8 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 			{
 				if (pHashset)
 					GlobalFree(pHashset);
+				if (!bWasUserPaused)
+					pExisting->Resume();
 				return FALSE;
 			}
 			if (pHashset)
@@ -508,13 +516,21 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 		// Persist hashset / metadata changes before queueing the async merge.
 		if (!pExisting->Save())
+		{
+			if (!bWasUserPaused)
+				pExisting->Resume();
 			return FALSE;
+		}
 
 		Message(IDS_ED2K_EPI_COPY_START, (LPCTSTR)strPath, (LPCTSTR)pExisting->m_sPath);
 
 		// RunMergeFile intersects destination empty ranges with source-present
-		// bytes (gaps erased). SubmitData failures fail the merge task (Phase 3).
+		// bytes (gaps erased). SubmitData failures fail the merge task unless
+		// the destination hole was filled concurrently (see RunMergeFile).
 		pExisting->MergeFile(strPath, bMergeValidation, &oGaps);
+
+		if (!bWasUserPaused)
+			pExisting->Resume();
 
 		Message(IDS_ED2K_EPI_MERGED,
 		        Settings.SmartVolume(pExisting->GetVolumeRemaining()));
