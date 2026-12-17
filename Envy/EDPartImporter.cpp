@@ -488,10 +488,12 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 		// Install a usable hashset when the existing download still needs one.
 		// Do not rewrite name, priority, sources, or group links. Temporarily
-		// pause an active download so live transfers cannot fill the same holes
-		// while MergeFile snapshots empty ranges (restore after queueing).
-		const bool bWasUserPaused = pExisting->IsPaused(true);
-		if (!pExisting->IsPaused())
+		// pause an *active* download so live transfers cannot fill the same
+		// holes while MergeFile snapshots empty ranges. Record effective pause
+		// (user pause, PauseAll, or disk/file temp-pause) so Resume only undoes
+		// a pause we introduced — never clears PauseAll / I/O halt state.
+		const bool bWasPaused = pExisting->IsPaused();
+		if (!bWasPaused)
 			pExisting->Pause(FALSE);
 
 		BYTE* pHashset = NULL;
@@ -503,7 +505,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 			{
 				if (pHashset)
 					GlobalFree(pHashset);
-				if (!bWasUserPaused)
+				if (!bWasPaused)
 					pExisting->Resume();
 				return FALSE;
 			}
@@ -517,7 +519,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		// Persist hashset / metadata changes before queueing the async merge.
 		if (!pExisting->Save())
 		{
-			if (!bWasUserPaused)
+			if (!bWasPaused)
 				pExisting->Resume();
 			return FALSE;
 		}
@@ -529,7 +531,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		// the destination hole was filled concurrently (see RunMergeFile).
 		pExisting->MergeFile(strPath, bMergeValidation, &oGaps);
 
-		if (!bWasUserPaused)
+		if (!bWasPaused)
 			pExisting->Resume();
 
 		Message(IDS_ED2K_EPI_MERGED,
