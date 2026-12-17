@@ -85,24 +85,28 @@ BOOL EDPartNormalizeExistingPath(LPCTSTR pszPath, BOOL bDirectory, CString& strO
 	return !strOut.IsEmpty();
 }
 
-// Resolve to a full path and require the candidate to stay under the import folder.
+// Lexical pre-open check: GetFullPathName for folder and file alike. Do not mix
+// that with GetFinalPathNameByHandle here - a junctioned/subst import folder
+// would expand while the still-unopened .part path would not, causing false
+// rejects. Reparse escape is enforced after open in EDPartFinalPathUnderFolder.
 BOOL EDPartResolvedPathUnderFolder(LPCTSTR pszFolder, CString& strPath)
 {
-	CString strFolderFull;
-	if (!EDPartNormalizeExistingPath(pszFolder, TRUE, strFolderFull))
+	TCHAR szFolderFull[MAX_PATH];
+	TCHAR szPathFull[MAX_PATH];
+
+	const DWORD nFolder = GetFullPathName(pszFolder, MAX_PATH, szFolderFull, NULL);
+	if (nFolder == 0 || nFolder >= MAX_PATH)
 		return FALSE;
 
-	TCHAR szPathFull[MAX_PATH];
 	const DWORD nPath = GetFullPathName(strPath, MAX_PATH, szPathFull, NULL);
 	if (nPath == 0 || nPath >= MAX_PATH)
 		return FALSE;
 
-	const CString strPathFull(szPathFull);
-	if (!EDPartPathIsUnderFolder(strFolderFull, static_cast<size_t>(strFolderFull.GetLength()),
-	                             strPathFull, static_cast<size_t>(strPathFull.GetLength())))
+	if (!EDPartPathIsUnderFolder(szFolderFull, _tcslen(szFolderFull),
+	                             szPathFull, _tcslen(szPathFull)))
 		return FALSE;
 
-	strPath = strPathFull;
+	strPath = szPathFull;
 	return TRUE;
 }
 
