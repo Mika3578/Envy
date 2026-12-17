@@ -1222,7 +1222,7 @@ CString Unescape(const TCHAR* __restrict pszXML, int nLength)
 				pszXML++;
 				if ( pszXML >= pszNull || ! *pszXML || ! _istdigit( *pszXML ) ) break;
 
-				// Decimal numeric character reference, digits only within [pszXML, pszNull).
+				// Decimal NCR: require ';' immediately after the digits (scanf %i; semantics).
 				int nChar = 0;
 				const TCHAR* pszDigits = pszXML;
 				for (; pszXML < pszNull && *pszXML >= L'0' && *pszXML <= L'9'; pszXML++)
@@ -1231,12 +1231,16 @@ CString Unescape(const TCHAR* __restrict pszXML, int nLength)
 						nChar = nChar * 10 + (*pszXML - L'0');
 				}
 
-				if (pszXML > pszDigits)
+				if (pszXML > pszDigits && pszXML < pszNull && *pszXML == L';')
 				{
 					*pszOut++ = (TCHAR)nChar;
-					while (pszXML < pszNull && *pszXML && *pszXML != L';') pszXML++;
-					if ( pszXML >= pszNull || ! *pszXML ) break;
 					pszXML++;
+				}
+				else
+				{
+					// Not a well-formed NCR: keep '&' and reprocess from '#'.
+					*pszOut++ = L'&';
+					pszXML = pszDigits - 1;
 				}
 			}
 			else if (UnescapeStartsWithEntity(pszXML, pszNull, L"quot;", 5)) // Most common

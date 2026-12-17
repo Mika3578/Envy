@@ -99,9 +99,12 @@ static bool test_native_xml_unescape_stays_within_length()
 	const CString sBounded = Unescape(sJoined, 4);
 	const CString sFull = Unescape(sJoined, -1);
 	const CString sNum = Unescape(L"&#65;", -1);
-	const CString sTruncNum = Unescape(L"&#65;Y", 4); // "&#65" without ';'
+	// Truncated span "&#65" has no ';': keep literal, do not invent an NCR.
+	const CString sTruncNum = Unescape(L"&#65;Y", 4);
+	// Digits followed by non-';' must not skip ahead to a later semicolon.
+	const CString sConcat = Unescape(L"&#65amp;", -1);
 	return sBounded == L"a&am" && sFull == L"a&X" && sNum == L"A" &&
-	       sTruncNum == L"A";
+	       sTruncNum == L"&#65" && sConcat == L"&#65amp;";
 }
 
 struct TestSocket
