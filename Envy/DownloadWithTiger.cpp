@@ -620,14 +620,17 @@ bool CDownloadWithTiger::RunMergeFile(LPCTSTR szFilename, BOOL bMergeValidation,
 			DWORD dwReaded = 0;
 			if ( SUCCEEDED( oSource.Read( pBuf, dwToRead, dwReaded ) ) && dwReaded )
 			{
-				SubmitData( qwOffset, pBuf, (QWORD)dwReaded );
+				// A failed write must stop the merge; advancing past it would
+				// leave provisional holes while the task still reports success.
+				if ( ! SubmitData( qwOffset, pBuf, (QWORD)dwReaded ) )
+					return false;
 
 				qwOffset += (QWORD)dwReaded;
 				qwLength -= (QWORD)dwReaded;
 			}
 			else
 			{
-				// File error or end of file. Non-Fatal
+				// File error or end of file. Non-Fatal for this fragment only.
 				break;
 			}
 		}
