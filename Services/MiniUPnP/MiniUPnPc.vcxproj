@@ -210,10 +210,16 @@
     <ClInclude Include="upnpdev.h" />
     <ClInclude Include="upnperrors.h" />
     <ClInclude Include="upnpreplyparse.h" />
+    <ClInclude Include="addr_is_reserved.h" />
+    <ClInclude Include="codelength.h" />
+    <ClInclude Include="miniupnpc_socketdef.h" />
+    <ClInclude Include="miniwget_private.h" />
+    <ClInclude Include="win32_snprintf.h" />
     <ClInclude Include="Resource.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dlldata.c" />
+    <ClCompile Include="addr_is_reserved.c" />
     <ClCompile Include="connecthostport.c" />
     <ClCompile Include="igd_desc_parse.c" />
     <ClCompile Include="minisoap.c" />
@@ -224,7 +230,7 @@
     <ClCompile Include="portlistingparse.c" />
     <ClCompile Include="receivedata.c" />
     <ClCompile Include="upnpcommands.c" />
-    <ClInclude Include="upnpdev.c" />
+    <ClCompile Include="upnpdev.c" />
     <ClCompile Include="upnperrors.c" />
     <ClCompile Include="upnpreplyparse.c" />
   </ItemGroup>
