@@ -452,4 +452,6 @@ the PR and ignored `.local/DEV_TRACKER.md`; summarize strategic blockers in
 ## Related
 
 - [Guide](guide.md) · [Build](build.md) · [Status](status.md) · [AI Coding Guide](ai-coding-guide.md)
+  (anti-4D, survey-before-add, Evidence @ SHA, optional private research root)
+- Skill: [`.github/skills/agent-workflow/SKILL.md`](../../.github/skills/agent-workflow/SKILL.md)
 - [GitHub Issues](https://github.com/Mika3578/Envy/issues) · [Discussions](https://github.com/Mika3578/Envy/discussions)
