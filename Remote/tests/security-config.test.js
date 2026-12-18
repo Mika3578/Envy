@@ -3,11 +3,27 @@ const path = require('path');
 const vm = require('vm');
 const { JSDOM } = require('jsdom');
 
-function loadSecurityContext() {
-  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: 'https://localhost/remote/home' });
+function loadSecurityContext(pageUrl = 'https://localhost/remote/home') {
+  const cookieWrites = [];
+  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: pageUrl });
+  const document = dom.window.document;
+  const cookieDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(document), 'cookie')
+    || Object.getOwnPropertyDescriptor(document, 'cookie');
+  Object.defineProperty(document, 'cookie', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return cookieDesc.get.call(document);
+    },
+    set(value) {
+      cookieWrites.push(String(value));
+      cookieDesc.set.call(document, value);
+    }
+  });
   const context = vm.createContext({
     window: dom.window,
-    document: dom.window.document,
+    document,
+    location: dom.window.location,
     console,
     URL,
     setInterval: () => 1,
@@ -20,6 +36,7 @@ function loadSecurityContext() {
     fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }),
     Buffer
   });
+  context.__cookieWrites = cookieWrites;
 
   context.window.crypto = global.crypto;
   context.window.fetch = context.fetch;
@@ -57,5 +74,62 @@ describe('security-config', () => {
     const ctx = loadSecurityContext();
     const csp = ctx.window.EnvySecurity.generateCSP();
     expect(csp).not.toContain("'unsafe-inline'");
+  });
+
+  function latestSessionCookieWrite(ctx) {
+    const writes = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
+    expect(writes.length).toBeGreaterThan(0);
+    return writes[writes.length - 1];
+  }
+
+  test('HTTPS session cookie write includes Secure and SameSite, not HttpOnly', () => {
+    const ctx = loadSecurityContext('https://localhost/remote/home');
+    ctx.window.EnvySecurity.initializeSession();
+    const write = latestSessionCookieWrite(ctx);
+    expect(write).toMatch(/;\s*Secure(?:\s|;|$)/i);
+    expect(write).toMatch(/SameSite=strict/i);
+    expect(write).not.toMatch(/HttpOnly/i);
+  });
+
+  test('HTTP session id uses sessionStorage, not a live clear-text cookie', () => {
+    const ctx = loadSecurityContext('http://127.0.0.1/remote/home');
+    ctx.window.EnvySecurity.initializeSession();
+    const cookieWrites = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
+    expect(cookieWrites).toHaveLength(0);
+    const stored = ctx.window.sessionStorage.getItem('envy_session_id');
+    expect(stored).toBeTruthy();
+    expect(stored).toMatch(/^[0-9a-f]+$/i);
+  });
+
+  test('HTTP migrates a leftover envy_session_id cookie into sessionStorage without writing cookies', () => {
+    const ctx = loadSecurityContext('http://127.0.0.1/remote/home');
+    ctx.window.sessionStorage.clear();
+    ctx.document.cookie = 'envy_session_id=deadbeefcafebabe; path=/';
+    ctx.__cookieWrites.length = 0;
+    ctx.window.EnvySecurity.initializeSession();
+    expect(ctx.window.sessionStorage.getItem('envy_session_id')).toBe('deadbeefcafebabe');
+    const cookieWrites = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
+    expect(cookieWrites).toHaveLength(0);
+  });
+
+  test('HTTPS logout cookie write includes Secure so the session cookie is cleared', () => {
+    const ctx = loadSecurityContext('https://localhost/remote/home');
+    ctx.window.EnvySecurity.initializeSession();
+    ctx.__cookieWrites.length = 0;
+    ctx.window.EnvySecurity.logout();
+    const write = latestSessionCookieWrite(ctx);
+    expect(write).toMatch(/max-age=0/i);
+    expect(write).toMatch(/;\s*Secure(?:\s|;|$)/i);
+  });
+
+  test('HTTP logout clears sessionStorage and does not write a session cookie', () => {
+    const ctx = loadSecurityContext('http://127.0.0.1/remote/home');
+    ctx.window.EnvySecurity.initializeSession();
+    expect(ctx.window.sessionStorage.getItem('envy_session_id')).toBeTruthy();
+    ctx.__cookieWrites.length = 0;
+    ctx.window.EnvySecurity.logout();
+    const cookieWrites = ctx.__cookieWrites.filter((w) => w.startsWith('envy_session_id='));
+    expect(cookieWrites).toHaveLength(0);
+    expect(ctx.window.sessionStorage.getItem('envy_session_id')).toBeNull();
   });
 });
