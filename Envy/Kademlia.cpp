@@ -1493,9 +1493,10 @@ void CKademlia::DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCan
 	{
 		// No Datagrams/CEDPacket caller holds m_pKadSection before OnPacket.
 		// Holding it here means a handler forgot to release before delivery.
-		static DWORD s_tLastDropLog = 0;
-		const DWORD tNow = GetTickCount();
-		if (KadShouldLogSourceDeliveryDrop(true, tNow, s_tLastDropLog))
+		// unsigned (not DWORD): KadShouldLogSourceDeliveryDrop takes unsigned&;
+		// on MSVC DWORD is unsigned long and will not bind to unsigned&.
+		static unsigned s_tLastDropLog = 0;
+		if (KadShouldLogSourceDeliveryDrop(true, GetTickCount(), s_tLastDropLog))
 		{
 			theApp.Message(MSG_DEBUG,
 			               L"Kad2: Dropped SEARCH_RES source delivery while m_pKadSection held");
