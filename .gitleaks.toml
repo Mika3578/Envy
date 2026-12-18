@@ -17,4 +17,8 @@ paths = [
   # Translation catalogs - long ID/hash-like strings are msgid keys, not
   # secrets.
   '''Languages/.*\.po''',
+
+  # Local development workspace (gitignored). Never commit; allowlist so a
+  # stray scan of machine-local notes/clones does not fail CI noise paths.
+  '''\.local/.*''',
 ]
