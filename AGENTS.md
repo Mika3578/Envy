@@ -211,8 +211,12 @@ Branch model:
     `docs/10_dev/agents-and-automation.md` (Authorship hygiene policy).
     - **FAIL (blocking):** personal/non-allowlisted emails in contribution
       metadata or added text; forged or mismatched bot identities; malicious
-      or unreadable critical scanner inputs. Do not weaken these for merge
-      convenience.
+      or unreadable critical scanner inputs; **private AI session disclosures**
+      in PR title/body/comments or commit messages (hidden HTML project
+      attribution comments, auto `Requested by … project thread` lines,
+      private Claude/ChatGPT/Cursor session or project URLs, opaque session
+      or thread identifiers, and local home-directory paths). Do not weaken
+      these for merge convenience.
     - **WARN (non-blocking):** unsigned commits when signatures are optional;
       unverifiable signatures; plausible automation without strong provenance;
       AI promotional signatures (`Generated with …`); AI `Co-authored-by`
@@ -222,14 +226,23 @@ Branch model:
       established provenance (allowlisted GitHub App `{id}+{login}[bot]@users.noreply.github.com`,
       or allowlisted runners when GitHub links the commit author to the
       expected runner login and reports a verified signature); technical mentions of Cursor, Copilot,
-      CodeRabbit, Codex, and similar tools in titles/docs; recognized bot
-      review/summary blocks on the PR conversation.
+      CodeRabbit, Codex, Claude, ChatGPT, Grok, and similar tools in titles/docs
+      when they name a product or workflow without session URLs or personal
+      identifiers; recognized bot review/summary blocks on the PR conversation.
     - **Do not** add `Co-authored-by` trailers for AI assistants, agents,
-      Cursor, Copilot, Codex, Claude, ChatGPT, OpenAI, Anthropic, or other
+      Cursor, Copilot, Codex, Claude, ChatGPT, OpenAI, Anthropic, Grok, or other
       tools. Those tools are not Git co-authors. Do not add `Generated-by`,
       `Generated with`, `Created with`, `AI-generated`, or equivalent
       advertising signatures to commits or contributor-authored PR text
       (CI warns; privacy/forgery remains FAIL).
+    - **Do not** publish personal display names via auto `Requested by`
+      lines, private AI project/thread/session URLs, hidden HTML attribution
+      markers from cloud AI products, or local absolute home paths in PR
+      text. Local Claude Code `attribution.commit` / `attribution.pr` empty
+      strings do **not** disable Claude Projects / cloud session injection;
+      set `attribution.sessionUrl` to `false` in committed
+      `.claude/settings.json` and strip reinjected footers after PR create.
+      Repository policy and CI override vendor defaults.
     - GitHub bot comments, reviews, and auto-generated summary blocks
       (CodeRabbit, Cubic, Amazon Q, Sonar, Copilot summaries, and similar)
       are allowed on the PR conversation. The authorship scanner may ignore

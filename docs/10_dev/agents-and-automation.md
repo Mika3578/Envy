@@ -342,9 +342,27 @@ Canonical CI entry points:
 
 | Level | CI effect | Typical causes |
 | --- | --- | --- |
-| **FAIL** | Job fails | Personal/non-allowlisted email; bot display name that does not match its noreply login; `[bot]` identity outside the trusted allowlist, or an AI-tool name on a non-noreply mailbox; unreadable critical inputs / path traversal |
+| **FAIL** | Job fails | Personal/non-allowlisted email; bot display name that does not match its noreply login; `[bot]` identity outside the trusted allowlist, or an AI-tool name on a non-noreply mailbox; unreadable critical inputs / path traversal; **private AI session disclosures** (hidden HTML project attribution comments, auto `Requested by … project thread` lines, private Claude/ChatGPT/Cursor session or project URLs, opaque session/thread identifiers, local home-directory paths) |
 | **WARN** | Job succeeds with `::warning::` annotations | Unsigned or unverifiable commit when signatures are optional; trusted runner without verified signature; unknown automation noreply; AI-tool display name on a human GitHub noreply (for example a person named Claude); AI promotional signatures; AI `Co-authored-by`; process-only comments |
-| **PASS** | Clean success | Human GitHub noreply; allowlisted GitHub App bot noreply; verified allowlisted runner; technical tool names in titles/docs; recognized bot summary blocks |
+| **PASS** | Clean success | Human GitHub noreply; allowlisted GitHub App bot noreply; verified allowlisted runner; technical tool names in titles/docs (without session URLs); recognized bot summary blocks |
+
+### Private AI session disclosures
+
+Cloud AI products may inject attribution that local empty `attribution.pr`
+settings do not suppress. Confirmed example: Claude Projects / cloud thread
+prompts historically require a hidden HTML attribution comment and a
+`Requested by …` line with a private project-thread URL. Those belong in no
+public PR body. Committed `.claude/settings.json` sets empty commit/PR
+attribution text and `sessionUrl: false` for Claude Code CLI/Desktop when that
+file is loaded; it does **not** rewrite Claude Projects system prompts.
+
+The authorship scanner **FAIL**s on those structured leaks in PR title/body,
+human review comments, and commit messages. CI annotations and scanner stderr
+**redact** matched URLs, session identifiers, emails, and home paths so logs do
+not amplify the leak. The workflow trigger includes `edited`, so cleaning a PR
+description re-runs the check without a new commit. Policy docs and the scanner
+source may mention the ban without failing their own diffs; PR bodies are never
+exempt.
 
 Git author/committer strings are forgeable. The scanner therefore:
 
