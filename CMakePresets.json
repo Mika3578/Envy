@@ -3,7 +3,7 @@
   "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
   "configurePresets": [
     {
-      "name": "base",
+      "name": "base-vs",
       "hidden": true,
       "generator": "Visual Studio 18 2026",
       "binaryDir": "${sourceDir}/out/build/${presetName}",
@@ -14,46 +14,115 @@
       }
     },
     {
-      "name": "x64-release",
-      "inherits": "base",
-      "architecture": { "value": "x64", "strategy": "set" },
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "VCPKG_TARGET_TRIPLET": "x64-windows-static"
-      }
-    },
-    {
-      "name": "x64-debug",
-      "inherits": "base",
+      "name": "windows-x64-debug",
+      "displayName": "Windows x64 Debug (VS2026 + EnvyCore)",
+      "inherits": "base-vs",
       "architecture": { "value": "x64", "strategy": "set" },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "VCPKG_TARGET_TRIPLET": "x64-windows-static"
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static",
+        "ENVY_BUILD_ENVYCORE": "ON",
+        "ENVY_BUILD_ENVYCORE_TESTS": "ON",
+        "ENVY_BUILD_HASHLIB": "ON",
+        "BUILD_TESTS": "OFF"
       }
     },
     {
+      "name": "windows-x64-release",
+      "displayName": "Windows x64 Release (VS2026 + EnvyCore)",
+      "inherits": "base-vs",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static",
+        "ENVY_BUILD_ENVYCORE": "ON",
+        "ENVY_BUILD_ENVYCORE_TESTS": "ON",
+        "ENVY_BUILD_HASHLIB": "ON",
+        "BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "portable-core-debug",
+      "displayName": "Portable EnvyCore Debug (Makefiles / any host)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "installDir": "${sourceDir}/out/install/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENVY_PORTABLE_CORE": "ON",
+        "ENVY_BUILD_ENVYCORE": "ON",
+        "ENVY_BUILD_ENVYCORE_TESTS": "ON",
+        "ENVY_BUILD_HASHLIB": "OFF",
+        "BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "portable-core-debug-ninja",
+      "displayName": "Portable EnvyCore Debug (Ninja)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "installDir": "${sourceDir}/out/install/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENVY_PORTABLE_CORE": "ON",
+        "ENVY_BUILD_ENVYCORE": "ON",
+        "ENVY_BUILD_ENVYCORE_TESTS": "ON",
+        "ENVY_BUILD_HASHLIB": "OFF",
+        "BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "x64-release",
+      "inherits": "windows-x64-release"
+    },
+    {
+      "name": "x64-debug",
+      "inherits": "windows-x64-debug"
+    },
+    {
       "name": "x86-release",
-      "inherits": "base",
+      "inherits": "base-vs",
       "architecture": { "value": "Win32", "strategy": "set" },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "VCPKG_TARGET_TRIPLET": "x86-windows-static"
+        "VCPKG_TARGET_TRIPLET": "x86-windows-static",
+        "ENVY_BUILD_ENVYCORE": "ON",
+        "ENVY_BUILD_HASHLIB": "ON"
       }
     },
     {
       "name": "arm64-release",
-      "inherits": "base",
+      "inherits": "base-vs",
       "architecture": { "value": "ARM64", "strategy": "set" },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "VCPKG_TARGET_TRIPLET": "arm64-windows-static"
+        "VCPKG_TARGET_TRIPLET": "arm64-windows-static",
+        "ENVY_BUILD_ENVYCORE": "ON",
+        "ENVY_BUILD_HASHLIB": "ON"
       }
     }
   ],
   "buildPresets": [
+    { "name": "windows-x64-debug", "configurePreset": "windows-x64-debug", "configuration": "Debug" },
+    { "name": "windows-x64-release", "configurePreset": "windows-x64-release", "configuration": "Release" },
+    { "name": "portable-core-debug", "configurePreset": "portable-core-debug" },
+    { "name": "portable-core-debug-ninja", "configurePreset": "portable-core-debug-ninja" },
     { "name": "x64-release", "configurePreset": "x64-release", "configuration": "Release" },
-    { "name": "x64-debug",   "configurePreset": "x64-debug",   "configuration": "Debug"   },
+    { "name": "x64-debug", "configurePreset": "x64-debug", "configuration": "Debug" },
     { "name": "x86-release", "configurePreset": "x86-release", "configuration": "Release" },
     { "name": "arm64-release", "configurePreset": "arm64-release", "configuration": "Release" }
+  ],
+  "testPresets": [
+    {
+      "name": "portable-core-debug",
+      "configurePreset": "portable-core-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "windows-x64-debug",
+      "configurePreset": "windows-x64-debug",
+      "configuration": "Debug",
+      "output": { "outputOnFailure": true }
+    }
   ]
 }

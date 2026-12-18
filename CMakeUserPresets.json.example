@@ -1,0 +1,30 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "local-portable-core-debug",
+      "inherits": "portable-core-debug",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++"
+      }
+    },
+    {
+      "name": "local-windows-x64-debug",
+      "inherits": "windows-x64-debug",
+      "environment": {
+        "VCPKG_ROOT": "C:/vcpkg"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "local-portable-core-debug", "configurePreset": "local-portable-core-debug" },
+    { "name": "local-windows-x64-debug", "configurePreset": "local-windows-x64-debug", "configuration": "Debug" }
+  ],
+  "testPresets": [
+    {
+      "name": "local-portable-core-debug",
+      "configurePreset": "local-portable-core-debug",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}
