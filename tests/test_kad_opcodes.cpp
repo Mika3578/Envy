@@ -49,11 +49,15 @@ const WireValue kWire[] = {
 	{ "PING", KADEMLIA2_PING, 0x60 },
 	{ "PONG", KADEMLIA2_PONG, 0x61 },
 	{ "FIREWALLUDP", KADEMLIA2_FIREWALLUDP, 0x62 },
+	{ "FINDBUDDY_REQ", KADEMLIA_FINDBUDDY_REQ, 0x51 },
+	{ "CALLBACK_REQ", KADEMLIA_CALLBACK_REQ, 0x52 },
+	{ "FINDBUDDY_RES", KADEMLIA_FINDBUDDY_RES, 0x5A },
 };
 
 // Opcodes CKademlia::OnPacket hands to a handler.
 const std::set<unsigned> kDispatched = { 0x01, 0x09, 0x11, 0x19, 0x21, 0x29, 0x33, 0x34,
-	                                     0x3B, 0x50, 0x53, 0x58, 0x59, 0x60, 0x61, 0x62 };
+	                                     0x3B, 0x50, 0x51, 0x52, 0x53, 0x58, 0x59, 0x5A,
+	                                     0x60, 0x61, 0x62 };
 // Standard opcodes dropped before any handler: PUBLISH is not implemented and
 // Envy holds no UDP keys to answer or verify a HELLO_RES_ACK.
 const std::set<unsigned> kUnsupported = { 0x22, 0x35, 0x43, 0x44, 0x45, 0x4B, 0x4C };
@@ -118,7 +122,7 @@ bool test_kad_opcode_retired_and_old_values_stay_unknown()
 		0x41, 0x42, 0x49, 0x4A, // old Envy PUBLISH values; 0x41/0x49 retired, 0x42/0x4A Kad1
 		0x12, 0x1A, 0x2A, 0x3C, // old Envy ACK aliases without a reference opcode
 		0x00, 0x08, 0x10, 0x18, 0x20, 0x28, 0x30, 0x31, 0x32, 0x38, 0x39, 0x3A, 0x40,
-		0x48, 0x51, 0x52, 0x5A, // Kad1 / retired reference opcodes
+		0x48, // Kad1 / retired reference opcodes
 	};
 	return std::all_of(std::begin(retired), std::end(retired),
 	                   [](unsigned opcode)
