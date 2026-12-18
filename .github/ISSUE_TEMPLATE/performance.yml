@@ -1,0 +1,62 @@
+name: Performance issue
+description: Report a performance regression or optimization need with measurable impact.
+title: "[Performance]: "
+labels: ["type: performance", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Prefer reproducible measurements over impressions. If you only have a
+        user-visible slowdown without numbers, say so explicitly.
+  - type: input
+    id: envy-version
+    attributes:
+      label: Envy version
+      placeholder: "5.0.0 (commit abcdef0)"
+    validations:
+      required: true
+  - type: dropdown
+    id: arch
+    attributes:
+      label: Architecture
+      options:
+        - x64
+        - Win32 (x86)
+        - ARM64 (planned / unsupported; experimental reports only)
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - Network / connectivity
+        - Search
+        - Transfers
+        - Library / hashing
+        - UI
+        - Settings
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: symptom
+    attributes:
+      label: Observed symptom
+      description: What is slow, and under which workload?
+    validations:
+      required: true
+  - type: textarea
+    id: measurement
+    attributes:
+      label: Measurement
+      description: Timing, throughput, CPU, memory, or profiler notes when available.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

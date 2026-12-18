@@ -1,0 +1,63 @@
+name: Label validation
+
+on:
+  pull_request:
+    paths:
+      - ".github/labels.yml"
+      - ".github/labeler.yml"
+      - ".github/settings.yml"
+      - ".github/workflows/stale.yml"
+      - ".github/workflows/labeler.yml"
+      - ".github/workflows/label-issues.yml"
+      - ".github/workflows/label-sync.yml"
+      - ".github/workflows/label-validation.yml"
+      - ".github/scripts/labels_lib.py"
+      - ".github/scripts/validate_labels.py"
+      - ".github/scripts/classify_issue.py"
+      - ".github/scripts/classify_pr_content.py"
+      - ".github/scripts/sync_labels.py"
+      - ".github/scripts/labels_automation.selftest.py"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "docs/LABELS.md"
+  push:
+    branches: [develop]
+    paths:
+      - ".github/labels.yml"
+      - ".github/labeler.yml"
+      - ".github/settings.yml"
+      - ".github/scripts/labels_*.py"
+      - ".github/scripts/validate_labels.py"
+      - ".github/scripts/classify_*.py"
+      - ".github/scripts/sync_labels.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Validate declarative labels
+        run: python3 .github/scripts/validate_labels.py
+
+      - name: Run label automation self-tests
+        run: python3 .github/scripts/labels_automation.selftest.py
+
+      - name: Dry-run remote divergence (read-only)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${{ github.repository }}/labels" > remote-labels.json
+          python3 .github/scripts/sync_labels.py --repo "${{ github.repository }}" --remote-json remote-labels.json --json
+        continue-on-error: true

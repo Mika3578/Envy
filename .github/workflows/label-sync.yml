@@ -1,0 +1,62 @@
+name: Label sync (dry-run)
+
+# Default: read-only divergence report. Remote create/update requires
+# workflow_dispatch input authorize_remote_mutations=true AND a maintainer
+# who understands Phase E. This workflow never deletes undeclared labels.
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorize_remote_mutations:
+        description: "Phase E only — create/update remote labels from labels.yml"
+        required: true
+        type: boolean
+        default: false
+      create_proposed:
+        description: "Also create state=proposed labels when applying"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  # issues:write is required for label create/update via the Issues API.
+  issues: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Fetch remote label inventory
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${{ github.repository }}/labels" > remote-labels.json
+
+      - name: Dry-run divergence report
+        if: ${{ inputs.authorize_remote_mutations == false }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/sync_labels.py --repo "${{ github.repository }}" --remote-json remote-labels.json
+
+      - name: Apply create/update (authorized)
+        if: ${{ inputs.authorize_remote_mutations == true }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ARGS=(--repo "${{ github.repository }}" --remote-json remote-labels.json --apply --i-authorize-remote-mutations)
+          if [ "${{ inputs.create_proposed }}" = "true" ]; then
+            ARGS+=(--create-proposed)
+          fi
+          python3 .github/scripts/sync_labels.py "${ARGS[@]}"
