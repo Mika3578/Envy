@@ -15,6 +15,7 @@
 #include <windows.h>
 
 #include <cstring>
+#include <cwchar>
 #include <string>
 
 // 0 means "use the Windows ANSI code page" (DC++ default when hub encoding is blank).
@@ -61,17 +62,38 @@ inline std::wstring DecodeNmdcText(__in LPCSTR psInput, __in UINT nCodePage)
 	return DecodeNmdcText(psInput, static_cast<int>(strlen(psInput)), nCodePage);
 }
 
+// NMDC commands are terminated by ASCII '|'. On double-byte code pages a trail
+// byte can equal 0x7C ('|') and prematurely end the command. Replace that
+// lead+trail pair with ASCII '?' so framing stays intact.
+inline void SanitizeNmdcDbcsPipeTerminators(std::string& strBytes, UINT nCodePage)
+{
+	CPINFO oInfo = {};
+	if (!::GetCPInfo(nCodePage, &oInfo) || oInfo.MaxCharSize != 2)
+		return;
+
+	for (size_t i = 0; i + 1 < strBytes.size(); ++i)
+	{
+		if (!::IsDBCSLeadByteEx(nCodePage, static_cast<BYTE>(strBytes[i])))
+			continue;
+
+		if (strBytes[i + 1] == '|')
+			strBytes.replace(i, 2, 1, '?');
+		else
+			++i;
+	}
+}
+
 // Encode Unicode to the hub code page.
 // Policy for characters that cannot be represented: substitute ASCII '?' (default char).
 // WC_NO_BEST_FIT_CHARS is used for non-UTF-8 pages so we do not silently remap glyphs.
-inline std::string EncodeNmdcText(__in LPCWSTR pszString, __in UINT nCodePage)
+// After encoding, DBCS trail-byte '|' sequences are sanitized (NMDC framing).
+inline std::string EncodeNmdcText(__in_ecount(nWide) LPCWSTR pszString, __in int nWide, __in UINT nCodePage)
 {
 	std::string strBytes;
-	if (pszString == nullptr || *pszString == 0)
+	if (pszString == nullptr || nWide <= 0)
 		return strBytes;
 
 	const UINT cp = DcResolveNmdcCodePage(nCodePage);
-	const int nWide = static_cast<int>(wcslen(pszString));
 	BOOL bUsedDefault = FALSE;
 	// lpDefaultChar "?" — deterministic substitution when a glyph is missing in the code page.
 	// (UTF-8 ignores lpDefaultChar; every Unicode scalar is representable.)
@@ -92,5 +114,18 @@ inline std::string EncodeNmdcText(__in LPCWSTR pszString, __in UINT nCodePage)
 		return strBytes;
 	}
 	strBytes.resize(static_cast<size_t>(nByte));
+	SanitizeNmdcDbcsPipeTerminators(strBytes, cp);
 	return strBytes;
+}
+
+inline std::string EncodeNmdcText(__in LPCWSTR pszString, __in UINT nCodePage)
+{
+	if (pszString == nullptr || *pszString == 0)
+		return std::string();
+	// Bound the NUL scan (hub nick/path fields); refuse absurd lengths.
+	constexpr size_t kMaxWide = 1u << 20;
+	const size_t nWide = wcsnlen(pszString, kMaxWide);
+	if (nWide == 0 || nWide >= kMaxWide || nWide > static_cast<size_t>(INT_MAX))
+		return std::string();
+	return EncodeNmdcText(pszString, static_cast<int>(nWide), nCodePage);
 }
