@@ -14,6 +14,7 @@
 #include "../../Envy/KadSearchResDelivery.h"
 
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -71,23 +72,52 @@ static bool appears_before(const std::string& text, const char* first, const cha
 	return a != std::string::npos && b != std::string::npos && a < b;
 }
 
+// End of the method that contains `signature`: the next line that looks like
+// a CKademlia method definition (`\n<type> CKademlia::`), including BOOL/int/etc.
+static size_t kademlia_method_limit(const std::string& source, size_t start)
+{
+	size_t limit = source.size();
+	for (size_t nl = source.find('\n', start + 1); nl != std::string::npos && nl < limit;
+	     nl = source.find('\n', nl + 1))
+	{
+		size_t i = nl + 1;
+		while (i < source.size() && (source[i] == ' ' || source[i] == '\t'))
+			++i;
+		const size_t typeStart = i;
+		while (i < source.size())
+		{
+			const unsigned char c = static_cast<unsigned char>(source[i]);
+			if (!(std::isalnum(c) || c == '_' || c == ':'))
+				break;
+			++i;
+		}
+		if (i == typeStart || i + 12 > source.size())
+			continue;
+		if (source.compare(i, 12, " CKademlia::") != 0)
+			continue;
+		const size_t lineEnd = source.find('\n', nl + 1);
+		if (lineEnd != std::string::npos && lineEnd < i + 12)
+			continue;
+		limit = nl;
+		break;
+	}
+	return limit;
+}
+
 static bool function_locks_kad(const std::string& source, const char* signature)
 {
 	const size_t start = source.find(signature);
 	if (start == std::string::npos)
 		return false;
+	const size_t limit = kademlia_method_limit(source, start);
 	const size_t lock = source.find("CSingleLock oLock(&m_pKadSection, TRUE);", start);
-	const size_t nextFn = source.find("\nvoid CKademlia::", start + 1);
-	const size_t nextDword = source.find("\nDWORD CKademlia::", start + 1);
-	const size_t nextBool = source.find("\nbool CKademlia::", start + 1);
-	size_t limit = source.size();
-	if (nextFn != std::string::npos && nextFn < limit)
-		limit = nextFn;
-	if (nextDword != std::string::npos && nextDword < limit)
-		limit = nextDword;
-	if (nextBool != std::string::npos && nextBool < limit)
-		limit = nextBool;
-	return lock != std::string::npos && lock < limit;
+	if (lock == std::string::npos || lock >= limit)
+		return false;
+	const size_t table = source.find("m_outstandingRequests", start);
+	// Lock must precede the first outstanding-table use in this method body.
+	if (table == std::string::npos || table >= limit || !(lock < table))
+		return false;
+	return true;
 }
 
 static bool test_kad_lock_order_transfers_before_kad()
@@ -161,8 +191,10 @@ static bool test_kad_section_hold_tracks_nested_ownership()
 	return !KadSectionHeldByThisThread();
 }
 
-// Transfers thread: Transfers, then Kad. Kad thread: copy while Kad is held,
-// release Kad, then take Transfers. Both must finish.
+// Stand-in mutexes model the corrected dual-hold protocol and
+// KadSectionHoldScope deferral. EnvyTests does not instantiate CKademlia;
+// production Transfers/Kad section order is asserted by the source-path scan
+// in test_production_kad_transfers_lock_path.
 static bool test_corrected_kad_transfers_order_completes()
 {
 	std::mutex transfers;
