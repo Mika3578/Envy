@@ -133,6 +133,14 @@ private:
 	// Scratch buffer for handshake processing
 	size_t m_nPadALen;
 	WORD m_nPendingIaLen; // Responder: IA bytes still owed after len(IA)
+	WORD m_nPendingPadDLen; // Initiator: Pad_D bytes still owed after crypto_select
+
+	// Initiator: ENCRYPT(VC) pattern (RC4 keystream for eight zero bytes) and
+	// how many PadB bytes have already been discarded while searching for it.
+	// Bound is MSE_PAD_MAX_LEN (512), matching the MSE PadB range and
+	// libtorrent read_pe_syncvc.
+	BYTE m_abEncryptedVc[MSE_VC_LEN];
+	size_t m_nSyncBytesRead;
 
 	void GenerateDHKeyPair();
 	void ComputeSharedSecret(const BYTE* pPeerKey);
