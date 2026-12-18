@@ -140,6 +140,9 @@
     <ClCompile Include="test_bt_discovery_policy.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test_bt_tracker_log_redaction_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="test_version_check_policy_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
