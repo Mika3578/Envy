@@ -100,6 +100,30 @@ static bool test_source_delivery_refused_while_kad_held()
 	return !KadSourceDeliveryAllowed(true) && KadMustDeferSourceDelivery(true) && KadSourceDeliveryAllowed(false) && !KadMustDeferSourceDelivery(false);
 }
 
+static bool test_source_delivery_drop_log_rate_limit()
+{
+	unsigned last = 0;
+	if (KadShouldLogSourceDeliveryDrop(false, 1000u, last) || last != 0)
+		return false;
+	if (!KadShouldLogSourceDeliveryDrop(true, 1000u, last) || last != 1000u)
+		return false;
+	if (KadShouldLogSourceDeliveryDrop(true, 1000u + KAD_SOURCE_DELIVERY_DROP_LOG_MS - 1u, last))
+		return false;
+	if (!KadShouldLogSourceDeliveryDrop(true, 1000u + KAD_SOURCE_DELIVERY_DROP_LOG_MS, last))
+		return false;
+	if (last != 1000u + KAD_SOURCE_DELIVERY_DROP_LOG_MS)
+		return false;
+
+	{
+		KadSectionHoldScope hold;
+		if (!KadMustDeferSourceDelivery(KadSectionHeldByThisThread()))
+			return false;
+		if (KadSourceDeliveryAllowed(KadSectionHeldByThisThread()))
+			return false;
+	}
+	return !KadSectionHeldByThisThread();
+}
+
 static bool test_outstanding_mutation_requires_kad_lock()
 {
 	return KadMayMutateOutstandingRequests(true) && !KadMayMutateOutstandingRequests(false);
@@ -307,7 +331,9 @@ static bool test_production_kad_transfers_lock_path()
 		return false;
 	if (!appears_before(searchRes, "oHold.Release()", "oLock.Unlock()"))
 		return false;
-	if (!appears_before(searchRes, "oLock.Unlock()", "DeliverSourceCandidate"))
+	if (!appears_before(searchRes, "oLock.Unlock()", "OnSearchResponse(pending)"))
+		return false;
+	if (searchRes.find("DeliverSourceCandidate") != std::string::npos)
 		return false;
 
 	const std::string process = region_between(kad, "void CKademlia::ProcessSearchResponseDelivery", "void CKademlia::OnTcpFirewallCheckAck");
@@ -331,13 +357,23 @@ static bool test_production_kad_transfers_lock_path()
 		return false;
 	if (deliver.find("EDClients") != std::string::npos)
 		return false;
-	if (deliver.find("m_pKadSection") != std::string::npos)
+	if (deliver.find("&m_pKadSection") != std::string::npos)
+		return false;
+	if (deliver.find("KadShouldLogSourceDeliveryDrop") == std::string::npos)
+		return false;
+	if (deliver.find("ASSERT(!KadSectionHeldByThisThread())") == std::string::npos)
+		return false;
+	if (deliver.find("Dropped SEARCH_RES source delivery while m_pKadSection held") == std::string::npos)
 		return false;
 
 	const std::string onSearch = region_between(kad, "void CKademlia::OnSearchResponse", "void CKademlia::SearchKeyword");
 	if (onSearch.empty())
 		return false;
-	if (!appears_before(onSearch, "KadSourceDeliveryAllowed", "DeliverSourceCandidate"))
+	if (onSearch.find("DeliverSourceCandidate") == std::string::npos)
+		return false;
+	if (onSearch.find("ProcessSearchResponseDelivery") != std::string::npos)
+		return false;
+	if (onSearch.find("m_pKadSection") != std::string::npos)
 		return false;
 
 	const std::string onTimer = region_between(kad, "void CKademlia::OnTimer", "BOOL CKademlia::OnPacket");
@@ -394,6 +430,7 @@ void register_kad_transfers_lock_order_smoke_tests(TestSuite& suite)
 {
 	suite.add_test("kad_lock_order_transfers_before_kad", test_kad_lock_order_transfers_before_kad);
 	suite.add_test("kad_source_delivery_refused_while_kad_held", test_source_delivery_refused_while_kad_held);
+	suite.add_test("kad_source_delivery_drop_log_rate_limit", test_source_delivery_drop_log_rate_limit);
 	suite.add_test("kad_outstanding_mutation_requires_kad_lock", test_outstanding_mutation_requires_kad_lock);
 	suite.add_test("kad_file_hash_input_validation", test_kad_file_hash_input_validation);
 	suite.add_test("kad_section_hold_tracks_nested_ownership", test_kad_section_hold_tracks_nested_ownership);

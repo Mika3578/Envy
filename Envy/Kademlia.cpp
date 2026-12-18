@@ -419,8 +419,7 @@ BOOL CKademlia::OnPacket(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 		ProcessSearchResponseDelivery(pHost, pPacket, pending);
 		oHold.Release();
 		oLock.Unlock();
-		for (size_t i = 0; i < pending.size(); ++i)
-			DeliverSourceCandidate(pending[i].fileHash, pending[i].cand);
+		OnSearchResponse(pending);
 		return TRUE;
 	}
 
@@ -1371,14 +1370,10 @@ void CKademlia::OnSearchSourceRequest(const SOCKADDR_IN* pHost, CEDPacket* pPack
 	pResponse->Release();
 }
 
-void CKademlia::OnSearchResponse(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
+void CKademlia::OnSearchResponse(const std::vector<KadPendingSourceDelivery>& pending)
 {
-	// Delivery takes Transfers.m_pSection, so it must not run while this
-	// thread holds m_pKadSection. OnPacket releases that section first.
-	std::vector<KadPendingSourceDelivery> pending;
-	ProcessSearchResponseDelivery(pHost, pPacket, pending);
-	if (!KadSourceDeliveryAllowed(KadSectionHeldByThisThread()))
-		return;
+	// Delivery takes Transfers.m_pSection. OnPacket releases the Kad section
+	// before calling here; Datagrams/CEDPacket do not hold that section.
 	for (size_t i = 0; i < pending.size(); ++i)
 		DeliverSourceCandidate(pending[i].fileHash, pending[i].cand);
 }
@@ -1495,7 +1490,19 @@ void CKademlia::DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCan
 	if (!KadFileHashAcceptable(pFileHash, KAD_ID_SIZE))
 		return;
 	if (!KadSourceDeliveryAllowed(KadSectionHeldByThisThread()))
+	{
+		// No Datagrams/CEDPacket caller holds m_pKadSection before OnPacket.
+		// Holding it here means a handler forgot to release before delivery.
+		static DWORD s_tLastDropLog = 0;
+		const DWORD tNow = GetTickCount();
+		if (KadShouldLogSourceDeliveryDrop(true, tNow, s_tLastDropLog))
+		{
+			theApp.Message(MSG_DEBUG,
+			               L"Kad2: Dropped SEARCH_RES source delivery while m_pKadSection held");
+		}
+		ASSERT(!KadSectionHeldByThisThread());
 		return;
+	}
 
 	KadEd2kSourceParams params;
 	if (!KadMapSourceCandidateToEd2k(cand, params) || !params.deliverable)

@@ -240,7 +240,8 @@ private:
 	// Search and publish handlers
 	void OnSearchKeyRequest(const SOCKADDR_IN* pHost, CEDPacket* pPacket);
 	void OnSearchSourceRequest(const SOCKADDR_IN* pHost, CEDPacket* pPacket);
-	void OnSearchResponse(const SOCKADDR_IN* pHost, CEDPacket* pPacket);
+	// Delivers SEARCH_RES candidates after m_pKadSection is released.
+	void OnSearchResponse(const std::vector<KadPendingSourceDelivery>& pending);
 
 	// Send search/publish packets to a contact
 	void SendSearchKeyRequest(const KadContact& contact, const KadId& targetId);
@@ -270,6 +271,7 @@ private:
 	bool m_bInitialized;
 	KadId m_ownId;
 	Kad2RoutingTable m_routingTable;
+	// Lock order vs Transfers.m_pSection: Transfers → Kad (see KadLockOrder.h).
 	CCriticalSection m_pKadSection;
 	DWORD m_lastBootstrapTime;
 	DWORD m_lastTimerCall;
