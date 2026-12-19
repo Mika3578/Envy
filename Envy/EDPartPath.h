@@ -14,7 +14,6 @@
 #pragma once
 
 #include <cstddef>
-#include <cstring>
 #include <string>
 
 // True when the name is an absolute Windows path (drive, UNC, or rooted).
@@ -40,6 +39,24 @@ inline bool EDPartIsAbsolutePath(const wchar_t* pszName, size_t nLength) noexcep
 	return false;
 }
 
+// Case-insensitive comparison of the first nStem wide characters with an ASCII
+// upper-case literal. Both lengths must match exactly.
+inline bool EDPartStemEqualsAscii(const wchar_t* pszStem, size_t nStem, const char* pszUpper) noexcept
+{
+	size_t i = 0;
+	for (; pszUpper[i] != '\0'; ++i)
+	{
+		if (i >= nStem)
+			return false;
+		wchar_t c = pszStem[i];
+		if (c >= L'a' && c <= L'z')
+			c = static_cast<wchar_t>(c - L'a' + L'A');
+		if (c != static_cast<wchar_t>(pszUpper[i]))
+			return false;
+	}
+	return i == nStem;
+}
+
 // True when the name's stem (before the first dot, trailing spaces and dots
 // ignored) is a reserved DOS device name: CON, PRN, AUX, NUL, COM0-9, LPT0-9.
 // Windows opens these even with an extension, e.g. "CON.part.met".
@@ -54,36 +71,21 @@ inline bool EDPartIsReservedDosName(const wchar_t* pszName, size_t nLength) noex
 	while (nStem > 0 && (pszName[nStem - 1] == L' ' || pszName[nStem - 1] == L'.'))
 		--nStem;
 
-	auto equalsIgnoreCase = [&](const char* pszUpper) noexcept
+	if (EDPartStemEqualsAscii(pszName, nStem, "CON") ||
+	    EDPartStemEqualsAscii(pszName, nStem, "PRN") ||
+	    EDPartStemEqualsAscii(pszName, nStem, "AUX") ||
+	    EDPartStemEqualsAscii(pszName, nStem, "NUL"))
+		return true;
+
+	if (nStem == 4)
 	{
-		const size_t nUpper = std::strlen(pszUpper);
-		if (nUpper != nStem)
-			return false;
-		for (size_t i = 0; i < nStem; ++i)
+		static const char* const kDevices[] = { "COM", "LPT" };
+		for (const char* pszDevice : kDevices)
 		{
-			wchar_t c = pszName[i];
-			if (c >= L'a' && c <= L'z')
-				c = static_cast<wchar_t>(c - L'a' + L'A');
-			if (c != static_cast<wchar_t>(pszUpper[i]))
-				return false;
+			if (EDPartStemEqualsAscii(pszName, 3, pszDevice) &&
+			    pszName[3] >= L'0' && pszName[3] <= L'9')
+				return true;
 		}
-		return true;
-	};
-
-	if (equalsIgnoreCase("CON") || equalsIgnoreCase("PRN") ||
-	    equalsIgnoreCase("AUX") || equalsIgnoreCase("NUL"))
-		return true;
-
-	if (nStem == 4 && (pszName[0] == L'C' || pszName[0] == L'c' ||
-	                   pszName[0] == L'L' || pszName[0] == L'l'))
-	{
-		const wchar_t c0 = static_cast<wchar_t>(pszName[0] | 0x20);
-		const wchar_t c1 = static_cast<wchar_t>(pszName[1] | 0x20);
-		const wchar_t c2 = static_cast<wchar_t>(pszName[2] | 0x20);
-		const bool bDevice = (c0 == L'c' && c1 == L'o' && c2 == L'm') ||
-		                     (c0 == L'l' && c1 == L'p' && c2 == L't');
-		if (bDevice && pszName[3] >= L'0' && pszName[3] <= L'9')
-			return true;
 	}
 
 	return false;
