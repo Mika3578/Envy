@@ -137,11 +137,13 @@ BOOL CGGEPBlock::ReadInternal()
 		if ( ! ( nFlags & GGEP_HDR_IDLEN ) || ( nFlags & GGEP_HDR_RESERVE ) )
 			return FALSE;	// Error: Invalid format of GGEP header
 
-		CGGEPItem* pItem = ReadItem( nFlags );
-		if ( ! pItem )
+		// Check the item limit before ReadItem() hands over an owned item,
+		// otherwise a rejected item would be leaked.
+		if (m_nItemCount >= GGEP_ITEM_COUNT_MAX)
 			return FALSE;
 
-		if (m_nItemCount >= GGEP_ITEM_COUNT_MAX)
+		CGGEPItem* pItem = ReadItem(nFlags);
+		if (!pItem)
 			return FALSE;
 
 		if ( ! m_pFirst ) m_pFirst = pItem;
