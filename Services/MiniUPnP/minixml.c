@@ -1,17 +1,40 @@
-/* $Id: minixml.c,v 1.11 2014/02/03 15:54:12 nanard Exp $ */
-/* minixml.c : the minimum size a xml parser can be ! */
+/* $Id: minixml.c,v 1.12 2017/12/12 11:17:40 nanard Exp $ */
+/* vim: tabstop=4 shiftwidth=4 noexpandtab
+ * minixml.c : the minimum size a xml parser can be ! */
 /* Project : miniupnp
- * webpage : http://miniupnp.free.fr/ or http://miniupnp.tuxfamily.org/
+ * webpage: http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
  * Author : Thomas Bernard
- * Copyright (c) 2005-2014, Thomas BERNARD
- * This software is subject to the conditions detailed in the
- * LICENCE file provided in this distribution.
- * */
 
+Copyright (c) 2005-2026, Thomas BERNARD
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+    * The name of the author may not be used to endorse or promote products
+	  derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+*/
 #include <string.h>
 #include "minixml.h"
 
-/* parseatt : used to parse the argument list
+/* parseatt : used to parse the attribute list
  * return 0 (false) in case of success and -1 (true) if the end
  * of the xmlbuffer is reached. */
 static int parseatt(struct xmlparser * p)
@@ -40,6 +63,9 @@ static int parseatt(struct xmlparser * p)
 				if(p->xml >= p->xmlend)
 					return -1;
 			}
+			/* p->xml points now to the character right after the '=' */
+			if(p->xml >= p->xmlend)
+				return -1;
 			while(IS_WHITE_SPACE(*p->xml))
 			{
 				p->xml++;
@@ -74,7 +100,7 @@ static int parseatt(struct xmlparser * p)
 				}
 			}
 			/*printf("%.*s='%.*s'\n",
-					attnamelen, attname, attvaluelen, attvalue);*/
+			       attnamelen, attname, attvaluelen, attvalue);*/
 			if(p->attfunc)
 				p->attfunc(p->data, attname, attnamelen, attvalue, attvaluelen);
 		}
@@ -119,6 +145,8 @@ static void parseelt(struct xmlparser * p)
 				{
 					i = 0;
 					elementname = ++p->xml;
+					if (p->xml >= p->xmlend)
+						return;
 				}
 			}
 			if(i>0)
@@ -139,7 +167,8 @@ static void parseelt(struct xmlparser * p)
 						if (p->xml >= p->xmlend)
 							return;
 					}
-					if(memcmp(p->xml, "<![CDATA[", 9) == 0)
+					/* CDATA are at least 9 + 3 characters long : <![CDATA[ ]]> */
+					if((p->xmlend >= (p->xml + (9 + 3))) && (memcmp(p->xml, "<![CDATA[", 9) == 0))
 					{
 						/* CDATA handling */
 						p->xml += 9;
@@ -168,7 +197,7 @@ static void parseelt(struct xmlparser * p)
 							if ((p->xml + 1) >= p->xmlend)
 								return;
 						}
-						if(i>0 && p->datafunc && *(p->xml + 1) == '/')
+						if(i>0 && p->datafunc && (p->xml + 1) < p->xmlend && *(p->xml + 1) == '/')
 							p->datafunc(p->data, data, i);
 					}
 				}
@@ -203,3 +232,5 @@ void parsexml(struct xmlparser * parser)
 	parser->xmlend = parser->xmlstart + parser->xmlsize;
 	parseelt(parser);
 }
+
+
