@@ -130,6 +130,40 @@ static bool test_quiet_try_emit_is_noop()
 	       snap.nHint == UnknownUdpHint::Ed2kKadMarker;
 }
 
+// Bugbot: after the first immediate emit, a short burst must still flush
+// when the window expires even if no further Note arrives (OnRun path).
+static bool test_flush_pending_after_window_without_new_note()
+{
+	UnknownUdpPacketLogState state;
+	UnknownUdpPacketLogSnapshot snap;
+	const std::uint32_t nWindowMs = 60000u;
+	const std::uint32_t t0 = 2000u;
+
+	UnknownUdpPacketLogNote(state, 19u, 0xFFu);
+	if (!UnknownUdpPacketLogTryEmit(state, t0, nWindowMs, snap) || snap.nCount != 1u)
+		return false;
+
+	for (unsigned i = 0; i < 35u; ++i)
+		UnknownUdpPacketLogNote(state, 19u, 0xFFu);
+
+	if (state.nCount != 35u)
+		return false;
+
+	// Inside the window and without a new note: still blocked.
+	if (UnknownUdpPacketLogTryEmit(state, t0 + 1000u, nWindowMs, snap))
+		return false;
+	if (state.nCount != 35u)
+		return false;
+
+	// Window expired, still no new note: pending burst must flush.
+	if (!UnknownUdpPacketLogTryEmit(state, t0 + nWindowMs, nWindowMs, snap))
+		return false;
+
+	return snap.nCount == 35u && snap.nSizeClass == UnknownUdpSizeClass::Bytes17To32 &&
+	       state.nCount == 0u &&
+	       !UnknownUdpPacketLogTryEmit(state, t0 + nWindowMs + 1u, nWindowMs, snap);
+}
+
 static bool test_dominant_size_class_and_hint()
 {
 	UnknownUdpPacketLogState state;
@@ -154,6 +188,9 @@ void register_unknown_udp_packet_log_smoke_tests(TestSuite& suite)
 	suite.add_test(
 	    "unknown_udp_log_rate_limit_simulated_clock", test_rate_limit_with_simulated_clock);
 	suite.add_test("unknown_udp_log_quiet_try_emit_noop", test_quiet_try_emit_is_noop);
+	suite.add_test(
+	    "unknown_udp_log_flush_pending_after_window_without_new_note",
+	    test_flush_pending_after_window_without_new_note);
 	suite.add_test("unknown_udp_log_dominant_size_class_and_hint", test_dominant_size_class_and_hint);
 }
 
