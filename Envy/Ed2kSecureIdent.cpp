@@ -69,8 +69,11 @@ bool DerReadLen(const BYTE* data, size_t len, size_t& pos, size_t& outLen)
 
 bool DerRead(const BYTE* data, size_t len, size_t& pos, BYTE tag, const BYTE*& body, size_t& bodyLen)
 {
-	if (pos >= len || data[pos++] != tag)
+	if (pos >= len)
 		return false;
+	if (data[pos] != tag)
+		return false;
+	++pos;
 	if (!DerReadLen(data, len, pos, bodyLen))
 		return false;
 	body = data + pos;
@@ -523,7 +526,10 @@ bool Ed2kSecureIdentEnsureLocalKey(const wchar_t* dataPath)
 		return false;
 
 	wchar_t path[MAX_PATH];
-	if (wcslen(dataPath) + 20 >= MAX_PATH)
+	size_t pathLen = 0;
+	while (pathLen < MAX_PATH && dataPath[pathLen] != L'\0')
+		++pathLen;
+	if (pathLen >= MAX_PATH || pathLen + 20 >= MAX_PATH)
 		return false;
 	wcscpy_s(path, dataPath);
 	wcscat_s(path, L"secureident.key");
