@@ -22,6 +22,7 @@
 #include <string>
 #include "Envy.h"
 #include "QuerySearch.h"
+#include "Ed2kSearchExpr.h"
 #include "Network.h"
 #include "Datagrams.h"
 #include "G1Packet.h"
@@ -584,16 +585,52 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 			pPacket->WriteByte( ED2K_FT_FILESIZE );
 		}
 
+		struct Ed2kPacketSearchWriter
+		{
+			CEDPacket* packet;
+			BOOL utf8;
+
+			void WriteByte(uint8_t value)
+			{
+				packet->WriteByte(value);
+			}
+
+			void WriteTerm(const std::string& term)
+			{
+				packet->WriteByte(1);
+				const CString text = UTF8Decode(term.c_str(), static_cast<int>(term.size()));
+				packet->WriteEDString(text, utf8);
+			}
+		};
+
+		const bool bSimilar = (m_oSimilarED2K) && (!bUDP) && (nServerFlags & ED2K_SERVER_TCP_RELATEDSEARCH);
+		Ed2kSearchExpr nameExpr;
+		if (!bSimilar)
+		{
+			const CString sName = !m_sSearch.IsEmpty() ? m_sSearch : strWords;
+			const CStringA sUtf8 = UTF8Encode(sName);
+			if (!Ed2kParseSearchExpr(sUtf8.GetString(), static_cast<size_t>(sUtf8.GetLength()), nameExpr))
+			{
+				// Malformed Boolean text must not be sent as a different query.
+				pPacket->Release();
+				return NULL;
+			}
+		}
+
+		Ed2kPacketSearchWriter nameWriter{ pPacket, bUTF8 };
 		if ( m_pSchema == NULL || m_pSchema->m_sDonkeyType.IsEmpty() )
 		{
 			// ed2k search without file type
-			// Name / Key Words
-			pPacket->WriteByte( 1 );
-			// Check if this is a "search for similar files"
-			if ( ( m_oSimilarED2K ) && ( ! bUDP ) && ( nServerFlags & ED2K_SERVER_TCP_RELATEDSEARCH ) )
+			if (bSimilar)
+			{
+				pPacket->WriteByte(1);
 				pPacket->WriteEDString( L"related::" + m_oSimilarED2K.toString(), bUTF8 );
-			else	// Regular search
-				pPacket->WriteEDString( ! m_sSearch.IsEmpty() ? m_sSearch : strWords, bUTF8 );
+			}
+			else if (!Ed2kWriteSearchExpr(nameExpr, nameWriter))
+			{
+				pPacket->Release();
+				return NULL;
+			}
 		}
 		else
 		{
@@ -601,9 +638,16 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 			pPacket->WriteByte( 0 );		// Boolean AND (name/type)
 			pPacket->WriteByte( 0 );
 
-			// Name / Key Words
-			pPacket->WriteByte( 1 );
-			pPacket->WriteEDString( ! m_sSearch.IsEmpty() ? m_sSearch : strWords, bUTF8 );
+			if (bSimilar)
+			{
+				pPacket->WriteByte(1);
+				pPacket->WriteEDString(L"related::" + m_oSimilarED2K.toString(), bUTF8);
+			}
+			else if (!Ed2kWriteSearchExpr(nameExpr, nameWriter))
+			{
+				pPacket->Release();
+				return NULL;
+			}
 
 			// Metadata (file type)
 			pPacket->WriteByte( 2 );
