@@ -226,11 +226,11 @@ static bool test_udpfw_cancel_on_send_failure_frees_slot()
 	t.OnKadStart(1000);
 	t.ReCheck(1000, false);
 	t.BeginProbeRequest(kPeerA, 1010);
-	t.CancelProbeRequest(kPeerA);
+	t.CancelProbeRequest(kPeerA, t.Round());
 	if (t.RunningCount() != 0 || t.AlreadyRequested(kPeerA))
 		return false;
 	// Unknown IP cancel is a no-op; the round stays in flight (Testing).
-	t.CancelProbeRequest(kPeerC);
+	t.CancelProbeRequest(kPeerC, t.Round());
 	return t.RunningCount() == 0 && t.State() == KadUdpFirewallState::Testing;
 }
 
@@ -431,7 +431,7 @@ static bool test_udpfw_search_retry_only_without_candidates()
 		return false;
 	if (inflight.WantsNodeSearch(2000 + KAD_UDPFW_SEARCH_RETRY_MS))
 		return false;
-	inflight.CancelProbeRequest(kPeerA);
+	inflight.CancelProbeRequest(kPeerA, inflight.Round());
 	if (!inflight.WantsNodeSearch(2000 + KAD_UDPFW_SEARCH_RETRY_MS))
 		return false;
 	// Bounded: three lookups per round.
@@ -460,6 +460,25 @@ static bool test_udpfw_stale_close_wrong_round_ignored()
 	if (t.OnProbeClientClosed(kPeerA, round1, 2020) != KadUdpFwResultStatus::Unrequested)
 		return false;
 	return t.RunningCount() == 1 && t.FinishedCount() == 0;
+}
+
+// A client that fails to connect after ReCheck still belongs to the old
+// round, even if a new probe has already selected the same IP.
+static bool test_udpfw_stale_cancel_preserves_new_probe()
+{
+	KadUdpFirewallTester t;
+	t.OnKadStart(1000);
+	const DWORD oldRound = t.Round();
+	if (!t.BeginProbeRequest(kPeerA, 1010))
+		return false;
+	t.ReCheck(2000, false);
+	if (!t.BeginProbeRequest(kPeerA, 2010))
+		return false;
+	t.CancelProbeRequest(kPeerA, oldRound);
+	if (t.RunningCount() != 1 || !t.AlreadyRequested(kPeerA))
+		return false;
+	t.CancelProbeRequest(kPeerA, t.Round());
+	return t.RunningCount() == 0 && !t.AlreadyRequested(kPeerA) && t.FinishedCount() == 0;
 }
 
 static bool test_udpfw_search_stops_when_round_finished()
@@ -577,7 +596,7 @@ static bool test_udpfw_query_next_never_exceeds_clients_to_ask()
 	if (dials != KAD_UDPFW_CLIENTS_TO_ASK || t.NeedsProbeRequests())
 		return false;
 	// A cancelled test frees its slot and the next waiting candidate is used.
-	t.CancelProbeRequest(kPeerC);
+	t.CancelProbeRequest(kPeerC, t.Round());
 	t.AddPossible(make_possible(0x0F0F0F0Fu));
 	return t.QueryNextClient(200, 0, kOwnId, none, dial) && dials == 3;
 }
@@ -737,6 +756,7 @@ void register_kad_udp_firewall_tester_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_udpfw_status_distinct", test_udpfw_result_status_values_distinct);
 	suite.add_test("kad_udpfw_search_once_per_round", test_udpfw_search_is_wanted_once_per_round);
 	suite.add_test("kad_udpfw_search_retry", test_udpfw_search_retry_only_without_candidates);
+	suite.add_test("kad_udpfw_stale_cancel_preserves_new_probe", test_udpfw_stale_cancel_preserves_new_probe);
 	suite.add_test("kad_udpfw_stale_close_wrong_round", test_udpfw_stale_close_wrong_round_ignored);
 	suite.add_test("kad_udpfw_search_stops_when_done", test_udpfw_search_stops_when_round_finished);
 	suite.add_test("kad_udpfw_search_lifetime", test_udpfw_search_lifetime);

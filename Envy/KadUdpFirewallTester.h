@@ -462,7 +462,7 @@ public:
 				continue;
 			if (!dial(c))
 			{
-				CancelProbeRequest(c.ipHost);
+				CancelProbeRequest(c.ipHost, m_round);
 				continue;
 			}
 			return true;
@@ -518,10 +518,11 @@ public:
 	// The probe request could not be sent (client never connected, helper
 	// became busy, send failure): release the slot so another client can be
 	// asked. eMule counts this as cancelled — no finished result.
-	void CancelProbeRequest(DWORD ipHost)
+	// A late cancellation must not release a newer probe for the same IP.
+	void CancelProbeRequest(DWORD ipHost, DWORD probeRound)
 	{
 		KadUdpFwUsedClient* slot = FindUsed(ipHost);
-		if (slot == nullptr || slot->answered)
+		if (slot == nullptr || slot->round != probeRound || slot->answered)
 			return;
 		*slot = KadUdpFwUsedClient{};
 		if (m_running > 0)

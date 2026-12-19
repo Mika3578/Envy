@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include "KadRoutingTable.h"
 #include "KadSearchResDelivery.h"
+#include "KadLockOrder.h"
 #include "KadFirewallCheck.h"
 #include "KadUdpFirewallTester.h"
 #include "KadHello.h"
@@ -117,6 +118,18 @@ struct KadOutstandingRequest
 };
 
 // CKademlia Kad2 implementation class
+// Candidate copied while m_pKadSection is held, delivered after release.
+struct KadPendingSourceDelivery
+{
+	BYTE fileHash[KAD_ID_SIZE];
+	KadSourceCandidate cand;
+
+	KadPendingSourceDelivery()
+	{
+		memset(fileHash, 0, KAD_ID_SIZE);
+	}
+};
+
 class CKademlia
 {
 public:
@@ -186,7 +199,7 @@ public:
 		DWORD probeRound = 0;
 	};
 	bool TakePendingUdpFwDial(KadUdpFwDial& out);
-	void CancelUdpFirewallCheckProbe(DWORD ipHost);
+	void CancelUdpFirewallCheckProbe(DWORD ipHost, DWORD probeRound);
 	void OnUdpFirewallCheckClientClosed(DWORD ipHost, DWORD probeRound);
 	bool HasKadContactIp(DWORD ipHost);
 	// Advisory round id of the UDP firewall tester (bumped on kad start,
@@ -227,7 +240,8 @@ private:
 	// Search and publish handlers
 	void OnSearchKeyRequest(const SOCKADDR_IN* pHost, CEDPacket* pPacket);
 	void OnSearchSourceRequest(const SOCKADDR_IN* pHost, CEDPacket* pPacket);
-	void OnSearchResponse(const SOCKADDR_IN* pHost, CEDPacket* pPacket);
+	// Delivers SEARCH_RES candidates after m_pKadSection is released.
+	void OnSearchResponse(const std::vector<KadPendingSourceDelivery>& pending);
 
 	// Send search/publish packets to a contact
 	void SendSearchKeyRequest(const KadContact& contact, const KadId& targetId);
@@ -257,6 +271,7 @@ private:
 	bool m_bInitialized;
 	KadId m_ownId;
 	Kad2RoutingTable m_routingTable;
+	// Lock order vs Transfers.m_pSection: Transfers → Kad (see KadLockOrder.h).
 	CCriticalSection m_pKadSection;
 	DWORD m_lastBootstrapTime;
 	DWORD m_lastTimerCall;
@@ -275,7 +290,8 @@ private:
 
 	// SEARCH_RES → ED2K source delivery (impl at EOF of Kademlia.cpp).
 	void DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCandidate& cand);
-	void ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket);
+	void ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket,
+	                                   std::vector<KadPendingSourceDelivery>& pending);
 	// Outstanding searches: target hash + kind + expiry; no CDownload*.
 	KadOutstandingSearchMap m_outstandingSearches;
 
