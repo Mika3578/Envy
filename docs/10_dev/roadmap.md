@@ -16,6 +16,24 @@ Within P0, prefer this near-term order (aligned with comparative gap analysis): 
 
 ---
 
+## Phase overview
+
+Status icons follow `docs/10_dev/status.md` (✅ implemented or complete, 🟡 partial, 🔄 in progress, 🗓️ planned). Progress counts the rows of each phase's tables: 1 per done row, ½ per partial row; Kad6 is left out. It is an indicator of this list, not of interoperability. Dated milestones M0–M5 are in `docs/DEVELOPMENT_PLAN.md`.
+
+| Phase | Status | Progress | Next milestone |
+| --- | --- | --- | --- |
+| 0 · Build & infrastructure | ✅ complete | `██████████` 100 % | — |
+| 1 · Performance & stability | ✅ complete | `██████████` 100 % | — |
+| 2 · ED2K protocol | 🟡 partial | `██▌░░░░░░░` 25 % | M2 |
+| 3 · Kademlia | 🟡 partial | `████░░░░░░` 40 % | M2 |
+| 4 · BitTorrent | 🗓️ planned | `░░░░░░░░░░` 4 % | M2 (MSE, BEP 6), M3 (uTP) |
+| 5 · IPv6 and connectivity | 🗓️ planned | `░░░░░░░░░░` 0 % | M3 |
+| 6 · Testing & quality | 🔄 in progress | `███▌░░░░░░` 36 % | M1 |
+| 7 · Core/UI, headless | 🗓️ planned | `░░░░░░░░░░` 0 % | M4 |
+| 8 · Multi-network differentiators | 🗓️ planned | `░░░░░░░░░░` 0 % | M5 |
+
+---
+
 ## Current State Summary
 
 - **Build System:** Visual Studio solution builds (MSVC toolset `v145`), CMake partial (HashLib + selected tests). Full-app CMake low priority; portable-slice CMake is the multiplatform foundation (`PORTABILITY_PLAN.md`, D-015).
@@ -32,7 +50,7 @@ Within P0, prefer this near-term order (aligned with comparative gap analysis): 
 
 ---
 
-## Phase 0: Build & Infrastructure (COMPLETE)
+## ✅ Phase 0: Build & Infrastructure (COMPLETE)
 
 - Visual Studio 2026 (v145) migration
 - GitHub Actions CI/CD pipeline (Debug + Release, Win32 + x64)
@@ -43,7 +61,7 @@ Within P0, prefer this near-term order (aligned with comparative gap analysis): 
 
 ---
 
-## Phase 1: Performance & Stability (COMPLETE)
+## ✅ Phase 1: Performance & Stability (COMPLETE)
 
 - UI thread blocking fixes (file I/O moved to background)
 - UI update batching (250ms timer, 50ms data caching)
@@ -53,7 +71,7 @@ Within P0, prefer this near-term order (aligned with comparative gap analysis): 
 
 ---
 
-## Phase 2: ED2K Protocol Fixes (PARTIALLY COMPLETE)
+## 🟡 Phase 2: ED2K Protocol Fixes (PARTIALLY COMPLETE)
 
 **Goal:** Fix incorrect advertisements and finish partially implemented features.
 
@@ -95,7 +113,7 @@ Within P0, prefer this near-term order (aligned with comparative gap analysis): 
 
 ---
 
-## Phase 3: Kademlia DHT Completion (PARTIALLY COMPLETE)
+## 🟡 Phase 3: Kademlia DHT Completion (PARTIALLY COMPLETE)
 
 **Goal:** Move from "wire-compatible for bootstrap" to "fully functional DHT participant."
 
@@ -134,7 +152,7 @@ Within P0, prefer this near-term order (aligned with comparative gap analysis): 
 
 ---
 
-## Phase 4: BitTorrent Upgrades (TODO)
+## 🗓️ Phase 4: BitTorrent Upgrades (TODO)
 
 **Goal:** Close the gap with modern BT clients (libtorrent, qBittorrent, Transmission).
 
@@ -168,7 +186,7 @@ Within P0, prefer this near-term order (aligned with comparative gap analysis): 
 
 ---
 
-## Phase 5: IPv6 Integration (TODO) — P1
+## 🗓️ Phase 5: IPv6 and Connectivity (TODO) — P1
 
 **Goal:** Dual-stack networking before any Kad6 work. References: eMule AI, eMule Qt, eMule eSE, `docs/ipv6/PLAN.md`.
 
@@ -187,7 +205,7 @@ Within P0, prefer this near-term order (aligned with comparative gap analysis): 
 
 ---
 
-## Phase 6: Testing & Quality (IN PROGRESS)
+## 🔄 Phase 6: Testing & Quality (IN PROGRESS)
 
 **Goal:** Expand test coverage beyond HashLib.
 
@@ -211,7 +229,7 @@ Within P0, prefer this near-term order (aligned with comparative gap analysis): 
 
 ---
 
-## Phase 7: Core/UI, headless, Modern C++ (FUTURE / P1 architecture)
+## 🗓️ Phase 7: Core/UI, headless, Modern C++ (FUTURE / P1 architecture)
 
 Incremental only. References: eMule Qt, aMule, aria2-next, Rucio. No rewrite. Portability plan: `docs/20_arch/PORTABILITY_PLAN.md`.
 
@@ -236,7 +254,7 @@ Incremental only. References: eMule Qt, aMule, aria2-next, Rucio. No rewrite. Po
 
 ---
 
-## Phase 8: Multi-network differentiators (PLANNED, after parity)
+## 🗓️ Phase 8: Multi-network differentiators (PLANNED, after parity)
 
 These are the features no single-protocol client can offer. They start only after the M1/M2 evidence in `docs/DEVELOPMENT_PLAN.md` exists. None is implemented as described today.
 
