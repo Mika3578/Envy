@@ -125,6 +125,28 @@ static bool test_dc_nmdc_ascii_regression_unchanged()
 	return wAcp == L"Public Hub" && wUtf == L"Public Hub" && EncodeNmdcText(L"Public Hub", 0) == kHub;
 }
 
+static bool test_dc_nmdc_dbcs_pipe_trail_sanitized()
+{
+	// CP932 (Shift-JIS): U+FF5C encodes as lead 0x81 + trail 0x7C ('|').
+	// Without sanitization that trail byte would terminate an NMDC command early.
+	if (!::IsValidCodePage(932))
+		return true;
+
+	wchar_t wz = 0xFF5C;
+	char raw[8] = {};
+	const int nRaw = ::WideCharToMultiByte(932, 0, &wz, 1, raw, (int)sizeof(raw), nullptr, nullptr);
+	if (nRaw != 2 || !::IsDBCSLeadByteEx(932, (BYTE)raw[0]) || raw[1] != '|')
+		return true; // Code-page mapping differs; skip rather than false-fail.
+
+	const std::string enc = EncodeNmdcText(L"\xFF5C", 932);
+	if (enc.find('|') != std::string::npos)
+		return false;
+
+	std::string crafted(raw, raw + nRaw);
+	SanitizeNmdcDbcsPipeTerminators(crafted, 932);
+	return crafted.size() == 1 && crafted[0] == '?';
+}
+
 void register_dc_nmdc_text_smoke_tests(TestSuite& suite)
 {
 	suite.add_test("dc_resolve_zero_is_acp", test_dc_resolve_zero_is_acp);
@@ -140,6 +162,7 @@ void register_dc_nmdc_text_smoke_tests(TestSuite& suite)
 	suite.add_test("dc_nmdc_myinfo_nick_fixture_cp1251", test_dc_nmdc_myinfo_nick_fixture_cp1251);
 	suite.add_test("dc_nmdc_chat_fixture_cp1251", test_dc_nmdc_chat_fixture_cp1251);
 	suite.add_test("dc_nmdc_ascii_regression_unchanged", test_dc_nmdc_ascii_regression_unchanged);
+	suite.add_test("dc_nmdc_dbcs_pipe_trail_sanitized", test_dc_nmdc_dbcs_pipe_trail_sanitized);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_dc_nmdc_text_smoke_tests);
