@@ -201,26 +201,96 @@
         }
 
         /**
-         * Get stored session ID
+         * True when the Remote page is served over HTTPS.
          */
-        getStoredSessionId() {
-            const cookieName = 'envy_session_id';
+        isHttpsPage() {
+            return typeof location !== 'undefined' && location.protocol === 'https:';
+        }
+
+        /**
+         * Read envy_session_id from document.cookie (any protocol).
+         */
+        readSessionCookieValue() {
+            if (typeof document === 'undefined' || !document.cookie) {
+                return null;
+            }
             const cookies = document.cookie.split(';');
             for (let cookie of cookies) {
                 const [name, value] = cookie.trim().split('=');
-                if (name === cookieName) {
-                    return value;
+                if (name === 'envy_session_id') {
+                    return value || null;
                 }
             }
             return null;
         }
 
         /**
+         * Get stored session ID.
+         * HTTPS uses a Secure cookie; plain HTTP uses sessionStorage so the
+         * client never writes a clear-text session cookie
+         * (CodeQL js/clear-text-cookie). A pre-upgrade HTTP cookie is migrated
+         * into sessionStorage when present. Expiring that leftover via
+         * document.cookie without Secure re-triggers clear-text-cookie and
+         * fails GHAS; with Secure the browser would not delete it. Leftovers
+         * therefore age out via their original max-age.
+         */
+        getStoredSessionId() {
+            if (this.isHttpsPage()) {
+                return this.readSessionCookieValue();
+            }
+            try {
+                const store = (typeof window !== 'undefined' && window.sessionStorage)
+                    ? window.sessionStorage
+                    : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+                let id = store ? store.getItem('envy_session_id') : null;
+                if (!id) {
+                    id = this.readSessionCookieValue();
+                    if (id && store) {
+                        store.setItem('envy_session_id', id);
+                    }
+                }
+                return id;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        /**
+         * Persist envy_session_id. Client JS reads this value, so HttpOnly
+         * cannot be set here. On HTTPS write a Secure cookie; on plain HTTP
+         * use sessionStorage instead of document.cookie (Secure would drop
+         * the cookie, and a non-Secure cookie triggers clear-text-cookie).
+         */
+        writeSessionCookie(value, maxAgeSeconds) {
+            if (this.isHttpsPage()) {
+                // Literal `; Secure` on this assignment so CodeQL sees SSL enforcement.
+                const flags = `path=/; max-age=${maxAgeSeconds}; SameSite=${this.config.sameSiteCookies}`;
+                document.cookie = `envy_session_id=${value}; ${flags}; Secure`;
+                return;
+            }
+            try {
+                const store = (typeof window !== 'undefined' && window.sessionStorage)
+                    ? window.sessionStorage
+                    : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+                if (!store) {
+                    return;
+                }
+                if (value && maxAgeSeconds > 0) {
+                    store.setItem('envy_session_id', value);
+                } else {
+                    store.removeItem('envy_session_id');
+                }
+            } catch (e) {
+                // sessionStorage may be unavailable; local HTTP Remote then
+                // relies on the server HttpOnly EnvyRemote cookie alone.
+            }
+        }
+
+        /**
          * Store session ID
          */
         storeSessionId() {
-            const cookieOptions = `path=/; max-age=${this.config.timeout / 1000}; SameSite=${this.config.sameSiteCookies}`;
-            document.cookie = `envy_session_id=${this.sessionId}; ${cookieOptions}`;
+            this.writeSessionCookie(this.sessionId, this.config.timeout / 1000);
         }
 
         /**
@@ -290,8 +360,8 @@
                 clearInterval(this.heartbeatInterval);
             }
 
-            // Clear session cookie
-            document.cookie = 'envy_session_id=; path=/; max-age=0';
+            // Clear with the same flags so HTTPS browsers can delete the cookie
+            this.writeSessionCookie('', 0);
 
             // Clear CSRF token
             if (window.csrfProtection) {
