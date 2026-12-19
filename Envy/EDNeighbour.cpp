@@ -481,6 +481,7 @@ BOOL CEDNeighbour::OnServerIdent(CEDPacket* pPacket)
 
 	DWORD nTags = pPacket->ReadLongLE();
 	CString strDescription;
+	CString strUnhandled; // " key:type" of each tag Envy does not use
 
 	while ( nTags-- > 0 && pPacket->GetRemaining() > 1 )
 	{
@@ -507,15 +508,19 @@ BOOL CEDNeighbour::OnServerIdent(CEDPacket* pPacket)
 		//	nUDPFlags = pTag.m_nValue;
 		//	break;
 		default:
-			theApp.Message( MSG_DEBUG, L"Unknown ED2K Server Ident packet from %s (Opcode 0x%x:0x%x)",
-				(LPCTSTR)m_sAddress, (int)pTag.m_nKey, (int)pTag.m_nType );
-#ifdef _DEBUG
-			CString str;
-			str.Format( L"Unknown ED2K Server Ident packet from %s  (Opcode 0x%x:0x%x)",
-				LPCTSTR( m_sAddress ), int( pTag.m_nKey ), int( pTag.m_nType ) );
-			pPacket->Debug( str );
-#endif	// Debug
+			// Servers add their own tags (eNode-go sends an IPv6 address, URLs and
+			// hashes); they are summarised once per packet below.
+			strUnhandled.AppendFormat(L" 0x%02x:0x%x", (int)pTag.m_nKey, (int)pTag.m_nType);
 		}
+	}
+
+	if (!strUnhandled.IsEmpty())
+	{
+		theApp.Message(MSG_DEBUG, L"eDonkey server %s ServerIdent has unhandled tags (key:type):%s",
+		               (LPCTSTR)m_sAddress, (LPCTSTR)strUnhandled);
+#ifdef _DEBUG
+		pPacket->Debug(L"ED2K ServerIdent with unhandled tags from " + m_sAddress);
+#endif // Debug
 	}
 
 	// Ineffective?

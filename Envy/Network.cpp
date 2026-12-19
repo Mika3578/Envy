@@ -1583,8 +1583,6 @@ void CNetwork::MapPorts()
 	// Simple Service Discovery Protocol Service
 	IsServiceHealthy( L"SSDPSRV" );
 
-	CString strType = L"(Unknown)";
-
 	if ( ! UPnPFinder )
 	{
 		if ( m_nUPnPTier > UPNP_MAX )
@@ -1594,22 +1592,34 @@ void CNetwork::MapPorts()
 		{
 		case 0:
 			UPnPFinder.Attach( new CMiniUPnP() );
-			strType.Empty();
 			break;
 		case 1:
 			UPnPFinder.Attach( new CUPnPNAT() );
-			strType = L"(Modern)";
 			break;
 		case 2:
 			UPnPFinder.Attach( new CUPnPFinder() );
-			strType = L"(Legacy)";
 			break;
 		}
 	}
 
+	// Named from the tier, whether the finder was just created or is reused.
+	LPCTSTR pszType = L"(Unknown)";
+	switch (m_nUPnPTier)
+	{
+	case 0:
+		pszType = L"(MiniUPnPc)";
+		break;
+	case 1:
+		pszType = L"(Modern)";
+		break;
+	case 2:
+		pszType = L"(Legacy)";
+		break;
+	}
+
 	if ( UPnPFinder )
 	{
-		theApp.Message( MSG_INFO, L"Attempting to setup port mappings.  %s", (LPCTSTR)strType );
+		theApp.Message(MSG_INFO, L"Attempting to setup port mappings. %s", pszType);
 		UPnPFinder->StartDiscovery();
 	}
 }
