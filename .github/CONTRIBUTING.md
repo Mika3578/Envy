@@ -147,35 +147,26 @@ Before a pull request can merge into `develop`, **all** of the following must
 hold (enforced by the live GitHub ruleset, not by CI alone):
 
 1. The PR is **not a draft**.
-2. **At least one** GitHub review with state **APPROVED** from a reviewer other
-   than the PR author. In this solo-maintainer repository, GitHub Copilot Code
-   Review may satisfy this requirement only when repository settings allow
-   Copilot to approve **and** count toward merge requirements, the path
-   allowlist matches every changed file (privileged governance paths must
-   stay outside that allowlist), and GitHub records an actual `APPROVED`
-   review. Pull requests that change privileged governance paths require an
-   independent human approval — Copilot must not be the sole counted
-   reviewer (see `.github/skills/code-review/SKILL.md`). CodeRabbit/advisory
-   comments and Copilot's approval assessment alone do not satisfy the gate.
-   Request Copilot Code Review when the PR is **mergeable**; when Copilot
-   finds no blocking issues on that head **and** no privileged governance
-   path changed, it must submit **`APPROVED`**.
-3. That approval remains valid for the **current** head: stale approvals are
-   **dismissed on new pushes**. `Require approval of the most recent
-   reviewable push` is **off** (intentional for the solo-maintainer +
-   final-reviewer workflow).
+2. **No approving review is required** (live
+   `required_approving_review_count: 0`, decision D-027). Only the maintainer
+   marks a PR Ready and merges it, and reviews the diff of every privileged
+   governance path (`AGENTS.md`, workflows, rulesets, settings, gate scripts)
+   before merging. Copilot, CodeRabbit and other bots are advisory.
+3. Stale reviews are **dismissed on new pushes**, and an active
+   **CHANGES_REQUESTED** review still blocks the merge (item 5).
 4. **All review conversations / threads are resolved**.
 5. There is no outstanding **CHANGES_REQUESTED** review.
 6. All **required status checks** are green and the branch is **up to date**
    with `develop` (strict checks).
 7. Merge method on `develop` is **squash** only; history stays **linear**;
-   commits must be **signed**; force pushes are blocked.
+   force pushes are blocked. Signed commits are not required by the live
+   ruleset.
 8. **No bypass actors** — do not use admin merge, `--admin`, or a PAT to
    override the ruleset.
 
 The declarative template in `.github/settings.yml` mirrors the Probot-capable
 subset of this policy. Ruleset-only knobs (thread resolution, squash-only on
-`develop`, signed commits, code scanning, block force pushes) are documented
+`develop`, code scanning, block force pushes) are documented
 there and must match the live ruleset. Global `allow_rebase_merge` may stay
 enabled for other branches; Protect develop still forces squash-only.
 
@@ -184,8 +175,8 @@ enabled for other branches; Protect develop still forces squash-only.
 - [ ] Builds Release x64 and Release Win32 with toolset v145.
 - [ ] No new compiler warnings (use the CI build log).
 - [ ] CodeQL passes without new HIGH/CRITICAL findings.
-- [ ] At least one GitHub **APPROVED** review from a reviewer other than the
-      PR author (Copilot may count when enabled); all review threads resolved.
+- [ ] All review threads resolved and no active **CHANGES_REQUESTED** review
+      (no approving review is required; see D-027).
 - [ ] If you touched anything in `Services/` or `Plugins/`, ping a
       CODEOWNER for review.
 - [ ] If you bumped a vcpkg dependency, note the version delta in the

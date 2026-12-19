@@ -226,7 +226,7 @@ branches:
     protection:
       required_linear_history: true
       required_pull_request_reviews:
-        required_approving_review_count: 1
+        required_approving_review_count: 0
         dismiss_stale_reviews: true
         require_code_owner_reviews: false
       required_status_checks:
@@ -241,6 +241,7 @@ branches:
           - "secret-scan"
           - "Analyze (c-cpp)"
           - "SonarCloud Code Analysis"
+          - "Dependency review"
       enforce_admins: true
       allow_force_pushes: false
       allow_deletions: false

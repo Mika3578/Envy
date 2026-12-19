@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 _INTEROP_ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +17,7 @@ if str(_INTEROP_ROOT) not in sys.path:
 
 from envy_interop.capture import _loopback_iface
 from envy_interop.isolation import forbidden_cleanup_roots
-from envy_interop.process import ProcessManager
+from envy_interop.process import OwnedProcess, ProcessManager
 from tests.harness_mocks import (
     capture_platform,
     expected_windows_popen_flags,
@@ -59,7 +60,7 @@ class ProcessLaunchPlatformTests(unittest.TestCase):
             dumpcap.write_bytes(b"mock")
             with process_platform("nt"), patch(
                 "envy_interop.process.subprocess.Popen",
-                return_value=mock_spawned_process(),
+                return_value=mock_spawned_process(poll_result=0),
             ) as popen:
                 mgr = ProcessManager()
                 owned = mgr.launch(
@@ -80,7 +81,7 @@ class ProcessLaunchPlatformTests(unittest.TestCase):
             root = Path(tmp)
             with process_platform("posix"), patch(
                 "envy_interop.process.subprocess.Popen",
-                return_value=mock_spawned_process(),
+                return_value=mock_spawned_process(poll_result=0),
             ) as popen:
                 mgr = ProcessManager()
                 owned = mgr.launch(
@@ -94,6 +95,37 @@ class ProcessLaunchPlatformTests(unittest.TestCase):
                 self.assertTrue(kwargs["start_new_session"])
                 self.assertNotIn("creationflags", kwargs)
                 mgr.terminate_owned(owned, 1)
+
+
+class ProcessSignalPlatformTests(unittest.TestCase):
+    def test_posix_signal_selection(self) -> None:
+        cwd = Path(".")
+        proc = mock_spawned_process()
+        owned = OwnedProcess(
+            name="pcap",
+            argv=[],
+            cwd=cwd,
+            proc=proc,
+            stdout_path=cwd / "out.bin",
+            stderr_path=cwd / "err.bin",
+            started_monotonic=0.0,
+            launch_pid=proc.pid,
+        )
+        manager = ProcessManager()
+        with_sigkill = SimpleNamespace(SIGTERM=15, SIGKILL=9)
+        without_sigkill = SimpleNamespace(SIGTERM=15)
+        cases = (
+            ("graceful", True, with_sigkill, with_sigkill.SIGTERM),
+            ("forced with SIGKILL", False, with_sigkill, with_sigkill.SIGKILL),
+            ("forced without SIGKILL", False, without_sigkill, without_sigkill.SIGTERM),
+        )
+
+        for name, graceful, signals, expected in cases:
+            with self.subTest(case=name), process_platform("posix"), patch(
+                "envy_interop.process.signal", signals
+            ), patch("envy_interop.process.os.killpg") as killpg:
+                manager._signal(owned, graceful=graceful)
+                killpg.assert_called_once_with(owned.launch_pid, expected)
 
 
 class VersionProbePlatformTests(unittest.TestCase):
