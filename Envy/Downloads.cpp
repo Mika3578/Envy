@@ -1297,6 +1297,7 @@ void CDownloads::DeferVerifyEvent(const CLibraryFile* pFile, TRISTATE bVerified)
 		if (rOld.sPath == ev.sPath)
 		{
 			rOld = ev;
+			InterlockedExchange(&m_nDeferredVerifyPending, 1);
 			return;
 		}
 	}
@@ -1310,6 +1311,7 @@ void CDownloads::DeferVerifyEvent(const CLibraryFile* pFile, TRISTATE bVerified)
 	}
 
 	m_pDeferredVerifies.AddTail(ev);
+	InterlockedExchange(&m_nDeferredVerifyPending, 1);
 }
 
 // Drop pending deferred events for one path. The caller holds
@@ -1325,6 +1327,9 @@ void CDownloads::CancelDeferredVerify(LPCTSTR pszPath)
 		if (rOld.sPath == pszPath)
 			m_pDeferredVerifies.RemoveAt(posOld);
 	}
+
+	if (m_pDeferredVerifies.IsEmpty())
+		InterlockedExchange(&m_nDeferredVerifyPending, 0);
 }
 
 void CDownloads::ReplayDeferredVerifies()
@@ -1336,10 +1341,18 @@ void CDownloads::ReplayDeferredVerifies()
 	// conflicting order makes one side back off within 250 ms and retry on
 	// a later tick instead of deadlocking. All queue access happens under
 	// the Library section, which also guards the deferral site.
+	// The pending flag lets an idle tick skip the Library wait entirely.
+	if (InterlockedCompareExchange(&m_nDeferredVerifyPending, 0, 0) == 0)
+		return;
+
 	CSingleLock pLibraryLock(&Library.m_pSection);
 	if (!pLibraryLock.Lock(250)) return;
 
-	if (m_pDeferredVerifies.IsEmpty()) return;
+	if (m_pDeferredVerifies.IsEmpty())
+	{
+		InterlockedExchange(&m_nDeferredVerifyPending, 0);
+		return;
+	}
 
 	CSingleLock pLock(&Transfers.m_pSection);
 	if (!pLock.Lock(250)) return;
@@ -1358,6 +1371,8 @@ void CDownloads::ReplayDeferredVerifies()
 			}
 		}
 	}
+
+	InterlockedExchange(&m_nDeferredVerifyPending, 0);
 }
 
 void CDownloads::OnRename(LPCTSTR pszSource, LPCTSTR /*pszTarget*/)
