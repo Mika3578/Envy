@@ -97,11 +97,11 @@ public:
 	void		PreviewRequest(LPCTSTR szURL);
 	void		MergeFile(CList< CString >* pFiles, BOOL bValidation = TRUE, const Fragments::List* pGaps = NULL);
 	void		MergeFile(LPCTSTR szPath, BOOL bValidation = TRUE, const Fragments::List* pGaps = NULL);
-	void		AbortTask();			// Cancel allocate/copy/merge/preview work
 
 private:
 	void		StartTrying();
 	void		StopTrying();
+	void		AbortTask();
 	DWORD		GetStartTimer() const;
 	void		OnDownloaded();
 //	void		SerializeOld(CArchive& ar, int nVersion);	// Legacy DOWNLOAD_SER_VERSION < 11 (2002), for reference only

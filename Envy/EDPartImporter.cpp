@@ -601,50 +601,33 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		bool bCancelled = false;
 		for (;;)
 		{
-			const bool bStopRequested = !IsThreadEnabled();
-			CDownload* pAbort = NULL;
-			{
-				CSingleLock oWaitLock(&Transfers.m_pSection, TRUE);
-				CDownload* pWait = Downloads.FindByED2K(oED2K);
-				const bool bMergeRunning =
-				    pWait != NULL && pWait->GetTaskType() == dtaskMergeFile;
+			CSingleLock oWaitLock(&Transfers.m_pSection, TRUE);
+			CDownload* pWait = Downloads.FindByED2K(oED2K);
+			const bool bMergeRunning =
+			    pWait != NULL && pWait->GetTaskType() == dtaskMergeFile;
 
-				if (bStopRequested)
-				{
-					bCancelled = true;
-					if (bMergeRunning)
-						pAbort = pWait;
-				}
-				else if (!bMergeRunning)
-				{
-					if (pWait != NULL &&
-					    EDPartShouldResumeAfterMerge(bWasPausedBeforeImport,
-					                                 pWait->IsPaused(true),
-					                                 bCreatedNew))
-						pWait->Resume();
-					if (pWait != NULL)
-						nReportRemaining = pWait->GetVolumeRemaining();
-					break;
-				}
+			if (!IsThreadEnabled())
+			{
+				// Leave the merge running and keep any importer-owned pause.
+				// AbortTask after dropping Transfers can race Remove(); Resume
+				// while RunMergeFile still writes reopens the live-fill hole.
+				bCancelled = true;
+				break;
 			}
 
-			// Abort outside Transfers: CloseThread waits for RunMergeFile, which
-			// must not deadlock against this importer holding the section.
-			if (bCancelled)
+			if (!bMergeRunning)
 			{
-				if (pAbort != NULL)
-					pAbort->AbortTask();
-
-				CSingleLock oWaitLock(&Transfers.m_pSection, TRUE);
-				CDownload* pWait = Downloads.FindByED2K(oED2K);
 				if (pWait != NULL &&
 				    EDPartShouldResumeAfterMerge(bWasPausedBeforeImport,
 				                                 pWait->IsPaused(true),
 				                                 bCreatedNew))
 					pWait->Resume();
+				if (pWait != NULL)
+					nReportRemaining = pWait->GetVolumeRemaining();
 				break;
 			}
 
+			oWaitLock.Unlock();
 			Sleep(50);
 		}
 
