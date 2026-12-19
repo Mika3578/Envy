@@ -54,11 +54,28 @@ bool test_hashset_byte_length_bounds()
 	       !EDPartHashsetByteLengthOk(1, nullptr);
 }
 
+bool test_gap_indices_paired()
+{
+	const int aMatched[] = { 0, 1, 2 };
+	const int aShuffled[] = { 2, 0, 1 };
+	const int aStopOnlyExtra[] = { 0, 1, 2, 3 };
+	const int aMismatched[] = { 0, 1, 5 };
+	const int aDuplicate[] = { 0, 0, 1 };
+	return EDPartGapIndicesPaired(aMatched, 3, aShuffled, 3) &&
+	       EDPartGapIndicesPaired(nullptr, 0, nullptr, 0) &&
+	       !EDPartGapIndicesPaired(aMatched, 3, aStopOnlyExtra, 4) && // stop-only tag
+	       !EDPartGapIndicesPaired(aStopOnlyExtra, 4, aMatched, 3) && // start-only tag
+	       !EDPartGapIndicesPaired(aMatched, 3, aMismatched, 3) &&    // equal count, other index
+	       !EDPartGapIndicesPaired(aDuplicate, 3, aMatched, 3) &&
+	       !EDPartGapIndicesPaired(nullptr, 1, aMatched, 1);
+}
+
 } // namespace
 
 void register_edpart_met_policy_tests(TestSuite& suite)
 {
 	suite.add_test("edpart_met_gap_range", test_gap_range_validation);
+	suite.add_test("edpart_met_gap_indices_paired", test_gap_indices_paired);
 	suite.add_test("edpart_met_hashset_count", test_hashset_count_matches_size);
 	suite.add_test("edpart_met_hashset_bytes", test_hashset_byte_length_bounds);
 }

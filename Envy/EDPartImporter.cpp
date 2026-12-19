@@ -369,16 +369,24 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	if (strName.IsEmpty() || nSize == SIZE_UNKNOWN || nSize == 0 || pGapStart.IsEmpty())
 		return FALSE;
 
-	// Every gap-end tag needs a matching gap-start; equal counts then make the sets equal.
-	if (pGapStop.GetCount() != pGapStart.GetCount())
-		return FALSE;
-	for (POSITION pos = pGapStop.GetStartPosition(); pos != NULL;)
+	// Every gap-end tag needs a matching gap-start, and the reverse.
 	{
-		int nStopPart = 0;
-		QWORD nStopValue = 0;
-		pGapStop.GetNextAssoc(pos, nStopPart, nStopValue);
-		QWORD nStartValue = 0;
-		if (!pGapStart.Lookup(nStopPart, nStartValue))
+		std::vector<int> oStarts, oStops;
+		for (POSITION pos = pGapStart.GetStartPosition(); pos != NULL;)
+		{
+			int nPart = 0;
+			QWORD nValue = 0;
+			pGapStart.GetNextAssoc(pos, nPart, nValue);
+			oStarts.push_back(nPart);
+		}
+		for (POSITION pos = pGapStop.GetStartPosition(); pos != NULL;)
+		{
+			int nPart = 0;
+			QWORD nValue = 0;
+			pGapStop.GetNextAssoc(pos, nPart, nValue);
+			oStops.push_back(nPart);
+		}
+		if (!EDPartGapIndicesPaired(oStarts.data(), oStarts.size(), oStops.data(), oStops.size()))
 			return FALSE;
 	}
 

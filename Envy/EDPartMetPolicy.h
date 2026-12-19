@@ -12,7 +12,10 @@
 
 #include "Ed2kHashsetPolicy.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 // Reject gap endpoints that are out of range or inverted for a file of nSize.
 constexpr bool EDPartGapRangeValid(std::uint64_t nSize, std::uint64_t nStart,
@@ -47,4 +50,21 @@ constexpr bool EDPartHashsetByteLengthOk(std::uint32_t nParts, std::uint32_t* pn
 		return false;
 	*pnBytes = nParts * nDigest;
 	return true;
+}
+
+// True when gap-start and gap-end tags name exactly the same indices, each once.
+// A stop-only, start-only, or duplicated index makes the gap list unusable.
+inline bool EDPartGapIndicesPaired(const int* pStarts, size_t nStarts,
+                                   const int* pStops, size_t nStops)
+{
+	if (nStarts != nStops || (nStarts > 0 && (pStarts == nullptr || pStops == nullptr)))
+		return false;
+
+	std::vector<int> oStarts(pStarts, pStarts + nStarts);
+	std::vector<int> oStops(pStops, pStops + nStops);
+	std::sort(oStarts.begin(), oStarts.end());
+	std::sort(oStops.begin(), oStops.end());
+	if (std::adjacent_find(oStarts.begin(), oStarts.end()) != oStarts.end())
+		return false;
+	return oStarts == oStops;
 }
