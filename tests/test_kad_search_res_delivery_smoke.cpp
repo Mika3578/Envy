@@ -74,19 +74,12 @@ static bool test_map_asymmetric_host_ip_to_ed2k()
 		(BYTE)((kHost_203_0_113_5 >> 16) & 0xFF),
 		(BYTE)((kHost_203_0_113_5 >> 24) & 0xFF)
 	};
-	if (memcmp(tagLe, kTagLe, 4) != 0)
-		return false;
-	if (KadHostIpv4ToEd2kClientId(kHost_203_0_113_5) != kEd2k_203_0_113_5)
-		return false;
-
 	const BYTE saddr[4] = {
 		(BYTE)(kEd2k_203_0_113_5 & 0xFF),
 		(BYTE)((kEd2k_203_0_113_5 >> 8) & 0xFF),
 		(BYTE)((kEd2k_203_0_113_5 >> 16) & 0xFF),
 		(BYTE)((kEd2k_203_0_113_5 >> 24) & 0xFF)
 	};
-	if (memcmp(saddr, kSaddrBytes, 4) != 0)
-		return false;
 
 	KadSourceCandidate cand{};
 	cand.sawSourceType = true;
@@ -100,7 +93,11 @@ static bool test_map_asymmetric_host_ip_to_ed2k()
 	if (!KadMapSourceCandidateToEd2k(cand, params) || !params.deliverable)
 		return false;
 	// Identity mapping would keep the host DWORD and reverse the dial address.
-	return params.nClientID == kEd2k_203_0_113_5 && params.nClientID != kHost_203_0_113_5;
+	return memcmp(tagLe, kTagLe, 4) == 0
+		&& KadHostIpv4ToEd2kClientId(kHost_203_0_113_5) == kEd2k_203_0_113_5
+		&& memcmp(saddr, kSaddrBytes, 4) == 0
+		&& params.nClientID == kEd2k_203_0_113_5
+		&& params.nClientID != kHost_203_0_113_5;
 }
 
 static bool test_map_zero_port_rejected()
