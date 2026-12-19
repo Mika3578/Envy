@@ -17,6 +17,18 @@
 ## Validation
 List exact commands/checks run and outcomes.
 
+### Evidence @ SHA
+Use when this PR claims runtime, installer, UI, or interop proof. Align states
+with `tools/interop/README.md` / `docs/10_dev/status.md`. Docs-only and safe
+mechanical PRs may set `not_applicable`.
+
+```text
+Evidence @ <tested-commit-sha>
+- Artifact: <provenance / binary hash / log pack / none>
+- Evidence state: verified | unverified | pending_operator | NOT_RUN | not_applicable
+- Scope: <what was exercised>
+```
+
 ### Runtime / interoperability (when needed)
 Use `stage:live-test` only when manual Envy runtime, installer, UI, or interop
 validation is required. Docs-only, workflow-only, test-only, and safe mechanical

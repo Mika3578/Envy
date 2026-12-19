@@ -480,6 +480,15 @@ Before modifying code, build files, CI, or committed project policy:
 6. Define the smallest compatible change, expected files, risk, and
    verification plan before editing. If live state cannot be checked because a
    required tool is unavailable, say so; do not invent repository state.
+7. Run the **anti-4D** and **survey-before-add** checks in
+   `docs/10_dev/ai-coding-guide.md` (and `.github/skills/agent-workflow/SKILL.md`)
+   before creating helpers, scripts, docs copies, or parallel PRs.
+8. When attaching runtime, interop, or live-test proof, use the
+   **Evidence @ SHA** convention in that guide (and the PR template). Do not
+   treat harness dry-run, deferred Draft CI, or opcode presence as live proof.
+9. Optional private research under gitignored `.local/research/` (or
+   `ENVY_RESEARCH_ROOT`) is discovery-only: never commit its contents, never
+   require it for CI, and never paste private notes into tracked files.
 
 When you take on a task you are expected to:
 
@@ -615,6 +624,9 @@ rules.
   `.windsurfrules`, and `.continue/rules/*.md` are thin adapters/pointers.
 - Copilot Code Review also reads `.github/skills/code-review/SKILL.md`
   (its reviews are advisory; no approval is required, D-027).
+- Agent preflight / anti-4D / Evidence @ SHA:
+  `.github/skills/agent-workflow/SKILL.md` (detail in
+  `docs/10_dev/ai-coding-guide.md`).
 - `.aider.conf.yml` explicitly loads this file.
 
 ### Model and token economy (all AI on this repository)
