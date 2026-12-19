@@ -1409,13 +1409,13 @@ BOOL CEDClient::OnPacket(CEDPacket* pPacket)
 			return TRUE;
 
 		case ED2K_C2C_AICHFILEHASHREQ:
-			return OnAichFileHashRequest( pPacket );
+			return OnAichFileHashRequest(pPacket);
 		case ED2K_C2C_AICHFILEHASHANS:
-			return OnAichFileHashAnswer( pPacket );
+			return OnAichFileHashAnswer(pPacket);
 		case ED2K_C2C_AICHREQUEST:
-			return OnAichRequest( pPacket );
+			return OnAichRequest(pPacket);
 		case ED2K_C2C_AICHANSWER:
-			return OnAichAnswer( pPacket );
+			return OnAichAnswer(pPacket);
 		}
 	}
 
@@ -3706,140 +3706,140 @@ BOOL CEDClient::OnUdpQueueFull(CEDPacket* /*pPacket*/)
 
 BOOL CEDClient::OnAichFileHashRequest(CEDPacket* pPacket)
 {
-	if ( pPacket->GetRemaining() != kEd2kAichFileHashReqBytes )
+	if (pPacket->GetRemaining() != kEd2kAichFileHashReqBytes)
 		return TRUE;
 
 	Hashes::Ed2kHash oHash;
-	pPacket->Read( oHash );
+	pPacket->Read(oHash);
 
 	CString strPath;
 	QWORD nSize = 0;
 	{
-		CSingleLock pLock( &Library.m_pSection, FALSE );
-		if ( ! SafeLock( pLock ) )
+		CSingleLock pLock(&Library.m_pSection, FALSE);
+		if (!SafeLock(pLock))
 			return TRUE;
-		if ( CLibraryFile* pFile = LibraryMaps.LookupFileByED2K( oHash, TRUE, TRUE ) )
+		if (CLibraryFile* pFile = LibraryMaps.LookupFileByED2K(oHash, TRUE, TRUE))
 		{
 			strPath = pFile->GetPath();
 			nSize = pFile->GetSize();
 		}
 	}
-	if ( strPath.IsEmpty() || nSize == SIZE_UNKNOWN )
+	if (strPath.IsEmpty() || nSize == SIZE_UNKNOWN)
 		return TRUE;
 
 	Ed2kAichDigest master;
-	if ( ! Ed2kAichHashFile( strPath, nSize, master, NULL ) )
+	if (!Ed2kAichHashFile(strPath, nSize, master, NULL))
 		return TRUE;
 
-	CEDPacket* pReply = CEDPacket::New( ED2K_C2C_AICHFILEHASHANS, ED2K_PROTOCOL_EMULE );
-	pReply->Write( oHash );
-	pReply->Write( master.bytes, kEd2kAichHashBytes );
-	Send( pReply );
+	CEDPacket* pReply = CEDPacket::New(ED2K_C2C_AICHFILEHASHANS, ED2K_PROTOCOL_EMULE);
+	pReply->Write(oHash);
+	pReply->Write(master.bytes, kEd2kAichHashBytes);
+	Send(pReply);
 	return TRUE;
 }
 
 BOOL CEDClient::OnAichFileHashAnswer(CEDPacket* pPacket)
 {
-	if ( pPacket->GetRemaining() != kEd2kAichFileHashAnsBytes )
+	if (pPacket->GetRemaining() != kEd2kAichFileHashAnsBytes)
 		return TRUE;
 
 	Hashes::Ed2kHash oHash;
-	BYTE pMaster[ kEd2kAichHashBytes ];
-	pPacket->Read( oHash );
-	pPacket->Read( pMaster, kEd2kAichHashBytes );
+	BYTE pMaster[kEd2kAichHashBytes];
+	pPacket->Read(oHash);
+	pPacket->Read(pMaster, kEd2kAichHashBytes);
 
 	// A remote master hash is untrusted until independent sources agree.
 	// Do not mark the download verified from this packet alone.
-	if ( Downloads.FindByED2K( oHash ) == NULL )
+	if (Downloads.FindByED2K(oHash) == NULL)
 		return TRUE;
 	return TRUE;
 }
 
 BOOL CEDClient::OnAichRequest(CEDPacket* pPacket)
 {
-	if ( pPacket->GetRemaining() != kEd2kAichRequestBytes )
+	if (pPacket->GetRemaining() != kEd2kAichRequestBytes)
 		return TRUE;
 
 	Hashes::Ed2kHash oHash;
-	pPacket->Read( oHash );
+	pPacket->Read(oHash);
 	const WORD nPart = pPacket->ReadShortLE();
 	Ed2kAichDigest requested;
-	pPacket->Read( requested.bytes, kEd2kAichHashBytes );
+	pPacket->Read(requested.bytes, kEd2kAichHashBytes);
 
 	CString strPath;
 	QWORD nSize = 0;
 	{
-		CSingleLock pLock( &Library.m_pSection, FALSE );
-		if ( ! SafeLock( pLock ) )
+		CSingleLock pLock(&Library.m_pSection, FALSE);
+		if (!SafeLock(pLock))
 			return TRUE;
-		if ( CLibraryFile* pFile = LibraryMaps.LookupFileByED2K( oHash, TRUE, TRUE ) )
+		if (CLibraryFile* pFile = LibraryMaps.LookupFileByED2K(oHash, TRUE, TRUE))
 		{
 			strPath = pFile->GetPath();
 			nSize = pFile->GetSize();
 		}
 	}
 
-	auto sendFail = [ & ]()
+	auto sendFail = [&]()
 	{
-		CEDPacket* pFail = CEDPacket::New( ED2K_C2C_AICHANSWER, ED2K_PROTOCOL_EMULE );
-		pFail->Write( oHash );
-		Send( pFail );
+		CEDPacket* pFail = CEDPacket::New(ED2K_C2C_AICHANSWER, ED2K_PROTOCOL_EMULE);
+		pFail->Write(oHash);
+		Send(pFail);
 	};
 
-	if ( strPath.IsEmpty() || nSize == SIZE_UNKNOWN )
+	if (strPath.IsEmpty() || nSize == SIZE_UNKNOWN)
 	{
 		sendFail();
 		return TRUE;
 	}
 
 	Ed2kAichDigest master;
-	std::vector< BYTE > bytes;
-	if ( ! Ed2kAichHashFile( strPath, nSize, master, &bytes ) || ! Ed2kAichDigestEqual( master, requested ) )
+	std::vector<BYTE> bytes;
+	if (!Ed2kAichHashFile(strPath, nSize, master, &bytes) || !Ed2kAichDigestEqual(master, requested))
 	{
 		sendFail();
 		return TRUE;
 	}
 
-	std::vector< Ed2kAichRecoveryHash > recovery;
-	std::vector< std::uint8_t > encoded;
-	if ( ! Ed2kAichCreatePartRecovery( bytes.empty() ? NULL : bytes.data(), nSize, nPart, recovery ) ||
-		 ! Ed2kAichEncodeRecovery( recovery, Ed2kAichUse32BitIdent( nSize ), encoded ) )
+	std::vector<Ed2kAichRecoveryHash> recovery;
+	std::vector<std::uint8_t> encoded;
+	if (!Ed2kAichCreatePartRecovery(bytes.empty() ? NULL : bytes.data(), nSize, nPart, recovery) ||
+	    !Ed2kAichEncodeRecovery(recovery, Ed2kAichUse32BitIdent(nSize), encoded))
 	{
 		sendFail();
 		return TRUE;
 	}
 
-	CEDPacket* pReply = CEDPacket::New( ED2K_C2C_AICHANSWER, ED2K_PROTOCOL_EMULE );
-	pReply->Write( oHash );
-	pReply->WriteShortLE( nPart );
-	pReply->Write( master.bytes, kEd2kAichHashBytes );
-	pReply->Write( encoded.data(), static_cast< DWORD >( encoded.size() ) );
-	Send( pReply );
+	CEDPacket* pReply = CEDPacket::New(ED2K_C2C_AICHANSWER, ED2K_PROTOCOL_EMULE);
+	pReply->Write(oHash);
+	pReply->WriteShortLE(nPart);
+	pReply->Write(master.bytes, kEd2kAichHashBytes);
+	pReply->Write(encoded.data(), static_cast<DWORD>(encoded.size()));
+	Send(pReply);
 	return TRUE;
 }
 
 BOOL CEDClient::OnAichAnswer(CEDPacket* pPacket)
 {
 	const DWORD nRemain = pPacket->GetRemaining();
-	if ( nRemain == kEd2kAichAnswerFailBytes )
+	if (nRemain == kEd2kAichAnswerFailBytes)
 		return TRUE;
-	if ( nRemain < kEd2kAichAnswerMinOkBytes )
+	if (nRemain < kEd2kAichAnswerMinOkBytes)
 		return TRUE;
 
 	Hashes::Ed2kHash oHash;
-	pPacket->Read( oHash );
+	pPacket->Read(oHash);
 	pPacket->ReadShortLE();
-	BYTE pMaster[ kEd2kAichHashBytes ];
-	pPacket->Read( pMaster, kEd2kAichHashBytes );
+	BYTE pMaster[kEd2kAichHashBytes];
+	pPacket->Read(pMaster, kEd2kAichHashBytes);
 
-	std::vector< BYTE > recovery( pPacket->GetRemaining() );
-	if ( ! recovery.empty() )
-		pPacket->Read( recovery.data(), static_cast< int >( recovery.size() ) );
+	std::vector<BYTE> recovery(pPacket->GetRemaining());
+	if (!recovery.empty())
+		pPacket->Read(recovery.data(), static_cast<int>(recovery.size()));
 
-	std::vector< Ed2kAichRecoveryHash > parsed;
+	std::vector<Ed2kAichRecoveryHash> parsed;
 	// Recovery is parsed for bounds only. Applying it requires a trusted master
 	// hash, which this slice does not establish.
-	Ed2kAichParseRecovery( recovery.empty() ? NULL : recovery.data(), recovery.size(), parsed );
+	Ed2kAichParseRecovery(recovery.empty() ? NULL : recovery.data(), recovery.size(), parsed);
 	return TRUE;
 }
 
