@@ -35,16 +35,72 @@ std::string BootstrapBody()
 }
 
 const char kLock[] = "CQuickLock cacheLock(HostCache.Kademlia.m_pSection);";
-const char kWalk[] = "HostCache.Kademlia.Begin()";
+const char kCache[] = "HostCache.Kademlia.";
+const char kWalk[] = "for (CHostCacheIterator it = HostCache.Kademlia.Begin();";
 
-bool TestBootstrapLocksCacheBeforeWalk()
+struct LockScope
+{
+	std::size_t lock = std::string::npos;
+	std::size_t open = std::string::npos;  // '{' of the innermost block holding the lock
+	std::size_t close = std::string::npos; // its matching '}'
+};
+
+LockScope FindLockScope(const std::string& body)
+{
+	LockScope scope;
+	scope.lock = body.find(kLock);
+	if (scope.lock == std::string::npos)
+		return scope;
+	int depth = 0;
+	for (std::size_t i = scope.lock; i-- > 0;)
+	{
+		if (body[i] == '}')
+			++depth;
+		else if (body[i] == '{')
+		{
+			if (depth == 0)
+			{
+				scope.open = i;
+				break;
+			}
+			--depth;
+		}
+	}
+	// The lock must sit in a nested block, not span the whole function.
+	if (scope.open != std::string::npos && scope.open != 0)
+		scope.close = MatchBrace(body, scope.open);
+	return scope;
+}
+
+bool TestBootstrapLocksCacheForWholeWalk()
 {
 	const std::string body = BootstrapBody();
-	if (body.empty())
+	const LockScope scope = FindLockScope(body);
+	if (scope.close == std::string::npos)
 		return false;
-	const std::size_t lock = body.find(kLock);
+
+	// The walk loop, header and body, sits between the lock and the end of
+	// its block: End(), ++it and *it all run under the lock.
 	const std::size_t walk = body.find(kWalk);
-	return lock != std::string::npos && walk != std::string::npos && lock < walk;
+	if (walk == std::string::npos || walk < scope.lock)
+		return false;
+	const std::size_t loopOpen = body.find('{', walk);
+	if (loopOpen == std::string::npos)
+		return false;
+	const std::size_t loopClose = MatchBrace(body, loopOpen);
+	if (loopClose == std::string::npos || loopClose > scope.close)
+		return false;
+	const std::string header = body.substr(walk, loopOpen - walk);
+	if (header.find("HostCache.Kademlia.End()") == std::string::npos || header.find("++it") == std::string::npos)
+		return false;
+
+	// No other use of the cache outside the locked block.
+	for (std::size_t pos = body.find(kCache); pos != std::string::npos; pos = body.find(kCache, pos + 1))
+	{
+		if (pos < scope.lock || pos > scope.close)
+			return false;
+	}
+	return true;
 }
 
 bool TestBootstrapChecksBudgetBeforeSnapshot()
@@ -61,42 +117,14 @@ bool TestBootstrapChecksBudgetBeforeSnapshot()
 bool TestBootstrapReleasesCacheBeforeSending()
 {
 	const std::string body = BootstrapBody();
-	if (body.empty())
-		return false;
-	const std::size_t lock = body.find(kLock);
-	if (lock == std::string::npos)
-		return false;
-	// The lock lives in the innermost block that encloses it.
-	std::size_t open = std::string::npos;
-	int depth = 0;
-	for (std::size_t i = lock; i-- > 0;)
-	{
-		if (body[i] == '}')
-			++depth;
-		else if (body[i] == '{')
-		{
-			if (depth == 0)
-			{
-				open = i;
-				break;
-			}
-			--depth;
-		}
-	}
-	if (open == std::string::npos || open == 0)
-		return false; // The lock must not span the whole function.
-	const std::size_t close = MatchBrace(body, open);
-	if (close == std::string::npos)
-		return false;
-	const std::string scope = body.substr(open, close - open + 1);
-	if (scope.find(kWalk) == std::string::npos)
+	const LockScope scope = FindLockScope(body);
+	if (scope.close == std::string::npos)
 		return false;
 	const char* const sends[] = { "SendBootstrapRequest(", "SendFindNodeRequest(", "SendHelloRequest(" };
 	for (const char* send : sends)
 	{
-		if (scope.find(send) != std::string::npos)
-			return false;
-		if (body.find(send) != std::string::npos && body.find(send) < close)
+		const std::size_t pos = body.find(send);
+		if (pos != std::string::npos && pos < scope.close)
 			return false;
 	}
 	return true;
@@ -106,7 +134,7 @@ bool TestBootstrapReleasesCacheBeforeSending()
 
 void register_kad_bootstrap_hostcache_lock_tests(TestSuite& suite)
 {
-	suite.add_test("Kad bootstrap: host cache lock taken before the walk", TestBootstrapLocksCacheBeforeWalk);
+	suite.add_test("Kad bootstrap: host cache lock covers the whole walk", TestBootstrapLocksCacheForWholeWalk);
 	suite.add_test("Kad bootstrap: full budget skips the cache snapshot", TestBootstrapChecksBudgetBeforeSnapshot);
 	suite.add_test("Kad bootstrap: host cache lock released before sending", TestBootstrapReleasesCacheBeforeSending);
 }

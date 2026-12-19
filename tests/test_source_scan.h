@@ -19,6 +19,25 @@
 namespace test_source_scan
 {
 
+// True when the quote at quote opens a raw string literal: R"..., with an
+// optional u8, u, U or L prefix, and R not the tail of a longer identifier.
+inline bool IsRawStringPrefix(const std::string& source, std::size_t quote)
+{
+	if (quote == 0 || source[quote - 1] != 'R')
+		return false;
+	std::size_t start = quote - 1;
+	if (start >= 2 && source.compare(start - 2, 2, "u8") == 0)
+		start -= 2;
+	else if (start >= 1 && (source[start - 1] == 'u' || source[start - 1] == 'U' || source[start - 1] == 'L'))
+		start -= 1;
+	if (start == 0)
+		return true;
+	const char before = source[start - 1];
+	const bool identifier = (before >= 'a' && before <= 'z') || (before >= 'A' && before <= 'Z') ||
+		(before >= '0' && before <= '9') || before == '_';
+	return !identifier;
+}
+
 // Removes comments and the contents of string and character literals, so a
 // contract check only matches code. Newlines are kept.
 inline std::string StripCommentsAndStrings(const std::string& source)
@@ -52,6 +71,24 @@ inline std::string StripCommentsAndStrings(const std::string& source)
 			{
 				state = State::BlockComment;
 				++i;
+			}
+			else if (c == '"' && IsRawStringPrefix(source, i))
+			{
+				// R"delim( ... )delim": drop the R already copied, skip the
+				// contents up to the closing sequence, keep the newlines.
+				out.pop_back();
+				const std::size_t open = source.find('(', i + 1);
+				if (open == std::string::npos)
+					return out;
+				const std::string closing = ")" + source.substr(i + 1, open - i - 1) + "\"";
+				const std::size_t end = source.find(closing, open + 1);
+				const std::size_t stop = (end == std::string::npos) ? source.size() : end + closing.size();
+				for (std::size_t j = open + 1; j < stop; ++j)
+				{
+					if (source[j] == '\n')
+						out.push_back('\n');
+				}
+				i = stop - 1;
 			}
 			else if (c == '"')
 				state = State::StringLit;
