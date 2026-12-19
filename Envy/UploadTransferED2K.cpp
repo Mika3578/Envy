@@ -121,25 +121,30 @@ BOOL CUploadTransferED2K::Request(const Hashes::Ed2kHash& oED2K)
 	}
 
 	// A transient lock timeout must not enqueue a client that may already be
-	// queued: Enqueue dequeues first and would reset its position. Skip the
-	// re-add on contention; the ranking loop below keeps the client alive
-	// and a genuinely unqueued client is dropped by the next ranking pass.
-	// qpsTransientBusy on a never-queued request skips Enqueue: the ranking
-	// pass below keeps the client, and a genuinely unqueued client is dropped
-	// on the next ranking miss. That avoids Enqueue's dequeue-first reset.
+	// queued: Enqueue dequeues first and would reset its position. A seated
+	// client keeps its place; a never-queued request fails closed.
 	QueuePositionState nQueueState = qpsNoQueue;
 	const int nQueuePosition = UploadQueues.GetPosition(this, FALSE, &nQueueState);
-	if (nQueuePosition < 0 && QueuePositionAllowsEnqueue(nQueueState) &&
-	    !UploadQueues.Enqueue(this))
+	if (nQueuePosition < 0)
 	{
-		theApp.Message( MSG_ERROR, IDS_UPLOAD_BUSY_QUEUE, (LPCTSTR)m_sName, (LPCTSTR)m_sAddress, L"ED2K" );
+		if (QueuePositionKeepsSeatOnContention(nQueueState, m_pQueue != NULL))
+		{
+			// Seated client: skip Enqueue so the live seat is not reset.
+		}
+		else if (!QueuePositionAllowsEnqueue(nQueueState) ||
+		         !UploadQueues.Enqueue(this))
+		{
+			// Busy or shutdown without a seat must fail closed. Parking an
+			// unadmitted transfer as queued skips capacity checks.
+			theApp.Message(MSG_ERROR, IDS_UPLOAD_BUSY_QUEUE, (LPCTSTR)m_sName, (LPCTSTR)m_sAddress, L"ED2K");
 
-		CEDPacket* pReply = CEDPacket::New( ED2K_C2C_FILENOTFOUND );
-		pReply->Write( oED2K );
-		Send( pReply );
+			CEDPacket* pReply = CEDPacket::New(ED2K_C2C_FILENOTFOUND);
+			pReply->Write(oED2K);
+			Send(pReply);
 
-		Close();
-		return FALSE;
+			Close();
+			return FALSE;
+		}
 	}
 
 	AllocateBaseFile();
@@ -847,12 +852,19 @@ BOOL CUploadTransferED2K::CheckRanking()
 
 	if (nState == qpsTransientBusy)
 	{
-		// Lock contention this pass. Enter the queued ranking loop with a
-		// fresh throttle so the next pass retries: callers arriving from
-		// upsReady (Request) or upsConnecting (OnConnected) would otherwise
-		// sit in a state nothing re-runs until a timeout closes them.
+		if (m_pQueue == NULL)
+		{
+			// Never admitted. A busy lookup must not park this transfer as
+			// queued without a queue seat.
+			Cleanup();
+			Close(IDS_UPLOAD_DROPPED);
+			return FALSE;
+		}
+
+		// Keep the last known rank so a high-rank client is not moved onto
+		// the 2-second ranking cadence. Enter upsQueued so upsReady callers
+		// are retried by OnRunEx.
 		m_nState = upsQueued;
-		m_nRanking = -1;
 		m_tRankingCheck = GetTickCount();
 		return TRUE;
 	}
