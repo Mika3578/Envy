@@ -177,6 +177,10 @@ inline bool SearchMonitorDiagAllowsRequery(const char* pSearchColumn) noexcept
 }
 
 #if defined(__cplusplus) && defined(_MFC_VER)
+class CSearchMonitorWnd;
+
+// Queue a validated event. Callers may hold Kad or Transfers locks; this
+// function must not take theApp.m_pSection.
 void SearchMonitorDiagPost(
     int nProtocol,
     int nDirection,
@@ -185,4 +189,7 @@ void SearchMonitorDiagPost(
     const std::uint8_t* pHash,
     const SOCKADDR_IN* pEndpoint,
     LPCTSTR pszStatus);
+
+DWORD SearchMonitorDiagCurrentSeq();
+void SearchMonitorDiagFlush(CSearchMonitorWnd* pWnd, DWORD& nSeq);
 #endif
