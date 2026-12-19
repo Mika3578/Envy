@@ -20,10 +20,21 @@
 
 //#include <stdlib.h>
 
+#include <cstdint>
+
+#if defined(_MSC_VER)
 // Intrinsics  (No VS2005 Workaround)
 #include <intrin.h>
+#else
+#include <cstring>
+#if defined(__x86_64__) || defined(__i386__)
+#include <cpuid.h>
+#endif
+#endif
 
-// Signed/unsigned integer types:
+// Integer typedefs: keep historical Windows sizes (DWORD == unsigned long on
+// LLP64) so MFC call sites keep compiling. Use fixed-width types on LP64 hosts.
+#if defined(_WIN32)
 typedef char int8;
 typedef short int16;
 typedef long int32;
@@ -32,6 +43,16 @@ typedef unsigned char uint8;
 typedef unsigned short uint16;
 typedef unsigned long uint32;
 typedef unsigned __int64 uint64;
+#else
+typedef std::int8_t int8;
+typedef std::int16_t int16;
+typedef std::int32_t int32;
+typedef std::int64_t int64;
+typedef std::uint8_t uint8;
+typedef std::uint16_t uint16;
+typedef std::uint32_t uint32;
+typedef std::uint64_t uint64;
+#endif
 
 // Alias for signed/unsigned char.
 typedef unsigned char uchar;
@@ -55,102 +76,124 @@ namespace Machine
 	//! \todo detect endianess during compilation.
 	const Endianess endianess = littleEndian; // x86
 
-	inline bool SupportsMMX()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 1 );
-		return ( CPUInfo[ 3 ] & 0x00800000 ) != 0;
-	}
+#if defined(_MSC_VER)
+    inline void CpuId(int level, int CPUInfo[4])
+    {
+	    __cpuid(CPUInfo, level);
+    }
+#elif defined(__x86_64__) || defined(__i386__)
+    inline void CpuId(int level, int CPUInfo[4])
+    {
+	    unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
+	    __get_cpuid(static_cast<unsigned>(level), &eax, &ebx, &ecx, &edx);
+	    CPUInfo[0] = static_cast<int>(eax);
+	    CPUInfo[1] = static_cast<int>(ebx);
+	    CPUInfo[2] = static_cast<int>(ecx);
+	    CPUInfo[3] = static_cast<int>(edx);
+    }
+#else
+    inline void CpuId(int /*level*/, int CPUInfo[4])
+    {
+	    CPUInfo[0] = CPUInfo[1] = CPUInfo[2] = CPUInfo[3] = 0;
+    }
+#endif
 
-	inline bool SupportsSSE()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 1 );
-		return ( CPUInfo[ 3 ] & 0x02000000 ) != 0;
-	}
+    inline bool SupportsMMX()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(1, CPUInfo);
+	    return (CPUInfo[3] & 0x00800000) != 0;
+    }
 
-	inline bool SupportsSSE2()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 1 );
-		return ( CPUInfo[ 3 ] & 0x04000000 ) != 0;
-	}
+    inline bool SupportsSSE()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(1, CPUInfo);
+	    return (CPUInfo[3] & 0x02000000) != 0;
+    }
 
-	inline bool SupportsSSE3()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 1 );
-		return ( CPUInfo[ 2 ] & 0x00000001 ) != 0;
-	}
+    inline bool SupportsSSE2()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(1, CPUInfo);
+	    return (CPUInfo[3] & 0x04000000) != 0;
+    }
 
-	inline bool SupportsSSSE3()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 1 );
-		return ( CPUInfo[ 2 ] & 0x00000200 ) != 0;
-	}
+    inline bool SupportsSSE3()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(1, CPUInfo);
+	    return (CPUInfo[2] & 0x00000001) != 0;
+    }
 
-	inline bool SupportsSSE41()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 1 );
-		return ( CPUInfo[ 2 ] & 0x00080000 ) != 0;
-	}
+    inline bool SupportsSSSE3()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(1, CPUInfo);
+	    return (CPUInfo[2] & 0x00000200) != 0;
+    }
 
-	inline bool SupportsSSE42()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 1 );
-		return ( CPUInfo[ 2 ] & 0x00100000 ) != 0;
-	}
+    inline bool SupportsSSE41()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(1, CPUInfo);
+	    return (CPUInfo[2] & 0x00080000) != 0;
+    }
 
-	inline bool SupportsSSE4A()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 0x80000000 );
-		if ( CPUInfo[ 0 ] >= 0x80000001 )
-		{
-			__cpuid( CPUInfo, 0x80000001 );
-			return ( CPUInfo[ 2 ] & 0x00000040 ) != 0;
-		}
-		return false;
-	}
+    inline bool SupportsSSE42()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(1, CPUInfo);
+	    return (CPUInfo[2] & 0x00100000) != 0;
+    }
 
-	inline bool SupportsSSE5()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 0x80000000 );
-		if ( CPUInfo[ 0 ] >= 0x80000001 )
-		{
-			__cpuid( CPUInfo, 0x80000001 );
-			return ( CPUInfo[ 2 ] & 0x00000800 ) != 0;
-		}
-		return false;
-	}
+    inline bool SupportsSSE4A()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(0x80000000, CPUInfo);
+	    if (static_cast<std::uint32_t>(CPUInfo[0]) >= 0x80000001u)
+	    {
+		    CpuId(0x80000001, CPUInfo);
+		    return (CPUInfo[2] & 0x00000040) != 0;
+	    }
+	    return false;
+    }
 
-	inline bool Supports3DNOW()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 0x80000000 );
-		if ( CPUInfo[ 0 ] >= 0x80000001 )
-		{
-			__cpuid( CPUInfo, 0x80000001 );
-			return ( CPUInfo[ 3 ] & 0x80000000 ) != 0;
-		}
-		return false;
-	}
+    inline bool SupportsSSE5()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(0x80000000, CPUInfo);
+	    if (static_cast<std::uint32_t>(CPUInfo[0]) >= 0x80000001u)
+	    {
+		    CpuId(0x80000001, CPUInfo);
+		    return (CPUInfo[2] & 0x00000800) != 0;
+	    }
+	    return false;
+    }
 
-	inline bool Supports3DNOWEXT()
-	{
-		int CPUInfo[ 4 ] = {};
-		__cpuid( CPUInfo, 0x80000000 );
-		if ( CPUInfo[ 0 ] >= 0x80000001 )
-		{
-			__cpuid( CPUInfo, 0x80000001 );
-			return ( CPUInfo[ 3 ] & 0x40000000 ) != 0;
-		}
-		return false;
-	}
+    inline bool Supports3DNOW()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(0x80000000, CPUInfo);
+	    if (static_cast<std::uint32_t>(CPUInfo[0]) >= 0x80000001u)
+	    {
+		    CpuId(0x80000001, CPUInfo);
+		    return (CPUInfo[3] & 0x80000000) != 0;
+	    }
+	    return false;
+    }
+
+    inline bool Supports3DNOWEXT()
+    {
+	    int CPUInfo[4] = {};
+	    CpuId(0x80000000, CPUInfo);
+	    if (static_cast<std::uint32_t>(CPUInfo[0]) >= 0x80000001u)
+	    {
+		    CpuId(0x80000001, CPUInfo);
+		    return (CPUInfo[3] & 0x40000000) != 0;
+	    }
+	    return false;
+    }
 }
 
 //! \brief Generic function to swap the byte ordering of a given type
@@ -169,7 +212,11 @@ template<> struct SwapEndianess< uint16 >
 {
 	uint16 operator()(uint16 value) const
 	{
+#if defined(_MSC_VER)
 		return _byteswap_ushort( value );
+#else
+		return static_cast<uint16>(__builtin_bswap16(value));
+#endif
 	}
 };
 
@@ -177,7 +224,11 @@ template<> struct SwapEndianess< uint32 >
 {
 	uint32 operator()(uint32 value) const
 	{
+#if defined(_MSC_VER)
 		return _byteswap_ulong( value );
+#else
+		return static_cast<uint32>(__builtin_bswap32(value));
+#endif
 	}
 };
 
@@ -185,7 +236,11 @@ template<> struct SwapEndianess< uint64 >
 {
 	uint64 operator()(uint64 value) const
 	{
+#if defined(_MSC_VER)
 		return _byteswap_uint64( value );
+#else
+		return static_cast<uint64>(__builtin_bswap64(value));
+#endif
 	}
 };
 

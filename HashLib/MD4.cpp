@@ -17,7 +17,7 @@
 //
 // Other copyright notices: See end of file
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "HashLib.h"
 
 
