@@ -11,57 +11,106 @@ Envy is a **Windows-native multi-network** client today (BitTorrent, Gnutella, G
 
 ## Status vocabulary
 
-Use these terms only:
+Use these terms only. The icon is a visual aid; always keep the word next to it so the status stays readable as plain text and by screen readers.
 
-| Term | Meaning |
-| --- | --- |
-| implemented | Present in Envy code and believed to function for the stated scope |
-| partial | Some of the feature exists; important pieces are missing or IPv4-only / library-only |
-| unverified | Code or opcodes exist, but live interoperability is not demonstrated |
-| planned | Explicitly on the roadmap; not implemented |
-| not implemented | Absent, or deliberately disabled |
-| experimental | Research-only; not a compatibility target |
+| Icon | Term | Meaning |
+| :---: | --- | --- |
+| ✅ | implemented | Present in Envy code and believed to function for the stated scope |
+| 🟡 | partial | Some of the feature exists; important pieces are missing or IPv4-only / library-only |
+| 🔍 | unverified | Code or opcodes exist, but live interoperability is not demonstrated |
+| 🗓️ | planned | Explicitly on the roadmap; not implemented |
+| ❌ | not implemented | Absent, or deliberately disabled |
+| 🧪 | experimental | Research-only; not a compatibility target |
 
-Avoid “complete” / “fully compatible” unless live interop evidence exists. Opcode or struct matching is **not** live interoperability. A Hello capability bit is **not** proof of implementation.
+Avoid “complete” / “fully compatible” unless live interop evidence exists.
 
 ## Feature matrix
 
+> [!IMPORTANT]
+> Opcode or struct matching is **not** live interoperability, and a Hello capability bit is **not** proof of implementation. No row below is *interop-verified* yet: live evidence comes from #160 (ED2K/Kad), #507 (BitTorrent) and #508 (Direct Connect).
+
+### Progress by area
+
+Indicator only: each row counts 1 when ✅ implemented and ½ when 🟡 partial; 🧪 experimental rows are left out. It measures coverage of this matrix, not quality or interoperability.
+
+| Area | Progress | ✅ | 🟡 | ❌ / 🗓️ |
+| --- | --- | ---: | ---: | ---: |
+| 🖥️ Platforms | `██████░░░░` 60 % | 3 | 0 | 2 |
+| 🧩 Core, API, headless | `░░░░░░░░░░` 0 % | 0 | 0 | 6 |
+| 🐴 ED2K / Kad | `█░░░░░░░░░` 13 % | 0 | 2 | 6 |
+| 🌊 BitTorrent | `████░░░░░░` 40 % | 1 | 2 | 2 |
+| 🕸️ Gnutella / Direct Connect | `████████░░` 75 % | 3 | 0 | 1 |
+| 📡 Connectivity | `█████░░░░░` 50 % | 1 | 1 | 1 |
+| 🔀 Multi-network and quality | `███░░░░░░░` 25 % | 0 | 1 | 1 |
+
+### 🖥️ Platforms
+
 | Function | Envy current | Reference | Target |
 | --- | --- | --- | --- |
-| Windows x64 product | implemented (primary) | — | preserve |
-| Windows Win32/x86 product | implemented (legacy Stage A, scheduled for retirement) | — | Stage B #454, Stage C #455 (D-024) |
-| Local crash reports | implemented (#90 / #354) | x64: BugSplat SDK v8.0.0; Win32: Crashpad (upload off) | Stage A/B hybrid; after Stage C (#455): native BugSplat on x64 only |
-| Linux x86_64 product | planned | aMule | planned → supported only with CI evidence |
-| macOS ARM64 product | planned | aMule | planned → supported only with CI evidence |
-| EnvyCore portable boundary | not implemented | eMule Qt, aria2-next | planned (#161) |
-| Portable platform abstraction | not implemented | aMule, aria2-next | planned |
-| ED2K basic interop | partial / unverified live | eMule Community, aMule | implemented (full baseline) |
-| Kad2 | partial / unverified live | eMule Community, aMule | interoperable |
-| SecureIdent RSA | not implemented (#539; draft PR #742 handles packets without advertising) | eMule Community (secondary: aMule) | implemented |
-| ED2K TCP obfuscation (eMule CryptLayer) | not implemented (#540); legacy Envy packet RC4 disabled | eMule Community, aMule | implemented |
-| Kad / ED2K UDP obfuscation | not implemented (#431; inbound Kad2 deobfuscation in PR #583) | eMule Community, aMule | implemented |
-| AICH C2C | not implemented (local AICH tree only; #578, draft PR #737) | eMule Community, aMule | implemented |
-| Kad publish / store | not implemented (#585, #428) | eMule Community, aMule | implemented |
-| Kad Buddy / callback | not implemented (#516, PR #590) | eMule Community, aMule | implemented |
-| IPv6 | partial (#89) | eMule AI, eMule Qt, eMule eSE, aMule | dual-stack |
-| NAT-PMP / PCP | not implemented (#536) | Transmission, libtorrent | implemented |
-| UPnP IGD | implemented (MiniUPnPc 2.3.5, #706) | Transmission, libtorrent | preserve |
-| Headless daemon | not implemented | aMule, eMule Qt, aria2-next | planned |
-| REST / JSON-RPC | not implemented (HTML Remote is not this API) | eMule Qt, aria2-next | planned (`/api/v1`, D-017) |
-| qBittorrent Web API subset (*arr) | not implemented | Radarr QBittorrentProxyV2 | planned (D-018; subset only) |
-| Torznab client | not implemented | Prowlarr, Jackett | planned |
-| BitTorrent v1 | implemented | BEPs, aria2-next, libtorrent | preserve / extend |
-| BitTorrent MSE/PE | partial (known handshake defects; fixes in PRs #653, #656; live unverified) | MSE spec, libtorrent | implemented |
-| BitTorrent BEP 6 / BEP 55 | not implemented (#577, #576) | libtorrent, Transmission | implemented |
-| BitTorrent v2 | partial (library only; #538) | BEP 52, aria2-next, libtorrent | implemented |
-| Gnutella (G1) | implemented | Envy / Shareaza lineage | preserve |
-| Gnutella2 (G2) | implemented | Envy / Shareaza lineage | preserve |
-| Direct Connect (NMDC) | implemented (hub chat + file-list browse wired; live hub interop unverified) | NMDC, Shareaza, DC++ | preserve |
-| Direct Connect (ADC/ADCS) | not implemented | ADC / ADC-EXT, EiskaltDC++ | planned (separate layer) |
-| uTP (BEP 29) | not implemented (#537) | BEP 29, aria2-next | planned |
-| Cross-network multi-source download | partial / unverified (see *Multi-network downloads*) | Shareaza lineage | verified hash binding |
-| Parser fuzzing / sanitizers in CI | not implemented on `develop` (PRs #718, #713) | libtorrent (OSS-Fuzz), Transmission, aMule | implemented |
-| Kad6 / next overlay | not implemented | eMule eSE (R&D only) | experimental (P3) |
+| Windows x64 product | ✅ implemented (primary) | — | preserve |
+| Windows Win32/x86 product | ✅ implemented (legacy Stage A, scheduled for retirement) | — | Stage B #454, Stage C #455 (D-024) |
+| Local crash reports | ✅ implemented (#90 / #354) | x64: BugSplat SDK v8.0.0; Win32: Crashpad (upload off) | Stage A/B hybrid; after Stage C (#455): native BugSplat on x64 only |
+| Linux x86_64 product | 🗓️ planned | aMule | supported only with CI evidence |
+| macOS ARM64 product | 🗓️ planned | aMule | supported only with CI evidence |
+
+### 🧩 Core, API, headless
+
+| Function | Envy current | Reference | Target |
+| --- | --- | --- | --- |
+| EnvyCore portable boundary | ❌ not implemented | eMule Qt, aria2-next | 🗓️ planned (#161) |
+| Portable platform abstraction | ❌ not implemented | aMule, aria2-next | 🗓️ planned |
+| Headless daemon | ❌ not implemented | aMule, eMule Qt, aria2-next | 🗓️ planned |
+| REST / JSON-RPC | ❌ not implemented (HTML Remote is not this API) | eMule Qt, aria2-next | 🗓️ planned (`/api/v1`, D-017, #239) |
+| qBittorrent Web API subset (*arr) | ❌ not implemented | Radarr QBittorrentProxyV2 | 🗓️ planned (D-018; subset only, #240) |
+| Torznab client | ❌ not implemented | Prowlarr, Jackett | 🗓️ planned (#241) |
+
+### 🐴 ED2K / Kad
+
+| Function | Envy current | Reference | Target |
+| --- | --- | --- | --- |
+| ED2K basic interop | 🟡 partial · 🔍 unverified live | eMule Community, aMule | full baseline |
+| Kad2 | 🟡 partial · 🔍 unverified live | eMule Community, aMule | interoperable |
+| SecureIdent RSA | ❌ not implemented (#539; draft PR #742 handles packets without advertising) | eMule Community (secondary: aMule) | implemented |
+| ED2K TCP obfuscation (eMule CryptLayer) | ❌ not implemented (#540); legacy Envy packet RC4 disabled | eMule Community, aMule | implemented |
+| Kad / ED2K UDP obfuscation | ❌ not implemented (#431; inbound Kad2 deobfuscation in PR #583) | eMule Community, aMule | implemented |
+| AICH C2C | ❌ not implemented (local AICH tree only; #578, draft PR #737) | eMule Community, aMule | implemented |
+| Kad publish / store | ❌ not implemented (#585, #428) | eMule Community, aMule | implemented |
+| Kad Buddy / callback | ❌ not implemented (#516, PR #590) | eMule Community, aMule | implemented |
+
+### 🌊 BitTorrent
+
+| Function | Envy current | Reference | Target |
+| --- | --- | --- | --- |
+| BitTorrent v1 | ✅ implemented · 🔍 unverified live (#507) | BEPs, aria2-next, libtorrent | preserve / extend |
+| MSE/PE encryption | 🟡 partial (known handshake defects; fixes in PRs #653, #656) | MSE spec, libtorrent | implemented |
+| BitTorrent v2 / hybrid | 🟡 partial (library only; #538) | BEP 52, aria2-next, libtorrent | implemented |
+| BEP 6 / BEP 55 | ❌ not implemented (#577, #576) | libtorrent, Transmission | implemented |
+| uTP (BEP 29) | ❌ not implemented (#537) | BEP 29, aria2-next | 🗓️ planned |
+
+### 🕸️ Gnutella / Direct Connect
+
+| Function | Envy current | Reference | Target |
+| --- | --- | --- | --- |
+| Gnutella (G1) | ✅ implemented | Envy / Shareaza lineage | preserve |
+| Gnutella2 (G2) | ✅ implemented | Envy / Shareaza lineage | preserve |
+| Direct Connect (NMDC) | ✅ implemented (hub chat + file-list browse wired) · 🔍 live hub interop unverified (#508) | NMDC, Shareaza, DC++ | preserve |
+| Direct Connect (ADC/ADCS) | ❌ not implemented | ADC / ADC-EXT, EiskaltDC++ | 🗓️ planned (separate layer) |
+
+### 📡 Connectivity
+
+| Function | Envy current | Reference | Target |
+| --- | --- | --- | --- |
+| UPnP IGD | ✅ implemented (MiniUPnPc 2.3.5, #706) | Transmission, libtorrent | preserve |
+| IPv6 | 🟡 partial (#89) | eMule AI, eMule Qt, eMule eSE, aMule | dual-stack |
+| NAT-PMP / PCP | ❌ not implemented (#536) | Transmission, libtorrent | implemented |
+
+### 🔀 Multi-network and quality
+
+| Function | Envy current | Reference | Target |
+| --- | --- | --- | --- |
+| Cross-network multi-source download | 🟡 partial · 🔍 unverified (see *Multi-network downloads*) | Shareaza lineage | verified hash binding |
+| Parser fuzzing / sanitizers in CI | ❌ not implemented on `develop` (PRs #718, #713) | libtorrent (OSS-Fuzz), Transmission, aMule | implemented |
+| Kad6 / next overlay | 🧪 experimental only, not implemented | eMule eSE (R&D only) | P3 study |
 
 ## Evidence notes
 
