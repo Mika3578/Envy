@@ -99,6 +99,15 @@ bool test_cancel_restore_uses_same_resume_policy()
 	       EDPartShouldResumeAfterMerge(false, false, true);
 }
 
+// PauseAll uses Pause(FALSE), so IsPaused(true) stays false. Policy alone would
+// still resume; CDownload::Pause cancels the armed restore instead.
+bool test_pause_all_is_invisible_to_real_pause_flag()
+{
+	return EDPartShouldResumeAfterMerge(/*bWasPausedBeforeImport=*/false,
+	                                    /*bUserPausedNow=*/false,
+	                                    /*bCreatedNew=*/false);
+}
+
 } // namespace
 
 void register_edpart_merge_policy_tests(TestSuite& suite)
@@ -112,6 +121,7 @@ void register_edpart_merge_policy_tests(TestSuite& suite)
 	suite.add_test("edpart_merge_busy", test_concurrent_busy_rejects_duplicate_create);
 	suite.add_test("edpart_merge_resume_after", test_resume_after_merge_respects_prior_and_user_pause);
 	suite.add_test("edpart_merge_cancel_restore", test_cancel_restore_uses_same_resume_policy);
+	suite.add_test("edpart_merge_pause_all_temp", test_pause_all_is_invisible_to_real_pause_flag);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_edpart_merge_policy_tests);

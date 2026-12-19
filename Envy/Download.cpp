@@ -164,6 +164,10 @@ void CDownload::Pause(BOOL bRealPause)
 	if ( bRealPause )
 		m_bPaused = TRUE;
 
+	// A later Pause/PauseAll/disk halt owns the pause state; do not auto-resume
+	// when the import merge finishes.
+	m_bImportMergeRestorePending = false;
+
 	StopTrying();
 
 	SetModified();
@@ -174,6 +178,9 @@ void CDownload::Pause(BOOL bRealPause)
 
 void CDownload::Resume()
 {
+	// User resume during the merge takes ownership of pause state.
+	m_bImportMergeRestorePending = false;
+
 	if ( IsCompleted() && ! IsSeeding() )
 		return;
 
