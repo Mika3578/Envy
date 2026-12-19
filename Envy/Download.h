@@ -63,6 +63,9 @@ private:
 	bool		m_bStableName;			// Download has a stable name  (Set in CDownloadTransferHTTP::OnHeaderLine "Content-Disposition")
 	DWORD		m_tBegan;				// Time when this download began trying to download (Started searching, etc). 0 means not tried this session.
 	DWORD		m_tSaved;
+	bool		m_bImportMergeRestorePending;	// Importer-owned pause restore after dtaskMergeFile
+	bool		m_bImportWasPausedBefore;
+	bool		m_bImportCreatedNew;
 
 	CDownloadTask	m_pTask;
 
@@ -72,6 +75,8 @@ public:
 
 	void		Pause(BOOL bRealPause = TRUE);
 	void		Resume();
+	void		ArmImportMergePauseRestore(bool bWasPausedBeforeImport, bool bCreatedNew);
+	void		FinishImportMergePauseRestore();
 	void		Remove();
 	void		Boost(BOOL bBoost = TRUE);
 	void		Share(BOOL bShared);

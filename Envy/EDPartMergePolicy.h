@@ -66,6 +66,8 @@ constexpr EDPartImportDisposition EDPartDecideImport(bool bFoundExisting,
 // Resume after merge only when the importer paused an active target. A real
 // user pause applied during the merge must stay in place. New downloads start
 // with Pause() (real pause) and resume from the .part.met paused flag instead.
+// The same decision applies when the importer is cancelled: restore only after
+// the merge task has ended, never while it is still writing.
 constexpr bool EDPartShouldResumeAfterMerge(bool bWasPausedBeforeImport,
                                             bool bUserPausedNow,
                                             bool bCreatedNew) noexcept

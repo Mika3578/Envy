@@ -536,6 +536,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		// RunMergeFile intersects destination empty ranges with source-present
 		// bytes (gaps erased). SubmitData failures fail the merge task unless
 		// the destination hole was filled concurrently (see RunMergeFile).
+		pExisting->ArmImportMergePauseRestore(bWasPausedBeforeImport, false);
 		pExisting->MergeFile(strPath, bMergeValidation, &oGaps);
 		bQueuedMerge = true;
 	}
@@ -584,10 +585,11 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 		Message(IDS_ED2K_EPI_COPY_START, (LPCTSTR)strPath, (LPCTSTR)pDownload->m_sPath);
 
-		pDownload->MergeFile(strPath, bMergeValidation, &oGaps);
-		bQueuedMerge = true;
 		bCreatedNew = true;
 		bWasPausedBeforeImport = bPaused != FALSE;
+		pDownload->ArmImportMergePauseRestore(bWasPausedBeforeImport, true);
+		pDownload->MergeFile(strPath, bMergeValidation, &oGaps);
+		bQueuedMerge = true;
 	}
 
 	// MergeFile is asynchronous; wait without holding Transfers.
@@ -597,7 +599,8 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	{
 		// Keep the importer-owned pause until RunMergeFile finishes. Resume
 		// immediately after queueing would restart live transfers against the
-		// same holes the merge is writing.
+		// same holes the merge is writing. The armed restore lives on the
+		// download so cancel can return without leaving that pause forever.
 		bool bCancelled = false;
 		for (;;)
 		{
@@ -608,22 +611,23 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 			if (!IsThreadEnabled())
 			{
-				// Leave the merge running and keep any importer-owned pause.
-				// AbortTask after dropping Transfers can race Remove(); Resume
-				// while RunMergeFile still writes reopens the live-fill hole.
+				// Leave the merge running. AbortTask after dropping Transfers
+				// can race Remove(); Resume while RunMergeFile still writes
+				// reopens the live-fill hole. If the merge already finished,
+				// restore now; otherwise CDownload::OnRun restores later.
+				if (!bMergeRunning && pWait != NULL)
+					pWait->FinishImportMergePauseRestore();
 				bCancelled = true;
 				break;
 			}
 
 			if (!bMergeRunning)
 			{
-				if (pWait != NULL &&
-				    EDPartShouldResumeAfterMerge(bWasPausedBeforeImport,
-				                                 pWait->IsPaused(true),
-				                                 bCreatedNew))
-					pWait->Resume();
 				if (pWait != NULL)
+				{
+					pWait->FinishImportMergePauseRestore();
 					nReportRemaining = pWait->GetVolumeRemaining();
+				}
 				break;
 			}
 
