@@ -86,6 +86,7 @@ END_MESSAGE_MAP()
 
 CSearchMonitorWnd::CSearchMonitorWnd()
 	: m_bPaused	( FALSE )
+	, m_nDiagSeq( 0 )
 {
 	Create( IDR_SEARCHMONITORFRAME );
 }
@@ -121,6 +122,7 @@ int CSearchMonitorWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	LoadState( L"CSearchMonitorWnd", TRUE );
 
 //	m_bPaused = FALSE;
+	m_nDiagSeq = SearchMonitorDiagCurrentSeq();
 	SetTimer( 2, 250, NULL );
 
 	return 0;
@@ -469,6 +471,8 @@ void CSearchMonitorWnd::OnDiagnosticEvent(int nProtocol, int nDirection, LPCTSTR
 void CSearchMonitorWnd::OnTimer(UINT_PTR nIDEvent)
 {
 	if ( nIDEvent != 2 ) return;
+
+	SearchMonitorDiagFlush( this, m_nDiagSeq );
 
 	BOOL bScroll = m_wndList.GetTopIndex() + m_wndList.GetCountPerPage() >= m_wndList.GetItemCount();
 
