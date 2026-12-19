@@ -7,8 +7,8 @@
 #   output-dir          default: a fresh temporary directory (build products and corpora)
 #
 # Advisory: this checks parser robustness on Linux only. It does not exercise MFC code and
-# does not replace the Windows build or EnvyTests. Crashing inputs are written as
-# crash-* files in the corpus directory.
+# does not replace the Windows build or EnvyTests. libFuzzer writes every failure kind
+# into the corpus directory: crash-*, timeout-*, oom-*, leak-* and slow-unit-*.
 
 set -euo pipefail
 
