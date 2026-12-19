@@ -1431,6 +1431,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="LiveListSizer.h" />
     <ClInclude Include="LocalSearch.h" />
     <ClInclude Include="ManagedSearch.h" />
+    <ClInclude Include="ManagedSearchDebugLog.h" />
     <ClInclude Include="MatchListView.h" />
     <ClInclude Include="MatchObjects.h" />
     <ClInclude Include="MetaList.h" />
