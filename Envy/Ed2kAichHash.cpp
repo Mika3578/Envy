@@ -26,15 +26,17 @@ struct AichCacheEntry
 };
 
 CCriticalSection g_aichCacheSection;
-CList<AichCacheEntry> g_aichCache;
+AichCacheEntry g_aichCache[kEd2kAichCacheLimit];
+int g_aichCacheCount = 0;
+int g_aichCacheNext = 0;
 
 bool LookupCachedFile(const CString& path, std::uint64_t size, __time64_t written, Ed2kAichDigest& master,
                       std::vector<Ed2kAichDigest>* pLeaves)
 {
 	CSingleLock lock(&g_aichCacheSection, TRUE);
-	for (POSITION pos = g_aichCache.GetHeadPosition(); pos != NULL;)
+	for (int i = 0; i < g_aichCacheCount; ++i)
 	{
-		const AichCacheEntry& entry = g_aichCache.GetNext(pos);
+		const AichCacheEntry& entry = g_aichCache[i];
 		if (entry.size == size && entry.written == written && entry.path.CompareNoCase(path) == 0)
 		{
 			master = entry.master;
@@ -50,9 +52,9 @@ void StoreCachedFile(const CString& path, std::uint64_t size, __time64_t written
                      const std::vector<Ed2kAichDigest>& leaves)
 {
 	CSingleLock lock(&g_aichCacheSection, TRUE);
-	for (POSITION pos = g_aichCache.GetHeadPosition(); pos != NULL;)
+	for (int i = 0; i < g_aichCacheCount; ++i)
 	{
-		AichCacheEntry& entry = g_aichCache.GetNext(pos);
+		AichCacheEntry& entry = g_aichCache[i];
 		if (entry.path.CompareNoCase(path) == 0)
 		{
 			entry.size = size;
@@ -62,15 +64,21 @@ void StoreCachedFile(const CString& path, std::uint64_t size, __time64_t written
 			return;
 		}
 	}
-	if (g_aichCache.GetCount() >= kEd2kAichCacheLimit)
-		g_aichCache.RemoveHead();
-	AichCacheEntry entry;
-	entry.path = path;
-	entry.size = size;
-	entry.written = written;
-	entry.master = master;
-	entry.leaves = leaves;
-	g_aichCache.AddTail(entry);
+
+	AichCacheEntry* pSlot = nullptr;
+	if (g_aichCacheCount < kEd2kAichCacheLimit)
+		pSlot = &g_aichCache[g_aichCacheCount++];
+	else
+	{
+		pSlot = &g_aichCache[g_aichCacheNext];
+		g_aichCacheNext = (g_aichCacheNext + 1) % kEd2kAichCacheLimit;
+	}
+	AichCacheEntry& slot = *pSlot;
+	slot.path = path;
+	slot.size = size;
+	slot.written = written;
+	slot.master = master;
+	slot.leaves = leaves;
 }
 }
 
