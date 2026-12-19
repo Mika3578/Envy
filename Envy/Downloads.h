@@ -133,11 +133,31 @@ private:
 	BOOL		OnDonkeyCallback(CEDClient* pClient, CDownloadSource* pExcept = NULL);
 //	void		PurgePreviews();	// Use public PurgeFiles()
 
-// Legacy Shareaza multifile torrents:
-//	void		LoadFromCompoundFiles();
-//	BOOL		LoadFromCompoundFile(LPCTSTR pszFile);
-//	BOOL		LoadFromTimePair();
-//	void		SerializeCompound(CArchive& ar);
+	// Verification events deferred when the Transfers lock was too busy.
+	// Retain the library index and path without holding a CLibraryFile pointer.
+	struct DeferredVerify
+	{
+		CString sPath;
+		DWORD nLibraryIndex;
+		TRISTATE bVerified;
+	};
+
+	static const size_t DeferredVerifyQueueMax = 64;
+
+	void DeferVerifyEvent(const CLibraryFile* pFile, TRISTATE bVerified);
+	void CancelDeferredVerify(LPCTSTR pszPath);
+	void ReplayDeferredVerifies();
+
+	CList<DeferredVerify> m_pDeferredVerifies;
+	volatile LONG m_nDeferredVerifies = 0;      // Deferral and eviction events (Interlocked)
+	volatile LONG m_nDeferredVerifyPending = 0; // Non-zero when the deferred queue may be non-empty
+	volatile LONG m_tLastDeferredLog = -1;      // GetTickCount of last deferred log (Interlocked)
+
+	// Legacy Shareaza multifile torrents:
+	//	void		LoadFromCompoundFiles();
+	//	BOOL		LoadFromCompoundFile(LPCTSTR pszFile);
+	//	BOOL		LoadFromTimePair();
+	//	void		SerializeCompound(CArchive& ar);
 
 	CDownloads(const CDownloads&);
 	CDownloads& operator=(const CDownloads&);
