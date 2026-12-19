@@ -26,6 +26,24 @@ inline bool QueuePositionAllowsEnqueue(QueuePositionState state) noexcept
 	return state != qpsTransientBusy && state != qpsShutdown;
 }
 
+// HTTP 503 re-ask uses (position+1)/2. A contended GetPosition returns -1, so
+// clamp before that arithmetic; position 0 is the ready-to-send path.
+inline int UploadQueueHttpReaskMultiplier(int nPosition) noexcept
+{
+	if (nPosition < 1)
+		nPosition = 1;
+	return (nPosition <= 9) ? ((nPosition + 1) / 2) : 5;
+}
+
+// A seated upload must keep its queue seat when the position lookup is busy
+// or the process is shutting down. Dequeue + BUSY on that path drops a live
+// client because a bounded lock wait timed out.
+inline bool QueuePositionKeepsSeatOnContention(QueuePositionState state,
+                                               bool bSeated) noexcept
+{
+	return bSeated && (state == qpsTransientBusy || state == qpsShutdown);
+}
+
 // How the sections actually nest:
 //   - The transfers thread runs transfers while holding
 //     CTransfers::m_pSection (recursive on that thread), and ranking inside
