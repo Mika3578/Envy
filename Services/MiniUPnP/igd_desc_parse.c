@@ -31,7 +31,8 @@ void IGDstartelt(void * d, const char * name, int l)
 #define COMPARE(str, cstr) (0==memcmp(str, cstr, sizeof(cstr) - 1))
 
 /* End element handler :
- * update nesting level counter and update parser state if service element is parsed */
+ * update nesting level counter and update parser state if
+ * service element is parsed */
 void IGDendelt(void * d, const char * name, int l)
 {
 	struct IGDdatas * datas = (struct IGDdatas *)d;
@@ -40,15 +41,15 @@ void IGDendelt(void * d, const char * name, int l)
 	if( (l==7) && !memcmp(name, "service", l) )
 	{
 		if(COMPARE(datas->tmp.servicetype,
-					"urn:schemas-upnp-org:service:WANCommonInterfaceConfig:")) {
+		           "urn:schemas-upnp-org:service:WANCommonInterfaceConfig:")) {
 			memcpy(&datas->CIF, &datas->tmp, sizeof(struct IGDdatas_service));
 		} else if(COMPARE(datas->tmp.servicetype,
-					"urn:schemas-upnp-org:service:WANIPv6FirewallControl:")) {
+			                "urn:schemas-upnp-org:service:WANIPv6FirewallControl:")) {
 			memcpy(&datas->IPv6FC, &datas->tmp, sizeof(struct IGDdatas_service));
 		} else if(COMPARE(datas->tmp.servicetype,
-					"urn:schemas-upnp-org:service:WANIPConnection:")
-				 || COMPARE(datas->tmp.servicetype,
-					"urn:schemas-upnp-org:service:WANPPPConnection:") ) {
+		                  "urn:schemas-upnp-org:service:WANIPConnection:")
+		         || COMPARE(datas->tmp.servicetype,
+		                    "urn:schemas-upnp-org:service:WANPPPConnection:") ) {
 			if(datas->first.servicetype[0] == '\0') {
 				memcpy(&datas->first, &datas->tmp, sizeof(struct IGDdatas_service));
 			} else {
@@ -64,7 +65,8 @@ void IGDdata(void * d, const char * data, int l)
 {
 	struct IGDdatas * datas = (struct IGDdatas *)d;
 	char * dstmember = 0;
-	/* printf("%2d %s : %.*s\n", datas->level, datas->cureltname, l, data);	*/
+	/*printf("%2d %s : %.*s\n",
+           datas->level, datas->cureltname, l, data);	*/
 	if( !strcmp(datas->cureltname, "URLBase") )
 		dstmember = datas->urlbase;
 	else if( !strcmp(datas->cureltname, "presentationURL") )
@@ -78,7 +80,7 @@ void IGDdata(void * d, const char * data, int l)
 	else if( !strcmp(datas->cureltname, "SCPDURL") )
 		dstmember = datas->tmp.scpdurl;
 /*	else if( !strcmp(datas->cureltname, "deviceType") )
-		dstmember = datas->devicetype_tmp; */
+		dstmember = datas->devicetype_tmp;*/
 	if(dstmember)
 	{
 		if(l>=MINIUPNPC_URL_MAXSIZE)
@@ -118,3 +120,4 @@ void printIGD(struct IGDdatas * d)
 	printf(" SCPDURL = '%s'\n", d->IPv6FC.scpdurl);
 }
 #endif /* DEBUG */
+
