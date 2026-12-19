@@ -212,13 +212,15 @@ void CNeighboursWithG1::SendPing()
 	}
 }
 
-void CNeighboursWithG1::SendQuery(CQuerySearchPtr pSearch)
+BOOL CNeighboursWithG1::SendQuery(CQuerySearchPtr pSearch)
 {
-	if ( CG1Packet* pQuery = pSearch->ToG1Packet( 1 ) )
+	if (CG1Packet* pQuery = pSearch->ToG1Packet(1))
 	{
 		SOCKADDR_IN pAddress = { AF_INET };
-		pAddress.sin_addr.s_addr = inet_addr( G1_DEFAULT_MULTICAST_ADDRESS );
-		pAddress.sin_port = htons( G1_DEFAULT_MULTICAST_PORT );
-		Datagrams.Send( &pAddress, pQuery, TRUE, NULL, FALSE );
+		pAddress.sin_addr.s_addr = inet_addr(G1_DEFAULT_MULTICAST_ADDRESS);
+		pAddress.sin_port = htons(G1_DEFAULT_MULTICAST_PORT);
+		Datagrams.Send(&pAddress, pQuery, TRUE, NULL, FALSE);
+		return TRUE;
 	}
+	return FALSE;
 }

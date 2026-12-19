@@ -39,6 +39,7 @@
 #include "XmlParseValidate.h"
 #include "GGEP.h"
 #include "PacketLengthValidate.h"
+#include "PreviewUrlPolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -1983,6 +1984,12 @@ void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 
 void CQueryHit::Resolve()
 {
+	// A peer-supplied preview URL may only point back at the hit's own host.
+	m_sPreview = PreviewUrlPolicy::KeepMatchingPreview(
+	                 std::wstring_view((LPCTSTR)m_sPreview, m_sPreview.GetLength()),
+	                 m_pAddress.s_addr)
+	                 .c_str();
+
 	if ( m_bPreview && m_oSHA1 && m_sPreview.IsEmpty() )
 	{
 		m_sPreview.Format( L"http://%s:%u/gnutella/preview/v1?%s",

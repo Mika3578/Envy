@@ -52,8 +52,8 @@ public:
 
 	// Send multicast ping
 	void SendPing();
-	// Send multicast query
-	void SendQuery(CQuerySearchPtr pSearch);
+	// Send multicast query; TRUE when a datagram was handed to Datagrams
+	BOOL SendQuery(CQuerySearchPtr pSearch);
 
 	BOOL AddPingRoute(const Hashes::Guid& oGUID, const CG1Neighbour* pNeighbour);
 	CG1Neighbour* GetPingRoute(const Hashes::Guid& oGUID);
