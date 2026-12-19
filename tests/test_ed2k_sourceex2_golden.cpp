@@ -590,6 +590,20 @@ static bool test_hybrid_dot_zero_highid_stays_highid()
 		return false;
 	if (Ed2kConnectedClientIdIsHighId(0, kEd2kId_1_2_3_0))
 		return false;
+	// Constructor push rule: wire HighID flag keeps .0 off the LowID path.
+	if (Ed2kDownloadSourceIsPushOnly(TRUE, kEd2kId_1_2_3_0))
+		return false;
+	if (!Ed2kDownloadSourceIsPushOnly(FALSE, kEd2kId_1_2_3_0))
+		return false;
+	if (!Ed2kDownloadSourceIsPushOnly(FALSE, 12345u))
+		return false;
+	// 224.0.0.0 as s_addr is LowID-range and always reserved; a non-zero
+	// port keeps it off the LowID callback path so reserved checks apply.
+	const DWORD kMulticastDotZero = 0x000000E0u;
+	if (!Ed2kClientIdIsLowId(kMulticastDotZero) || !Ed2kIpv4IsAlwaysReserved(kMulticastDotZero))
+		return false;
+	if (Ed2kClientIdUsesLowIdCallback(kMulticastDotZero, kPeerPort))
+		return false;
 	return Ed2kSourceEx2WireClientIdIsLowId(12345u) == TRUE && Ed2kSourceEx2ClientIdFromWire(12345u, 4) == 12345u;
 }
 

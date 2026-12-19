@@ -25,6 +25,7 @@
 #include "G1Packet.h"
 #include "G2Packet.h"
 #include "EDPacket.h"
+#include "Ed2kSourceAddressPolicy.h"
 #include "DCPacket.h"
 #include "DcNmdcText.h"
 #include "HostCache.h"
@@ -46,6 +47,17 @@
 static char THIS_FILE[] = __FILE__;
 #define new DEBUG_NEW
 #endif	// Debug
+
+// Server ClientIDs are ED2K s_addr. A HighID ending in .0 is numerically
+// LowID, so callback classification also requires TCP port 0. ClientID 0 is
+// kept for the nAddress == 0 hit state and is not treated as reserved here.
+static BOOL Ed2kQueryHitIsReservedHighId(const CQueryHit* pHit)
+{
+	const DWORD nAddress = pHit->m_pAddress.S_un.S_addr;
+	if (nAddress == 0 || Ed2kClientIdUsesLowIdCallback(nAddress, pHit->m_nPort))
+		return FALSE;
+	return Network.IsReserved(&pHit->m_pAddress);
+}
 
 
 //////////////////////////////////////////////////////////////////////
@@ -734,10 +746,7 @@ CQueryHit* CQueryHit::FromEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServe
 				if ( ! pHit->m_pVendor ) pHit->m_pVendor = VendorCache.m_pNull;
 
 				pHit->ReadEDPacket( pPacket, pServer, bUnicode );
-				// ClientID 0 is not LowID, but the nAddress == 0 branch keeps it.
-				if (pHit->m_pAddress.S_un.S_addr != 0 &&
-				    !CEDPacket::IsLowID(pHit->m_pAddress.S_un.S_addr) &&
-				    Network.IsReserved(&pHit->m_pAddress))
+				if (Ed2kQueryHitIsReservedHighId(pHit))
 					continue;
 				pHit->Resolve();
 
@@ -775,9 +784,7 @@ CQueryHit* CQueryHit::FromEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServe
 					pHit->m_pVendor = VendorCache.m_pNull;
 
 				pHit->ReadEDAddress( pPacket, pServer );
-				if (pHit->m_pAddress.S_un.S_addr != 0 &&
-				    !CEDPacket::IsLowID(pHit->m_pAddress.S_un.S_addr) &&
-				    Network.IsReserved(&pHit->m_pAddress))
+				if (Ed2kQueryHitIsReservedHighId(pHit))
 					continue;
 				pHit->Resolve();
 
@@ -1955,10 +1962,12 @@ void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 {
 	DWORD nAddress = m_pAddress.S_un.S_addr = pPacket->ReadLongLE();
 	m_nPort = pPacket->ReadShortLE();
-	// HighID only: LowID values are numeric client IDs, not dialable IPv4.
+	// HighID only: LowID callback IDs are numeric, not dialable IPv4.
+	// A HighID ending in .0 is LowID-range as s_addr but keeps a TCP port.
 	// Denied HighIDs still abort the packet. Reserved HighIDs are skipped by
 	// the caller after this record is consumed so later hits stay intact.
-	if (!CEDPacket::IsLowID(nAddress) &&
+	if (nAddress != 0 &&
+	    !Ed2kClientIdUsesLowIdCallback(nAddress, m_nPort) &&
 	    Security.IsDenied((IN_ADDR*)&nAddress))
 		AfxThrowUserException();
 
@@ -1981,8 +1990,8 @@ void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 		m_bResolveURL = FALSE;
 		m_bPush = TRI_UNKNOWN;
 	}
-	else if ( CEDPacket::IsLowID( nAddress ) ||
-		Network.IsFirewalledAddress( (IN_ADDR*)&nAddress ) || ! m_nPort )
+	else if (Ed2kClientIdUsesLowIdCallback(nAddress, m_nPort) ||
+	         Network.IsFirewalledAddress((IN_ADDR*)&nAddress) || !m_nPort)
 	{
 		m_bPush = TRI_TRUE;
 	}

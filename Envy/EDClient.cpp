@@ -568,7 +568,7 @@ BOOL CEDClient::Connect()
 	}
 
 	// HighID *.*.*.0 has s_addr in the LowID numeric range but a real TCP port.
-	if (CEDPacket::IsLowID(m_nClientID) && m_pHost.sin_port == 0)
+	if (Ed2kClientIdUsesLowIdCallback(m_nClientID, m_pHost.sin_port))
 	{
 		if ( ! Neighbours.PushDonkey( m_nClientID, m_pServer.sin_addr, htons( m_pServer.sin_port ) ) )
 			return FALSE;

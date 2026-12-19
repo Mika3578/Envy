@@ -276,8 +276,10 @@ inline DWORD Ed2kSourceEx2ClientIdFromWire(DWORD nWireClientId, BYTE nVersion)
 	return Ed2kSourceEx2SwapU32(nWireClientId);
 }
 
-// TRUE when the on-wire SourceEx client-id is a LowID. Hybrid HighIDs,
-// including addresses ending in .0, are not LowID on the wire.
+// TRUE when the on-wire SourceEx client-id is numerically LowID.
+// Hybrid v3/v4 HighIDs, including addresses ending in .0, are not LowID on
+// the wire. v1/v2 carry ED2K s_addr, where a HighID ending in .0 is
+// numerically indistinguishable from a LowID.
 inline BOOL Ed2kSourceEx2WireClientIdIsLowId(DWORD nWireClientId)
 {
 	return nWireClientId > 0 && nWireClientId < 16777216u;

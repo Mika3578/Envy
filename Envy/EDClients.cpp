@@ -23,6 +23,7 @@
 #include "EDClient.h"
 #include "EDPacket.h"
 #include "Ed2kLockOrder.h"
+#include "Ed2kSourceAddressPolicy.h"
 #include "Kademlia.h"
 #include "Transfers.h"
 
@@ -182,7 +183,7 @@ CEDClient* CEDClients::Connect(DWORD nClientID, WORD nClientPort, IN_ADDR* pServ
 		if ( IsFull() )
 			return NULL;
 
-		if (CEDPacket::IsLowID(nClientID) && nClientPort == 0)
+		if (Ed2kClientIdUsesLowIdCallback(nClientID, nClientPort))
 		{
 			if ( pServerAddress == NULL || nServerPort == 0 )
 				return NULL;

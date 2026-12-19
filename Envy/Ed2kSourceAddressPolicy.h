@@ -94,6 +94,13 @@ inline int Ed2kClientIdUsesLowIdCallback(std::uint32_t nClientId, std::uint16_t 
 	return Ed2kClientIdIsLowId(nClientId) && nClientPort == 0 ? TRUE : FALSE;
 }
 
+// CDownloadSource push decision. bHighId is set when ingest already classified
+// a HighID, including a converted *.*.*.0 address whose s_addr matches IsLowID.
+inline int Ed2kDownloadSourceIsPushOnly(int bHighId, std::uint32_t nClientId)
+{
+	return !bHighId && Ed2kClientIdIsLowId(nClientId) ? TRUE : FALSE;
+}
+
 // Connected ED2K HighID equals the peer IPv4 in s_addr (hello / ConnectTo).
 // A HighID ending in .0 still matches that address even though IsLowID is
 // true. A LowID is a server-assigned number and does not equal the socket IP.
