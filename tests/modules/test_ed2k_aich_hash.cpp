@@ -125,6 +125,33 @@ static bool test_aich_truncated_recovery_is_rejected()
 	       !Ed2kAichParseRecovery(nullptr, 0, parsed);
 }
 
+static bool test_aich_recovery_from_leaves_matches_file_bytes()
+{
+	const auto data = Pattern(kEd2kAichBlockSize * 2 + 100, 5);
+	std::vector<Ed2kAichRecoveryHash> fromBytes;
+	if (!Ed2kAichCreatePartRecovery(data.data(), data.size(), 0, fromBytes))
+		return false;
+
+	Ed2kAichDigest leaves[3];
+	Ed2kAichSha1(data.data(), kEd2kAichBlockSize, leaves[0]);
+	Ed2kAichSha1(data.data() + kEd2kAichBlockSize, kEd2kAichBlockSize, leaves[1]);
+	Ed2kAichSha1(data.data() + kEd2kAichBlockSize * 2, 100, leaves[2]);
+
+	std::vector<Ed2kAichRecoveryHash> fromLeaves;
+	if (!Ed2kAichCreatePartRecoveryFromLeaves(leaves, 3, data.size(), 0, fromLeaves))
+		return false;
+	if (fromLeaves.size() != fromBytes.size())
+		return false;
+	for (std::size_t i = 0; i < fromBytes.size(); ++i)
+	{
+		if (fromLeaves[i].ident != fromBytes[i].ident ||
+		    !Ed2kAichDigestEqual(fromLeaves[i].hash, fromBytes[i].hash))
+			return false;
+	}
+	return kEd2kAichMaxOnDemandBytes == 64ull * 1024ull * 1024ull &&
+	       !Ed2kAichCreatePartRecoveryFromLeaves(leaves, 2, data.size(), 0, fromLeaves);
+}
+
 void register_ed2k_aich_hash_tests(TestSuite& suite)
 {
 	suite.add_test("ed2k_aich_master_golden", test_aich_master_matches_independent_sha1_tree);
@@ -132,6 +159,7 @@ void register_ed2k_aich_hash_tests(TestSuite& suite)
 	suite.add_test("ed2k_aich_small_file_no_recovery", test_aich_small_file_has_no_recovery);
 	suite.add_test("ed2k_aich_recovery_roundtrip", test_aich_recovery_roundtrip_and_rejects_master_ident);
 	suite.add_test("ed2k_aich_truncated_recovery", test_aich_truncated_recovery_is_rejected);
+	suite.add_test("ed2k_aich_recovery_from_leaves", test_aich_recovery_from_leaves_matches_file_bytes);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_ed2k_aich_hash_tests);

@@ -278,6 +278,126 @@ inline bool Ed2kAichCreatePartRecovery(
 	       !out.empty() && out.size() <= kEd2kAichMaxRecoveryHashes;
 }
 
+inline bool Ed2kAichEmitLowestFromLeaves(
+    const Ed2kAichDigest* pLeaves,
+    std::uint32_t nLeafCount,
+    std::uint32_t nLeafIndex,
+    std::uint64_t nSize,
+    bool bLeft,
+    std::uint64_t nBase,
+    std::uint32_t nIdent,
+    std::uint32_t nLevel,
+    std::vector<Ed2kAichRecoveryHash>& out)
+{
+	if (nLevel > kEd2kAichMaxLevel || pLeaves == nullptr || out.size() >= kEd2kAichMaxRecoveryHashes)
+		return false;
+	const std::uint32_t nHere = (nIdent << 1) | (bLeft ? 1u : 0u);
+	if (nSize <= nBase)
+	{
+		if (nLeafIndex >= nLeafCount)
+			return false;
+		Ed2kAichRecoveryHash item;
+		item.ident = nHere;
+		item.hash = pLeaves[nLeafIndex];
+		out.push_back(item);
+		return true;
+	}
+	const std::uint64_t nLeft = Ed2kAichLeftSize(nSize, nBase, bLeft);
+	if (nLeft == 0 || nLeft >= nSize)
+		return false;
+	const std::uint32_t nLeftLeaves = static_cast<std::uint32_t>(Ed2kAichBlockCount(nLeft, kEd2kAichBlockSize));
+	if (!Ed2kAichEmitLowestFromLeaves(pLeaves, nLeafCount, nLeafIndex, nLeft, true,
+	                                  Ed2kAichBaseSize(nLeft), nHere, nLevel + 1, out))
+		return false;
+	return Ed2kAichEmitLowestFromLeaves(pLeaves, nLeafCount, nLeafIndex + nLeftLeaves, nSize - nLeft, false,
+	                                    Ed2kAichBaseSize(nSize - nLeft), nHere, nLevel + 1, out);
+}
+
+inline bool Ed2kAichCollectRecoveryFromLeaves(
+    const Ed2kAichDigest* pLeaves,
+    std::uint32_t nLeafCount,
+    std::uint32_t nLeafIndex,
+    std::uint64_t nNodeSize,
+    std::uint64_t nStart,
+    std::uint64_t nSize,
+    bool bLeft,
+    std::uint64_t nBase,
+    std::uint32_t nIdent,
+    std::uint32_t nLevel,
+    std::vector<Ed2kAichRecoveryHash>& out)
+{
+	if (nLevel > kEd2kAichMaxLevel || pLeaves == nullptr || nSize == 0 || nStart + nSize > nNodeSize)
+		return false;
+	if (nStart == 0 && nSize == nNodeSize)
+		return Ed2kAichEmitLowestFromLeaves(pLeaves, nLeafCount, nLeafIndex, nNodeSize, bLeft, nBase, nIdent, nLevel, out);
+	if (nNodeSize <= nBase)
+		return false;
+
+	const std::uint64_t nLeft = Ed2kAichLeftSize(nNodeSize, nBase, bLeft);
+	if (nLeft == 0 || nLeft >= nNodeSize)
+		return false;
+	const std::uint32_t nHere = (nIdent << 1) | (bLeft ? 1u : 0u);
+	const std::uint32_t nLeftLeaves = static_cast<std::uint32_t>(Ed2kAichBlockCount(nLeft, kEd2kAichBlockSize));
+
+	if (nStart < nLeft)
+	{
+		if (nStart + nSize > nLeft)
+			return false;
+		Ed2kAichRecoveryHash sibling;
+		sibling.ident = (nHere << 1) | 0u;
+		if (!Ed2kAichHashFromLeaves(pLeaves, nLeafCount, nLeafIndex + nLeftLeaves, nNodeSize - nLeft, false,
+		                            Ed2kAichBaseSize(nNodeSize - nLeft), sibling.hash, nLevel + 1))
+			return false;
+		if (out.size() >= kEd2kAichMaxRecoveryHashes)
+			return false;
+		out.push_back(sibling);
+		return Ed2kAichCollectRecoveryFromLeaves(pLeaves, nLeafCount, nLeafIndex, nLeft, nStart, nSize, true,
+		                                         Ed2kAichBaseSize(nLeft), nHere, nLevel + 1, out);
+	}
+
+	nStart -= nLeft;
+	if (nStart + nSize > nNodeSize - nLeft)
+		return false;
+	Ed2kAichRecoveryHash sibling;
+	sibling.ident = (nHere << 1) | 1u;
+	if (!Ed2kAichHashFromLeaves(pLeaves, nLeafCount, nLeafIndex, nLeft, true, Ed2kAichBaseSize(nLeft),
+	                            sibling.hash, nLevel + 1))
+		return false;
+	if (out.size() >= kEd2kAichMaxRecoveryHashes)
+		return false;
+	out.push_back(sibling);
+	return Ed2kAichCollectRecoveryFromLeaves(pLeaves, nLeafCount, nLeafIndex + nLeftLeaves, nNodeSize - nLeft,
+	                                         nStart, nSize, false, Ed2kAichBaseSize(nNodeSize - nLeft), nHere,
+	                                         nLevel + 1, out);
+}
+
+inline bool Ed2kAichCreatePartRecoveryFromLeaves(
+    const Ed2kAichDigest* pLeaves,
+    std::uint32_t nLeafCount,
+    std::uint64_t nFileSize,
+    std::uint16_t nPart,
+    std::vector<Ed2kAichRecoveryHash>& out)
+{
+	out.clear();
+	if (pLeaves == nullptr || nFileSize <= kEd2kAichBlockSize)
+		return false;
+	const std::uint32_t nExpected = static_cast<std::uint32_t>(
+	    nFileSize == 0 ? 1ull : Ed2kAichBlockCount(nFileSize, kEd2kAichBlockSize));
+	if (nLeafCount != nExpected)
+		return false;
+	const std::uint64_t nPartStart = static_cast<std::uint64_t>(nPart) * kEd2kAichPartSize;
+	if (nPartStart >= nFileSize || (nPartStart % kEd2kAichPartSize) != 0)
+		return false;
+	const std::uint64_t nPartSize = (nFileSize - nPartStart < kEd2kAichPartSize)
+	                                    ? (nFileSize - nPartStart)
+	                                    : kEd2kAichPartSize;
+	if (nPartSize <= kEd2kAichBlockSize)
+		return false;
+	return Ed2kAichCollectRecoveryFromLeaves(pLeaves, nLeafCount, 0, nFileSize, nPartStart, nPartSize, true,
+	                                         Ed2kAichBaseSize(nFileSize), 0, 0, out) &&
+	       !out.empty() && out.size() <= kEd2kAichMaxRecoveryHashes;
+}
+
 inline void Ed2kAichWriteU16(std::vector<std::uint8_t>& out, std::uint16_t v)
 {
 	out.push_back(static_cast<std::uint8_t>(v & 0xff));
@@ -416,8 +536,13 @@ constexpr std::size_t kEd2kAichRequestBytes = 38;
 constexpr std::size_t kEd2kAichAnswerFailBytes = 16;
 constexpr std::size_t kEd2kAichAnswerMinOkBytes = 38;
 
+// On-demand AICH hashing runs on the transfers thread while that lock is held.
+// Refuse larger files until a persisted hashset exists.
+constexpr std::uint64_t kEd2kAichMaxOnDemandBytes = 64ull * 1024ull * 1024ull;
+
 // Reads a complete local file and returns its AICH master hash.
-// pFileBytes, when non-null, receives the file contents for recovery proofs.
+// pLeaves, when non-null, receives the 180 KiB leaf digests for recovery proofs.
 // Files larger than 64 MiB are refused until a persisted AICH hashset exists.
+// Repeated requests reuse a small path/size/mtime cache.
 bool Ed2kAichHashFile(const wchar_t* pszPath, std::uint64_t nExpectedSize, Ed2kAichDigest& master,
-                      std::vector<std::uint8_t>* pFileBytes);
+                      std::vector<Ed2kAichDigest>* pLeaves);

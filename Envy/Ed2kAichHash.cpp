@@ -14,13 +14,76 @@
 
 namespace
 {
-constexpr std::uint64_t kEd2kAichMaxResidentBytes = 64ull * 1024ull * 1024ull;
+constexpr int kEd2kAichCacheLimit = 32;
+
+struct AichCacheEntry
+{
+	CString path;
+	std::uint64_t size;
+	__time64_t written;
+	Ed2kAichDigest master;
+	std::vector<Ed2kAichDigest> leaves;
+};
+
+CCriticalSection g_aichCacheSection;
+CList<AichCacheEntry> g_aichCache;
+
+bool LookupCachedFile(const CString& path, std::uint64_t size, __time64_t written, Ed2kAichDigest& master,
+                      std::vector<Ed2kAichDigest>* pLeaves)
+{
+	CSingleLock lock(&g_aichCacheSection, TRUE);
+	for (POSITION pos = g_aichCache.GetHeadPosition(); pos != NULL;)
+	{
+		const AichCacheEntry& entry = g_aichCache.GetNext(pos);
+		if (entry.size == size && entry.written == written && entry.path.CompareNoCase(path) == 0)
+		{
+			master = entry.master;
+			if (pLeaves != nullptr)
+				*pLeaves = entry.leaves;
+			return !entry.leaves.empty();
+		}
+	}
+	return false;
+}
+
+void StoreCachedFile(const CString& path, std::uint64_t size, __time64_t written, const Ed2kAichDigest& master,
+                     const std::vector<Ed2kAichDigest>& leaves)
+{
+	CSingleLock lock(&g_aichCacheSection, TRUE);
+	for (POSITION pos = g_aichCache.GetHeadPosition(); pos != NULL;)
+	{
+		AichCacheEntry& entry = g_aichCache.GetNext(pos);
+		if (entry.path.CompareNoCase(path) == 0)
+		{
+			entry.size = size;
+			entry.written = written;
+			entry.master = master;
+			entry.leaves = leaves;
+			return;
+		}
+	}
+	if (g_aichCache.GetCount() >= kEd2kAichCacheLimit)
+		g_aichCache.RemoveHead();
+	AichCacheEntry entry;
+	entry.path = path;
+	entry.size = size;
+	entry.written = written;
+	entry.master = master;
+	entry.leaves = leaves;
+	g_aichCache.AddTail(entry);
+}
 }
 
 bool Ed2kAichHashFile(const wchar_t* pszPath, std::uint64_t nExpectedSize, Ed2kAichDigest& master,
-                      std::vector<std::uint8_t>* pFileBytes)
+                      std::vector<Ed2kAichDigest>* pLeaves)
 {
 	if (pszPath == nullptr || *pszPath == 0)
+		return false;
+	if (nExpectedSize > kEd2kAichMaxOnDemandBytes)
+		return false;
+
+	CFileStatus status;
+	if (!CFile::GetStatus(pszPath, status))
 		return false;
 
 	CFile file;
@@ -28,27 +91,20 @@ bool Ed2kAichHashFile(const wchar_t* pszPath, std::uint64_t nExpectedSize, Ed2kA
 		return false;
 
 	const ULONGLONG nSize = file.GetLength();
-	if (nSize != nExpectedSize)
+	if (nSize != nExpectedSize || nSize > kEd2kAichMaxOnDemandBytes)
 		return false;
 
-	if (pFileBytes != nullptr)
+	const __time64_t tWritten = status.m_mtime.GetTime();
+	std::vector<Ed2kAichDigest> leaves;
+	if (LookupCachedFile(pszPath, nSize, tWritten, master, pLeaves != nullptr ? pLeaves : &leaves))
 	{
-		if (nSize > kEd2kAichMaxResidentBytes)
-			return false;
-		pFileBytes->assign(static_cast<std::size_t>(nSize), 0);
-		if (nSize != 0)
-		{
-			const UINT nRead = file.Read(pFileBytes->data(), static_cast<UINT>(nSize));
-			if (nRead != nSize)
-				return false;
-		}
 		file.Close();
-		return Ed2kAichMasterHash(nSize ? pFileBytes->data() : nullptr, nSize, master);
+		return true;
 	}
 
 	const std::uint32_t nLeaves = static_cast<std::uint32_t>(
 	    nSize == 0 ? 1ull : Ed2kAichBlockCount(nSize, kEd2kAichBlockSize));
-	std::vector<Ed2kAichDigest> leaves(nLeaves);
+	leaves.resize(nLeaves);
 	std::vector<std::uint8_t> block(kEd2kAichBlockSize);
 
 	if (nSize == 0)
@@ -70,5 +126,13 @@ bool Ed2kAichHashFile(const wchar_t* pszPath, std::uint64_t nExpectedSize, Ed2kA
 		}
 	}
 	file.Close();
-	return Ed2kAichHashFromLeaves(leaves.data(), nLeaves, 0, nSize, true, Ed2kAichBaseSize(nSize), master, 0);
+	if (!Ed2kAichHashFromLeaves(leaves.data(), nLeaves, 0, nSize, true, Ed2kAichBaseSize(nSize), master, 0))
+		return false;
+
+	CFileStatus after;
+	if (CFile::GetStatus(pszPath, after) && after.m_size == nSize && after.m_mtime.GetTime() == tWritten)
+		StoreCachedFile(pszPath, nSize, tWritten, master, leaves);
+	if (pLeaves != nullptr)
+		*pLeaves = leaves;
+	return true;
 }

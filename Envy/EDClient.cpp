@@ -3724,7 +3724,7 @@ BOOL CEDClient::OnAichFileHashRequest(CEDPacket* pPacket)
 			nSize = pFile->GetSize();
 		}
 	}
-	if (strPath.IsEmpty() || nSize == SIZE_UNKNOWN)
+	if (strPath.IsEmpty() || nSize == SIZE_UNKNOWN || nSize > kEd2kAichMaxOnDemandBytes)
 		return TRUE;
 
 	Ed2kAichDigest master;
@@ -3786,15 +3786,15 @@ BOOL CEDClient::OnAichRequest(CEDPacket* pPacket)
 		Send(pFail);
 	};
 
-	if (strPath.IsEmpty() || nSize == SIZE_UNKNOWN)
+	if (strPath.IsEmpty() || nSize == SIZE_UNKNOWN || nSize > kEd2kAichMaxOnDemandBytes)
 	{
 		sendFail();
 		return TRUE;
 	}
 
 	Ed2kAichDigest master;
-	std::vector<BYTE> bytes;
-	if (!Ed2kAichHashFile(strPath, nSize, master, &bytes) || !Ed2kAichDigestEqual(master, requested))
+	std::vector<Ed2kAichDigest> leaves;
+	if (!Ed2kAichHashFile(strPath, nSize, master, &leaves) || !Ed2kAichDigestEqual(master, requested))
 	{
 		sendFail();
 		return TRUE;
@@ -3802,7 +3802,8 @@ BOOL CEDClient::OnAichRequest(CEDPacket* pPacket)
 
 	std::vector<Ed2kAichRecoveryHash> recovery;
 	std::vector<std::uint8_t> encoded;
-	if (!Ed2kAichCreatePartRecovery(bytes.empty() ? NULL : bytes.data(), nSize, nPart, recovery) ||
+	if (!Ed2kAichCreatePartRecoveryFromLeaves(leaves.empty() ? NULL : leaves.data(),
+	                                          static_cast<std::uint32_t>(leaves.size()), nSize, nPart, recovery) ||
 	    !Ed2kAichEncodeRecovery(recovery, Ed2kAichUse32BitIdent(nSize), encoded))
 	{
 		sendFail();
