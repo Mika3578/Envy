@@ -642,10 +642,10 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 		if (bCreatedNew)
 			Message(IDS_ED2K_EPI_FILE_CREATED,
-			        Settings.SmartVolume(nReportRemaining));
+			        (LPCTSTR)Settings.SmartVolume(nReportRemaining));
 		else
 			Message(IDS_ED2K_EPI_MERGED,
-			        Settings.SmartVolume(nReportRemaining));
+			        (LPCTSTR)Settings.SmartVolume(nReportRemaining));
 	}
 
 	return TRUE;
