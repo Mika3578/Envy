@@ -8,7 +8,9 @@
 //   Prefix tree. Boolean node: 0x00 then operator AND 0x00, OR 0x01, NOT 0x02.
 //   Filename term: 0x01 then length-prefixed string.
 //   Precedence, highest first: NOT, OR, AND. Adjacent terms are implicit AND.
-//   Operators are the uppercase tokens AND, OR, and NOT. A leading '-' is NOT.
+//   Operators are AND, OR, and NOT, matched case-insensitively because
+//   CQuerySearch::BuildWordList lowercases m_sSearch before ToEDPacket.
+//   A leading '-' is NOT. Quote an operator word to search for it as text.
 //   Quoted phrases stay one term. Unquoted '@' attributes are rejected here;
 //   Envy size and type filters stay on the existing structured packet fields.
 //
@@ -64,6 +66,22 @@ struct Ed2kSearchToken
 	Ed2kSearchTok kind = Ed2kSearchTok::End;
 	std::string text;
 };
+
+inline bool Ed2kSearchWordEq(const std::string& word, const char* pszUpper)
+{
+	size_t i = 0;
+	for (; pszUpper[i] != '\0'; ++i)
+	{
+		if (i >= word.size())
+			return false;
+		unsigned char ch = static_cast<unsigned char>(word[i]);
+		if (ch >= 'a' && ch <= 'z')
+			ch = static_cast<unsigned char>(ch - 'a' + 'A');
+		if (ch != static_cast<unsigned char>(pszUpper[i]))
+			return false;
+	}
+	return i == word.size();
+}
 
 inline bool Ed2kSearchIsBreak(unsigned char ch)
 {
@@ -150,11 +168,11 @@ inline bool Ed2kSearchLex(const char* psz, size_t nLen, std::vector<Ed2kSearchTo
 		std::string word(psz + start, i - start);
 		if (word.size() > ED2K_SEARCH_EXPR_MAX_TERM)
 			return false;
-		if (word == "AND")
+		if (Ed2kSearchWordEq(word, "AND"))
 			tokens.push_back({ Ed2kSearchTok::And, {} });
-		else if (word == "OR")
+		else if (Ed2kSearchWordEq(word, "OR"))
 			tokens.push_back({ Ed2kSearchTok::Or, {} });
-		else if (word == "NOT")
+		else if (Ed2kSearchWordEq(word, "NOT"))
 			tokens.push_back({ Ed2kSearchTok::Not, {} });
 		else if (!word.empty() && word[0] == '@')
 			return false;
@@ -319,7 +337,9 @@ inline bool Ed2kWriteSearchNode(const Ed2kSearchExpr& expr, int index, TWriter& 
 {
 	if (index < 0 || static_cast<size_t>(index) >= expr.nodes.size())
 		return false;
-	if (depth > ED2K_SEARCH_EXPR_MAX_DEPTH)
+	// Parenthesis nesting is limited while parsing. Encoding walks the
+	// left-associative operator spine, which can be deeper than that nest.
+	if (depth > static_cast<int>(ED2K_SEARCH_EXPR_MAX_NODES))
 		return false;
 
 	const Ed2kSearchNode& node = expr.nodes[static_cast<size_t>(index)];

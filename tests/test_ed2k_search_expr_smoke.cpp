@@ -206,14 +206,32 @@ static bool test_unicode_term_kept()
 	return bytes_eq(got, expect);
 }
 
-static bool test_lowercase_and_is_a_term()
+static bool test_lowercase_operators_after_query_fold()
 {
+	// BuildWordList lowercases m_sSearch before ToEDPacket.
 	std::vector<uint8_t> got;
-	std::vector<uint8_t> expect;
-	if (!encode_expr("and", got))
+	std::vector<uint8_t> expect = { 0, 1 };
+	if (!encode_expr("ubuntu or iso", got))
 		return false;
+	append_term(expect, "ubuntu");
+	append_term(expect, "iso");
+	if (!bytes_eq(got, expect))
+		return false;
+
+	if (!encode_expr("\"and\"", got))
+		return false;
+	expect.clear();
 	append_term(expect, "and");
 	return bytes_eq(got, expect);
+}
+
+static bool test_long_implicit_and_encodes()
+{
+	std::string query = "t0";
+	for (int i = 1; i < 17; ++i)
+		query += " t" + std::to_string(i);
+	std::vector<uint8_t> got;
+	return encode_expr(query.c_str(), got) && !got.empty();
 }
 
 void register_ed2k_search_expr_smoke_tests(TestSuite& suite)
@@ -227,7 +245,8 @@ void register_ed2k_search_expr_smoke_tests(TestSuite& suite)
 	suite.add_test("ed2k_search_malformed", test_malformed_rejected);
 	suite.add_test("ed2k_search_limits", test_limits_rejected);
 	suite.add_test("ed2k_search_unicode", test_unicode_term_kept);
-	suite.add_test("ed2k_search_lowercase_and_literal", test_lowercase_and_is_a_term);
+	suite.add_test("ed2k_search_lowercase_operators", test_lowercase_operators_after_query_fold);
+	suite.add_test("ed2k_search_long_implicit_and", test_long_implicit_and_encodes);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_ed2k_search_expr_smoke_tests);
