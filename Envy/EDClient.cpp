@@ -28,6 +28,7 @@
 #include "SecureIdentPolicy.h"
 #include "Ed2kHelloCapabilities.h"
 #include "Ed2kLowIdCallback.h"
+#include "Ed2kSourceAddressPolicy.h"
 #include "Ed2kMuleInfoWire.h"
 #include "EDNeighbour.h"
 #include "FileIdentifier.h"
@@ -2234,7 +2235,17 @@ BOOL CEDClient::OnFileStatusRequest(CEDPacket* pPacket)
 			m_nUpSize = pDownload->m_nSize;
 
 			if ( ! pDownload->IsMoving() && ! pDownload->IsCompleted() )
-				pDownload->AddSourceED2K( m_nClientID, htons( m_pHost.sin_port ), m_pServer.sin_addr.S_un.S_addr, htons( m_pServer.sin_port ), m_oGUID );
+			{
+				// HighID *.*.*.0 stores s_addr in the LowID range. The connected
+				// peer is HighID when the hello/ConnectTo client ID equals the
+				// socket IPv4; a LowID number does not. Do not use the port
+				// heuristic here: an inbound LowID still has a TCP port.
+				const BOOL bHighId = Ed2kConnectedClientIdIsHighId(
+				    m_nClientID, m_pHost.sin_addr.S_un.S_addr);
+				pDownload->AddSourceED2K(m_nClientID, htons(m_pHost.sin_port),
+				                         m_pServer.sin_addr.S_un.S_addr, htons(m_pServer.sin_port),
+				                         m_oGUID, bHighId);
+			}
 
 			bOk = TRUE;
 		}

@@ -582,6 +582,14 @@ static bool test_hybrid_dot_zero_highid_stays_highid()
 		return false;
 	if (!Ed2kClientIdUsesLowIdCallback(12345u, 0))
 		return false;
+	// File-status ingest uses the connected HighID test: ID equals socket IPv4.
+	// An inbound LowID can still have a non-zero TCP port.
+	if (!Ed2kConnectedClientIdIsHighId(kEd2kId_1_2_3_0, kEd2kId_1_2_3_0))
+		return false;
+	if (Ed2kConnectedClientIdIsHighId(12345u, kEd2kId_1_2_3_4))
+		return false;
+	if (Ed2kConnectedClientIdIsHighId(0, kEd2kId_1_2_3_0))
+		return false;
 	return Ed2kSourceEx2WireClientIdIsLowId(12345u) == TRUE && Ed2kSourceEx2ClientIdFromWire(12345u, 4) == 12345u;
 }
 

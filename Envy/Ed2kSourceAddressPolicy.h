@@ -94,6 +94,14 @@ inline int Ed2kClientIdUsesLowIdCallback(std::uint32_t nClientId, std::uint16_t 
 	return Ed2kClientIdIsLowId(nClientId) && nClientPort == 0 ? TRUE : FALSE;
 }
 
+// Connected ED2K HighID equals the peer IPv4 in s_addr (hello / ConnectTo).
+// A HighID ending in .0 still matches that address even though IsLowID is
+// true. A LowID is a server-assigned number and does not equal the socket IP.
+inline int Ed2kConnectedClientIdIsHighId(std::uint32_t nClientId, std::uint32_t nHostSaddr)
+{
+	return nClientId != 0 && nClientId == nHostSaddr ? TRUE : FALSE;
+}
+
 // Whether an ED2K client-id DWORD in in_addr.s_addr form may be used for a
 // direct TCP dial. LowID returns FALSE (push path). Always-reserved HighIDs
 // return FALSE. Private ranges are not decided here — use Network helpers.
