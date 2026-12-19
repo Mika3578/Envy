@@ -18,11 +18,18 @@
 
 #pragma once
 
+#include "UploadQueueLockOrder.h"
+
 class CUploadQueue;
 class CUploadTransfer;
 class CLibraryFile;
 class CDownload;
 
+// QueuePositionState / QueuePositionAllowsEnqueue live in UploadQueueLockOrder.h
+// so ranking callers and EnvyTests share one definition. GetPosition still
+// reports transient lock contention separately from a dead queue so ranking
+// can retry; callers that omit pState keep the historical int result
+// (non-negative position, or -1 for any failure).
 
 class CUploadQueues
 {
@@ -38,7 +45,7 @@ public:
 	BOOL	Enqueue(CUploadTransfer* pUpload, BOOL bForce = FALSE);
 	BOOL	Dequeue(CUploadTransfer* pUpload);
 	BOOL	StealPosition(CUploadTransfer* pTarget, CUploadTransfer* pSource);
-	int		GetPosition(CUploadTransfer* pUpload, BOOL bStart);
+	int GetPosition(CUploadTransfer* pUpload, BOOL bStart, QueuePositionState* pState = NULL);
 
 	void			Delete(CUploadQueue* pQueue);
 	BOOL			Reorder(CUploadQueue* pQueue, CUploadQueue* pBefore);
@@ -96,9 +103,13 @@ public:
 	}
 
 protected:
+	volatile LONG m_nContentionEvents;  // Deferred position lookups (Interlocked)
+	volatile LONG m_tLastContentionLog; // GetTickCount of last contention log (Interlocked)
+
 	CList< CUploadQueue* >	m_pList;
 	BOOL					m_bDonkeyLimited;
 
+	void LogContention(CUploadTransfer* pUpload);
 	void	Serialize(CArchive& ar);
 };
 
