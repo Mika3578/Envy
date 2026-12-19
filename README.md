@@ -77,7 +77,7 @@ Contributions of code, translations, skins, and docs are welcome. Start here:
 - **Session notes (gitignored):** `.local/DEV_TRACKER.md` (`docs/DEV_TRACKER.md` is gitignored and not committed)
 
 ### Contributor and governance docs
-- Contribution guide: `.github/CONTRIBUTING.md` (compat pointer: `docs/CONTRIBUTING.md`)
+- Contribution guide: `.github/CONTRIBUTING.md`
 - PR workflow checklist: `docs/PR_PLAYBOOK.md`
 - Decision log (ADR-lite): `docs/DECISIONS.md`
 - Known limitations: `docs/KNOWN_LIMITATIONS.md`

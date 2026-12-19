@@ -20,18 +20,19 @@
 | **Protocols** | `docs/30_protocols/` | ED2K, Kad, BitTorrent, [bootstrap sources](../30_protocols/bootstrap-sources.md), [reference implementations](../30_protocols/REFERENCE_IMPLEMENTATIONS.md) |
 | **Quality** | `docs/40_quality/` | Analysis, performance, security, testing |
 
-## Root compatibility pointers
+## Removed redirect files
 
-These short files under `docs/` preserve old links; prefer the numbered targets:
-
-| Pointer | Canonical target |
-|---------|------------------|
-| [`docs/ROADMAP.md`](../ROADMAP.md) | [`10_dev/roadmap.md`](../10_dev/roadmap.md) |
-| [`docs/STATUS.md`](../STATUS.md) | [`10_dev/status.md`](../10_dev/status.md) |
-| [`docs/KAD2_COMPATIBILITY_REPORT.md`](../KAD2_COMPATIBILITY_REPORT.md) | [`30_protocols/kad/kad2-compatibility-report.md`](../30_protocols/kad/kad2-compatibility-report.md) |
-| [`docs/CONTRIBUTING.md`](../CONTRIBUTING.md) | [`.github/CONTRIBUTING.md`](../../.github/CONTRIBUTING.md) |
-
-GitHub-side pointers (not live status): `.github/ROADMAP.md`, `.github/UPGRADE_SUMMARY.md`, `.github/MODERN_CPP_GUIDE.md` → see `docs/10_dev/` and `docs/10_dev/archive/`.
+The one-line "moved" files `docs/ROADMAP.md`, `docs/STATUS.md`,
+`docs/CONTRIBUTING.md`, `docs/KAD2_COMPATIBILITY_REPORT.md`,
+`docs/00_index/DECISIONS.md`, `.github/ROADMAP.md`,
+`.github/MODERN_CPP_GUIDE.md` and `.github/UPGRADE_SUMMARY.md` were removed on
+2026-12-15. Use [`10_dev/roadmap.md`](../10_dev/roadmap.md),
+[`10_dev/status.md`](../10_dev/status.md),
+[`.github/CONTRIBUTING.md`](../../.github/CONTRIBUTING.md),
+[`30_protocols/kad/kad2-compatibility-report.md`](../30_protocols/kad/kad2-compatibility-report.md),
+[`DECISIONS.md`](../DECISIONS.md),
+[`10_dev/modern-cpp-guide.md`](../10_dev/modern-cpp-guide.md) and
+[`10_dev/archive/`](../10_dev/archive/) instead.
 
 ## Historical archives
 

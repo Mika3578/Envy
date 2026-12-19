@@ -28,7 +28,7 @@ This guide covers installing and setting up Envy on your Windows system.
 
 ### Official Releases
 
-1. Visit the [GitHub Releases](../../releases) page
+1. Visit the [GitHub Releases](https://github.com/Mika3578/Envy/releases) page
 2. Download the latest version:
    - `Envy-X.X.X-Setup.exe` (Installer)
    - `Envy-X.X.X-Portable.zip` (Portable version)
@@ -37,7 +37,7 @@ This guide covers installing and setting up Envy on your Windows system.
 ### Beta Versions
 
 For testing new features:
-1. Go to [GitHub Actions](../../actions)
+1. Go to [GitHub Actions](https://github.com/Mika3578/Envy/actions)
 2. Find the latest successful build
 3. Download the artifact from the build summary
 
@@ -309,7 +309,7 @@ To keep your settings and library:
 ### Installation Support
 
 - **Documentation**: This guide and [User Guide](guide.md)
-- **GitHub Issues**: [Report installation problems](../../issues)
+- **GitHub Issues**: [Report installation problems](https://github.com/Mika3578/Envy/issues)
 - **Community Forums**: Ask other users
 - **IRC Channel**: Real-time help (if available)
 
