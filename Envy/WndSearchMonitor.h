@@ -52,15 +52,17 @@ protected:
 
 	CList< CLiveItem* >	m_pQueue;
 	CMutexEx			m_pSection;
-	DWORD				m_nDiagSeq;
+	DWORD m_nDiagSeq;
 
 	// Advanced filtering
 	SearchFilterCriteria m_FilterCriteria;
 
 protected:
 	virtual void OnQuerySearch(const CQuerySearch* pSearch);
+
 public:
 	void OnDiagnosticEvent(int nProtocol, int nDirection, LPCTSTR pszType, LPCTSTR pszLocalText, const BYTE* pHash, const SOCKADDR_IN* pEndpoint, LPCTSTR pszStatus);
+
 protected:
 	virtual void OnSkinChange();
 

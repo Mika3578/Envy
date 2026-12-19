@@ -86,8 +86,8 @@ END_MESSAGE_MAP()
 
 CSearchMonitorWnd::CSearchMonitorWnd()
 	: m_bPaused	( FALSE )
-	, m_nDiagSeq( 0 )
 {
+	m_nDiagSeq = 0;
 	Create( IDR_SEARCHMONITORFRAME );
 }
 
@@ -472,7 +472,7 @@ void CSearchMonitorWnd::OnTimer(UINT_PTR nIDEvent)
 {
 	if ( nIDEvent != 2 ) return;
 
-	SearchMonitorDiagFlush( this, m_nDiagSeq );
+	SearchMonitorDiagFlush(this, m_nDiagSeq);
 
 	BOOL bScroll = m_wndList.GetTopIndex() + m_wndList.GetCountPerPage() >= m_wndList.GetItemCount();
 
