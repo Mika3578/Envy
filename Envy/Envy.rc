@@ -4077,7 +4077,7 @@ END
 
 STRINGTABLE
 BEGIN
-	IDS_ED2K_EPI_ALREADY		"  This file is already in the Envy download list."
+	IDS_ED2K_EPI_ALREADY		"  This file is already complete or unavailable for merge."
 	IDS_ED2K_EPI_CANT_OPEN_PART "  Unable to open part file ""%s""."
 	IDS_ED2K_EPI_COPY_FINISHED	"  Finished copying file."
 	IDS_ED2K_EPI_COPY_START		"  Copying ""%s"" to ""%s""..."
@@ -4090,6 +4090,9 @@ BEGIN
 	IDS_ED2K_EPI_FINISHED		"Process complete, %i partial downloads imported successfully."
 	IDS_ED2K_EPI_FOLDER			"Scanning folder: ""%s""..."
 	IDS_ED2K_EPI_START			"Starting eDonkey partial download import process..."
+	IDS_ED2K_EPI_MERGED			"  Merged complementary data into existing download, %s remaining."
+	IDS_ED2K_EPI_SIZE_MISMATCH	"  Existing download size does not match this .part.met; refusing merge."
+	IDS_ED2K_EPI_MERGE_BUSY		"  Existing download is busy; try importing again after the current task finishes."
 END
 
 STRINGTABLE

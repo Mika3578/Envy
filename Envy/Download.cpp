@@ -37,6 +37,7 @@
 #include "Transfers.h"
 #include "Uploads.h"
 #include "XML.h"
+#include "EDPartMergePolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -68,6 +69,9 @@ CDownload::CDownload()
 	, m_bShared		( Settings.Uploads.SharePartials )
 	, m_tSaved		( 0 )
 	, m_tBegan		( 0 )
+	, m_bImportMergeRestorePending( false )
+	, m_bImportWasPausedBefore( false )
+	, m_bImportCreatedNew( false )
 	, m_pTask		( this )
 {
 }
@@ -150,6 +154,10 @@ void CDownload::MergeFile(LPCTSTR szPath, BOOL bValidation, const Fragments::Lis
 
 void CDownload::Pause(BOOL bRealPause)
 {
+	// Cancel restore even when Pause() no-ops: new imports already use a real
+	// Pause(), so PauseAll/disk halt would otherwise leave restore armed.
+	m_bImportMergeRestorePending = false;
+
 	if ( m_bPaused || ( m_bComplete && ! IsSeeding() ) || ( ! bRealPause && IsSeeding() ) )
 		return;
 
@@ -170,6 +178,9 @@ void CDownload::Pause(BOOL bRealPause)
 
 void CDownload::Resume()
 {
+	// User resume during the merge takes ownership of pause state.
+	m_bImportMergeRestorePending = false;
+
 	if ( IsCompleted() && ! IsSeeding() )
 		return;
 
@@ -212,6 +223,30 @@ void CDownload::Resume()
 	//}
 
 	SetModified();
+}
+
+void CDownload::ArmImportMergePauseRestore(bool bWasPausedBeforeImport, bool bCreatedNew)
+{
+	m_bImportMergeRestorePending = true;
+	m_bImportWasPausedBefore = bWasPausedBeforeImport;
+	m_bImportCreatedNew = bCreatedNew;
+}
+
+void CDownload::FinishImportMergePauseRestore()
+{
+	if ( ! m_bImportMergeRestorePending )
+		return;
+
+	// Keep the importer-owned pause while RunMergeFile is still writing.
+	if ( GetTaskType() == dtaskMergeFile )
+		return;
+
+	m_bImportMergeRestorePending = false;
+
+	if ( EDPartShouldResumeAfterMerge( m_bImportWasPausedBefore,
+	                                   IsPaused( true ),
+	                                   m_bImportCreatedNew ) )
+		Resume();
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -476,6 +511,10 @@ CString CDownload::GetDownloadSources() const
 
 void CDownload::OnRun()
 {
+	// Importer cancel can return while MergeFile is still running. Restore
+	// any importer-owned pause on the next transfers tick after the task ends.
+	FinishImportMergePauseRestore();
+
 	// Set the currently downloading state
 	// (Used to optimize display in Ctrl/Wnd functions)
 	m_bDownloading = false;
