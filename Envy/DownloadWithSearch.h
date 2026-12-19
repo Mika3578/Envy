@@ -20,6 +20,7 @@
 
 #include "DownloadWithTiger.h"
 #include "ManagedSearch.h"
+#include "KadSearchSourceRequest.h"
 
 class CManagedSearch;
 
@@ -33,7 +34,7 @@ public:
 	BOOL			m_bUpdateSearch;	// Search must be updated
 	DWORD			m_tLastED2KGlobal;	// Time the last ed2k UDP GetSources was done on this download
 	DWORD			m_tLastED2KLocal;	// Time the last ed2k TCP GetSources was done on this download
-	DWORD m_tLastKadSourceSearch;       // Last Kad SEARCH_SOURCE_REQ trigger (GetTickCount)
+	KadSourceSearchSchedule m_oKadSourceSearch;
 
 	BOOL			IsSearching() const;
 	virtual BOOL	FindMoreSources();

@@ -217,6 +217,19 @@ bool test_completed_port_cannot_consume_other_request()
 	return Respond(kad, Endpoint(7000)) && kad.m_outstandingRequests.empty();
 }
 
+bool test_source_request_target_correlation()
+{
+	testNow = 1000;
+	CKademlia kad;
+	KadId target = { 1 };
+	KadId other = { 2 };
+	kad.AddOutstandingRequest(KAD_REQUEST_SEARCH_SOURCE, Endpoint(), target);
+	return !kad.IsRequestOutstanding(0, KAD_REQUEST_SEARCH_SOURCE, Endpoint(), other) &&
+	       !kad.IsRequestOutstanding(0, KAD_REQUEST_SEARCH_SOURCE, Endpoint(5000), target) &&
+	       kad.IsRequestOutstanding(0, KAD_REQUEST_SEARCH_SOURCE, Endpoint(), target) &&
+	       !kad.IsRequestOutstanding(0, KAD_REQUEST_SEARCH_SOURCE, Endpoint(), target);
+}
+
 bool test_capacity_age_crosses_32bit_boundary()
 {
 	testNow = 0xfffffff0ull;
@@ -842,6 +855,7 @@ bool test_twenty_silent_candidates_follow_the_backoff_schedule()
 
 void register_kad_bootstrap_response_tests(TestSuite& suite)
 {
+	suite.add_test("kad_source_request_target_correlation", test_source_request_target_correlation);
 	suite.add_test("kad_response_expected_port", test_expected_port);
 	suite.add_test("kad_response_changed_port_consumes_original", test_changed_port);
 	suite.add_test("kad_response_unsolicited", test_unsolicited);

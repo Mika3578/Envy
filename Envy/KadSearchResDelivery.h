@@ -107,6 +107,7 @@ struct KadOutstandingSearch
 	KadSearchKind kind = KadSearchKind::None;
 	std::array<BYTE, KAD_ID_SIZE> target{};
 	DWORD expiresAt = 0;
+	bool answered = false;
 };
 
 struct KadSourceCandidate
@@ -215,6 +216,7 @@ public:
 		if (it != m_map.end())
 		{
 			it->second.kind = kind;
+			it->second.answered = false;
 			it->second.expiresAt = nowTick + KAD_SEARCH_CONTEXT_LIFETIME_MS;
 			return true;
 		}
@@ -257,15 +259,79 @@ public:
 		return true;
 	}
 
-	void Expire(DWORD nowTick)
+	// A search can receive several packets. Count the first correlated
+	// response once and keep the context until its normal deadline.
+	bool MarkSourceAnswered(const BYTE* target)
 	{
+		std::array<BYTE, KAD_ID_SIZE> key{};
+		memcpy(key.data(), target, KAD_ID_SIZE);
+		auto it = m_map.find(key);
+		if (it == m_map.end() || it->second.kind != KadSearchKind::Source || it->second.answered)
+			return false;
+		it->second.answered = true;
+		return true;
+	}
+
+	uint32_t Expire(DWORD nowTick)
+	{
+		uint32_t unanswered = 0;
 		for (auto it = m_map.begin(); it != m_map.end();)
 		{
 			if (nowTick >= it->second.expiresAt)
+			{
+				if (it->second.kind == KadSearchKind::Source && !it->second.answered)
+					++unanswered;
 				it = m_map.erase(it);
+			}
 			else
 				++it;
 		}
+		return unanswered;
+	}
+
+	uint32_t CancelSources()
+	{
+		uint32_t unanswered = 0;
+		for (auto it = m_map.begin(); it != m_map.end();)
+		{
+			if (it->second.kind == KadSearchKind::Source)
+			{
+				if (!it->second.answered)
+					++unanswered;
+				it = m_map.erase(it);
+			}
+			else
+				++it;
+		}
+		return unanswered;
+	}
+
+	// aMule AlreadySearchingFor: unexpired entry for this target and kind.
+	bool IsActive(KadSearchKind kind, const BYTE* pTarget, DWORD nowTick) const
+	{
+		if (!pTarget || kind == KadSearchKind::None)
+			return false;
+
+		std::array<BYTE, KAD_ID_SIZE> key{};
+		memcpy(key.data(), pTarget, KAD_ID_SIZE);
+		auto it = m_map.find(key);
+		if (it == m_map.end())
+			return false;
+		if (it->second.kind != kind)
+			return false;
+		return nowTick < it->second.expiresAt;
+	}
+
+	// Count unexpired entries of one kind (aMule GetTotalFile for FILE searches).
+	size_t CountActive(KadSearchKind kind, DWORD nowTick) const
+	{
+		size_t n = 0;
+		for (const auto& entry : m_map)
+		{
+			if (entry.second.kind == kind && nowTick < entry.second.expiresAt)
+				++n;
+		}
+		return n;
 	}
 
 private:

@@ -60,6 +60,8 @@ CKademlia::CKademlia()
     , m_lastBootstrapTime(0)
     , m_lastTimerCall(0)
     , m_lastStatusLog(0)
+    , m_lastSourceNoContactNote(0)
+    , m_lastSourceSearchAsk(0)
     , m_bootstrapCached(0)
     , m_bootstrapDeferred(0)
     , m_bootstrapInvalid(0)
@@ -105,6 +107,8 @@ bool CKademlia::Init()
 	m_lastTimerCall = GetTickCount();
 	m_lastBootstrapTime = 0;
 	m_lastStatusLog = m_lastTimerCall - 60000u;
+	m_lastSourceNoContactNote = 0;
+	m_lastSourceSearchAsk = 0;
 	m_bootstrapRotation.Reset();
 	m_bootstrapCached = m_bootstrapDeferred = m_bootstrapInvalid = 0;
 	m_bootstrapSent = m_bootstrapTimeouts = m_bootstrapResponses = 0;
@@ -112,6 +116,8 @@ bool CKademlia::Init()
 	m_bootstrapRejected = m_bootstrapContactsRefused = 0;
 	m_bootstrapSendFailed = m_bootstrapBlocked = 0;
 	m_sourceNoContacts = 0;
+	m_sourceStats = KadSourceSearchStats{};
+	m_sourcePriority = KadSourceSearchPriority{};
 	m_lastFirewallTcpPort = (WORD)Settings.Connection.InPort;
 	m_firewall.OnKadStart(m_lastTimerCall, m_lastFirewallTcpPort);
 	m_udpFirewall.OnKadStart(m_lastTimerCall);
@@ -135,6 +141,7 @@ void CKademlia::Stop()
 
 	m_bInitialized = false;
 	m_outstandingRequests.clear();
+	m_outstandingSearches.Clear();
 	m_bootstrapRotation.Reset();
 	memset(m_ownId, 0, KAD_ID_SIZE);
 	m_firewall.OnKadStop();
@@ -333,6 +340,7 @@ void CKademlia::OnTimer()
 
 	m_lastTimerCall = now;
 
+	m_sourceStats.expired += m_outstandingSearches.Expire(now);
 	CleanupExpiredRequests();
 
 
@@ -903,6 +911,10 @@ void CKademlia::LogKadStatus()
 	               m_bootstrapTimeouts, m_bootstrapResponses, m_bootstrapPartial,
 	               m_bootstrapAccepted, m_bootstrapMalformed, m_bootstrapRejected, m_bootstrapContactsRefused,
 	               m_bootstrapSendFailed, m_bootstrapBlocked, m_sourceNoContacts);
+	theApp.Message(MSG_DEBUG,
+	               L"Kad2 sources: planned=%u started=%u datagrams=%u send_failed=%u answered=%u expired=%u cancelled=%u",
+	               m_sourceStats.planned, m_sourceStats.started, m_sourceStats.datagrams,
+	               m_sourceStats.sendFailed, m_sourceStats.answered, m_sourceStats.expired, m_sourceStats.cancelled);
 	if (m_bootstrapSent > 0 && m_bootstrapResponses == 0 && m_bootstrapPartial == 0)
 		theApp.Message(MSG_DEBUG, L"Kad2: UDP bootstrap response not yet validated; reachability/obfuscation undetermined");
 }
@@ -1290,7 +1302,7 @@ void CKademlia::SearchKeyword(const KadId& keywordHash)
 		return;
 	}
 
-	m_outstandingSearches.Expire(GetTickCount());
+	m_sourceStats.expired += m_outstandingSearches.Expire(GetTickCount());
 	if (!m_outstandingSearches.Register(KadSearchKind::Keyword, keywordHash, GetTickCount()))
 	{
 		theApp.Message(MSG_DEBUG, L"Kad2: Outstanding keyword search map full");
@@ -1303,33 +1315,100 @@ void CKademlia::SearchKeyword(const KadId& keywordHash)
 		SendSearchKeyRequest(contact, keywordHash);
 }
 
-void CKademlia::SearchSource(const KadId& fileHash, QWORD nFileSize)
+size_t CKademlia::GetTotalContacts()
 {
+	CSingleLock oLock(&m_pKadSection, TRUE);
+	if (!m_bInitialized)
+		return 0;
+	return m_routingTable.GetTotalContacts();
+}
+
+void CKademlia::NoteSourceSearchNoContacts()
+{
+	CSingleLock oLock(&m_pKadSection, TRUE);
 	if (!m_bInitialized)
 		return;
+	if (m_routingTable.GetTotalContacts() != 0)
+		return;
+	const DWORD now = GetTickCount();
+	// Match LogKadStatus cadence: one aggregate bump per minute while empty.
+	if (!KadMayRecordEmptySourceSearchSkip(now, m_lastSourceNoContactNote, 60000u))
+		return;
+	m_lastSourceNoContactNote = now ? now : 1;
+	++m_sourceNoContacts;
+}
 
+void CKademlia::CancelSourceSearches()
+{
+	CSingleLock oLock(&m_pKadSection, TRUE);
+	m_sourceStats.expired += m_outstandingSearches.Expire(GetTickCount());
+	m_sourceStats.cancelled += m_outstandingSearches.CancelSources();
+	m_lastSourceSearchAsk = 0;
+	m_sourcePriority = KadSourceSearchPriority{};
+	for (auto it = m_outstandingRequests.begin(); it != m_outstandingRequests.end();)
+	{
+		if (it->second.type == KAD_REQUEST_SEARCH_SOURCE)
+			it = m_outstandingRequests.erase(it);
+		else
+			++it;
+	}
+}
+
+KadSourceSearchAdmit CKademlia::SearchSource(const KadId& fileHash, QWORD nFileSize, bool reask)
+{
 	CSingleLock oLock(&m_pKadSection, TRUE);
 	KadSectionHoldScope oHold;
+	if (!m_bInitialized)
+		return KadSourceSearchAdmit::SkipNotDue;
+
+	const DWORD now = GetTickCount();
+	m_sourceStats.expired += m_outstandingSearches.Expire(now);
+	const bool bAlreadyActive =
+	    m_outstandingSearches.IsActive(KadSearchKind::Source, fileHash, now);
+	const uint32_t nActive = static_cast<uint32_t>(
+	    m_outstandingSearches.CountActive(KadSearchKind::Source, now));
+	const KadSourceSearchAdmit admit = KadAdmitSourceSearch(
+	    true,
+	    true,
+	    true,
+	    true,
+	    now,
+	    0, // already due when the app trigger calls here
+	    0,
+	    static_cast<uint32_t>(m_routingTable.GetTotalContacts()),
+	    bAlreadyActive,
+	    nActive,
+	    KAD_MAX_CONCURRENT_SOURCE_SEARCHES,
+	    m_lastSourceSearchAsk,
+	    KAD_SOURCE_SEARCH_ASK_INTERVAL_MS);
+
+	if (admit == KadSourceSearchAdmit::SkipAlreadyActive || admit == KadSourceSearchAdmit::DeferEmpty)
+		return admit;
+	if (!m_sourcePriority.Allow(now, reask))
+		return KadSourceSearchAdmit::DeferGlobalBudget;
+	if (admit != KadSourceSearchAdmit::Emit)
+		return admit;
+
+	// Share the existing request budget without evicting live HELLO,
+	// bootstrap or firewall probes. Leave one slot for maintenance.
+	CleanupExpiredRequests();
+	const size_t limit = KadBootstrapBatchLimit(KAD_K, m_outstandingRequests.size(), KAD2_MAX_OUTSTANDING_REQUESTS);
+	if (!limit || m_outstandingSearches.Size() >= KAD_OUTSTANDING_SEARCH_MAX)
+		return KadSourceSearchAdmit::DeferGlobalBudget;
+
 	std::vector<KadContact> closest;
-	m_routingTable.FindClosestContacts(fileHash, closest, KAD_K);
-
+	m_routingTable.FindClosestContacts(fileHash, closest, static_cast<int>(limit));
 	if (closest.empty())
-	{
-		++m_sourceNoContacts;
-		return;
-	}
+		return KadSourceSearchAdmit::DeferEmpty;
 
-	m_outstandingSearches.Expire(GetTickCount());
-	if (!m_outstandingSearches.Register(KadSearchKind::Source, fileHash, GetTickCount()))
-	{
-		theApp.Message(MSG_DEBUG, L"Kad2: Outstanding source search map full");
-		return;
-	}
-
-	theApp.Message(MSG_DEBUG, L"Kad2: Starting source search, querying %d contacts", closest.size());
-
-	for (const auto& contact : closest)
-		SendSearchSourceRequest(contact, fileHash, nFileSize);
+	// Pace attempts even on a broken transport. The Kad lock serializes
+	// receive processing until the successful batch has a search context.
+	m_lastSourceSearchAsk = now ? now : 1;
+	const auto result = KadDispatchSourceSearch(closest.size(), [&](size_t i)
+	                                            { return SendSearchSourceRequest(closest[i], fileHash, nFileSize); }, m_sourceStats);
+	if (result == KadSourceSearchAdmit::Emit)
+		m_outstandingSearches.Register(KadSearchKind::Source, fileHash, now);
+	return result;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -1350,10 +1429,10 @@ void CKademlia::SendSearchKeyRequest(const KadContact& contact, const KadId& tar
 	pPacket->Release();
 }
 
-void CKademlia::SendSearchSourceRequest(const KadContact& contact, const KadId& targetId, QWORD nFileSize)
+bool CKademlia::SendSearchSourceRequest(const KadContact& contact, const KadId& targetId, QWORD nFileSize)
 {
 	CEDPacket* pPacket = CEDPacket::New(KADEMLIA2_SEARCH_SOURCE_REQ, ED2K_PROTOCOL_KAD);
-	if (!pPacket) return;
+	if (!pPacket) return false;
 
 	// Use the tested wire encoder instead of CPacket::WriteInt64, whose endian
 	// behavior follows m_bBigEndian and does not match Kad2's little-endian fields.
@@ -1364,15 +1443,16 @@ void CKademlia::SendSearchSourceRequest(const KadContact& contact, const KadId& 
 	    !pPacket->Write(body.data(), static_cast<DWORD>(nBodyLength)))
 	{
 		pPacket->Release();
-		return;
+		return false;
 	}
 
 	sockaddr_in addr;
 	KadContactGetSockAddr(contact, addr);
-	AddOutstandingRequest(KAD_REQUEST_SEARCH_SOURCE, addr);
-
-	SendPacket(&addr, pPacket);
+	const bool sent = SendPacket(&addr, pPacket);
 	pPacket->Release();
+	if (sent)
+		AddOutstandingRequest(KAD_REQUEST_SEARCH_SOURCE, addr, targetId);
+	return sent;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -1461,7 +1541,7 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 	pPacket->Seek(nRemaining, CPacket::seekCurrent);
 
 	const DWORD now = GetTickCount();
-	m_outstandingSearches.Expire(now);
+	m_sourceStats.expired += m_outstandingSearches.Expire(now);
 
 	KadOutstandingSearch searchCtx;
 	bool bExpired = false;
@@ -1477,7 +1557,7 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 		if (searchCtx.kind == KadSearchKind::Keyword)
 			bPeerAsked = IsRequestOutstanding(0, KAD_REQUEST_SEARCH_KEY, *pHost);
 		else if (searchCtx.kind == KadSearchKind::Source)
-			bPeerAsked = IsRequestOutstanding(0, KAD_REQUEST_SEARCH_SOURCE, *pHost);
+			bPeerAsked = IsRequestOutstanding(0, KAD_REQUEST_SEARCH_SOURCE, *pHost, targetId);
 	}
 
 	if (disp == KadSearchResDisposition::RejectUnsolicited ||
@@ -1503,6 +1583,9 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 
 	if (disp != KadSearchResDisposition::DeliverSources)
 		return;
+
+	if (m_outstandingSearches.MarkSourceAnswered(targetId))
+		++m_sourceStats.answered;
 
 	for (const auto& cand : entries)
 	{
