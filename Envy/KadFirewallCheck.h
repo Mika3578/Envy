@@ -61,6 +61,9 @@ constexpr BYTE KAD_FW_FIREWALLED2_MIN_VERSION = 7;
 
 // SendFirewalledRequest must allocate KADEMLIA2_FIREWALLED_REQ before
 // BeginOutboundCheck. When allocation fails, no slot may be reserved.
+// Outbound checks are correlated by these slots. They must not be
+// recorded in CKademlia::m_outstandingRequests: FIREWALLED_RES/ACK do
+// not consume that map, and the map evicts older Kad requests at 10.
 inline bool KadFwMayBeginOutboundAfterPacketAlloc(bool packetAllocated) noexcept
 {
 	return packetAllocated;

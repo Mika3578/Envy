@@ -458,6 +458,38 @@ static bool test_missing_production_source_is_rejected()
 	return !read_repo_file("Envy/ThisKadLockSourceDoesNotExist.cpp", unused);
 }
 
+// Firewall probes are correlated by KadFirewallCheck. Recording them in
+// the shared outstanding map cannot be undone by FIREWALLED_RES/ACK.
+static bool test_firewall_probe_skips_shared_outstanding_map()
+{
+	std::string kad;
+	if (!read_repo_file("Envy/Kademlia.cpp", kad))
+		return false;
+	const std::string send = region_between(kad, "void CKademlia::SendFirewalledRequest", "void CKademlia::CollectFirewallCheckCandidates");
+	if (send.empty())
+		return false;
+	if (send.find("AddOutstandingRequest") != std::string::npos)
+		return false;
+	if (send.find("KAD_REQUEST_FIREWALL_CHECK") != std::string::npos)
+		return false;
+	return send.find("KadFwTryBeginOutboundAfterPacketAlloc") != std::string::npos;
+}
+
+// TCP 0xA8 arrives on the ED2K transfers path and must take the Kad
+// section before touching m_firewall.
+static bool test_tcp_firewall_ack_takes_kad_lock()
+{
+	std::string kad;
+	if (!read_repo_file("Envy/Kademlia.cpp", kad))
+		return false;
+	const std::string ack = region_between(kad, "void CKademlia::OnTcpFirewallCheckAck", "void CKademlia::OnFirewalledRequest");
+	if (ack.empty())
+		return false;
+	const size_t lock = ack.find("CSingleLock oLock(&m_pKadSection, TRUE);");
+	const size_t touch = ack.find("m_firewall.OnTcpFirewallCheckAck");
+	return lock != std::string::npos && touch != std::string::npos && lock < touch;
+}
+
 void register_kad_transfers_lock_order_smoke_tests(TestSuite& suite)
 {
 	suite.add_test("kad_lock_order_transfers_before_kad", test_kad_lock_order_transfers_before_kad);
@@ -472,6 +504,8 @@ void register_kad_transfers_lock_order_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_production_transfers_lock_path", test_production_kad_transfers_lock_path);
 	suite.add_test("kad_delivery_does_not_take_edclients", test_kad_delivery_does_not_take_edclients);
 	suite.add_test("kad_missing_production_source_is_rejected", test_missing_production_source_is_rejected);
+	suite.add_test("kad_firewall_probe_skips_shared_outstanding_map", test_firewall_probe_skips_shared_outstanding_map);
+	suite.add_test("kad_tcp_firewall_ack_takes_kad_lock", test_tcp_firewall_ack_takes_kad_lock);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_kad_transfers_lock_order_smoke_tests);
