@@ -3061,5 +3061,8 @@
     <CustomBuild Include="Res\Browser.htm">
       <Filter>Resource Files</Filter>
     </CustomBuild>
+<ClInclude Include="SearchFilterMask.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>
