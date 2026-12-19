@@ -39,3 +39,7 @@ For Copilot Code Review, follow `.github/skills/code-review/SKILL.md`.
   poll status. Treat and resolve all threads first; one Copilot review per
   stable **Ready** head when `AGENTS.md` §5 *Review and Copilot economy*
   checklist is complete.
+- **Privacy (rule 16):** never put personal emails, local home paths, private
+  AI session/project/thread URLs, hidden HTML attribution markers, or auto
+  `Requested by` lines into PR text. Technical mentions of Copilot/Cursor/etc.
+  are fine; session identifiers are not.
