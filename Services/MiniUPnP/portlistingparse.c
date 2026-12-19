@@ -1,17 +1,21 @@
-/* $Id: portlistingparse.c,v 1.9 2015/07/15 12:41:13 nanard Exp $ */
+/* $Id: portlistingparse.c,v 1.12 2025/03/29 17:58:33 nanard Exp $ */
 /* MiniUPnP project
- * http://miniupnp.free.fr/ or http://miniupnp.tuxfamily.org/
- * (c) 2011-2015 Thomas Bernard
+ * http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
+ * (c) 2011-2025 Thomas Bernard
  * This software is subject to the conditions detailed
  * in the LICENCE file provided within the distribution */
-
 #include <string.h>
 #include <stdlib.h>
-//#ifdef DEBUG
-//#include <stdio.h>
-//#endif /* DEBUG */
+#ifdef DEBUG
+#include <stdio.h>
+#endif /* DEBUG */
 #include "portlistingparse.h"
 #include "minixml.h"
+
+#if defined(__HAIKU__)
+/* rename our private function because Haiku already defines a atoui() function */
+#define atoui atoui2
+#endif
 
 /* list of the elements */
 static const struct {
@@ -56,7 +60,7 @@ startelt(void * d, const char * name, int l)
 	pdata->curelt = PortMappingEltNone;
 	for(i = 0; elements[i].str; i++)
 	{
-		if(memcmp(name, elements[i].str, l) == 0)
+		if(strlen(elements[i].str) == (size_t)l && memcmp(name, elements[i].str, l) == 0)
 		{
 			pdata->curelt = elements[i].code;
 			break;
@@ -69,10 +73,10 @@ startelt(void * d, const char * name, int l)
 		if(pm == NULL)
 		{
 			/* malloc error */
-//#ifdef DEBUG
-//			fprintf(stderr, "%s: error allocating memory",
-//			        "startelt");
-//#endif /* DEBUG */
+#ifdef DEBUG
+			fprintf(stderr, "%s: error allocating memory",
+			        "startelt");
+#endif /* DEBUG */
 			return;
 		}
 		pm->l_next = pdata->l_head;	/* insert in list */
@@ -138,10 +142,12 @@ data(void * d, const char * data, int l)
 	}
 }
 
+
 /* Parse the PortMappingList XML document for IGD version 2
  */
 void
-ParsePortListing(const char * buffer, int bufsize, struct PortMappingParserData * pdata)
+ParsePortListing(const char * buffer, int bufsize,
+                 struct PortMappingParserData * pdata)
 {
 	struct xmlparser parser;
 
@@ -168,3 +174,4 @@ FreePortListing(struct PortMappingParserData * pdata)
 		free(pm);
 	}
 }
+
