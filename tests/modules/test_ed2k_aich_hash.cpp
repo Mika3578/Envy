@@ -152,6 +152,93 @@ static bool test_aich_recovery_from_leaves_matches_file_bytes()
 	       !Ed2kAichCreatePartRecoveryFromLeaves(leaves, 2, data.size(), 0, fromLeaves);
 }
 
+static void FillPartLeaves(const std::vector<std::uint8_t>& data, std::vector<Ed2kAichDigest>& leaves)
+{
+	leaves.clear();
+	if (data.empty())
+	{
+		Ed2kAichDigest empty;
+		Ed2kAichSha1(nullptr, 0, empty);
+		leaves.push_back(empty);
+		return;
+	}
+	std::uint64_t nPartStart = 0;
+	while (nPartStart < data.size())
+	{
+		const std::uint64_t nPartSize = (data.size() - nPartStart < kEd2kAichPartSize)
+		                                    ? (data.size() - nPartStart)
+		                                    : kEd2kAichPartSize;
+		std::uint64_t nPartPos = 0;
+		while (nPartPos < nPartSize)
+		{
+			const std::uint32_t nWant = static_cast<std::uint32_t>(
+			    (nPartSize - nPartPos < kEd2kAichBlockSize) ? (nPartSize - nPartPos) : kEd2kAichBlockSize);
+			Ed2kAichDigest leaf;
+			Ed2kAichSha1(data.data() + nPartStart + nPartPos, nWant, leaf);
+			leaves.push_back(leaf);
+			nPartPos += nWant;
+		}
+		nPartStart += nPartSize;
+	}
+}
+
+static bool SameRecovery(const std::vector<Ed2kAichRecoveryHash>& a, const std::vector<Ed2kAichRecoveryHash>& b)
+{
+	if (a.size() != b.size())
+		return false;
+	for (std::size_t i = 0; i < a.size(); ++i)
+	{
+		if (a[i].ident != b[i].ident || !Ed2kAichDigestEqual(a[i].hash, b[i].hash))
+			return false;
+	}
+	return true;
+}
+
+static bool test_aich_multipart_leaves_restart_at_part_boundary()
+{
+	// 9728000 is not a multiple of 184320, so a consecutive 180 KiB walk would
+	// hash across the first part boundary and disagree with eMule/aMule.
+	const auto data = Pattern(static_cast<std::size_t>(kEd2kAichPartSize + kEd2kAichBlockSize + 50), 7);
+	Ed2kAichDigest master;
+	if (!Ed2kAichMasterHash(data.data(), data.size(), master))
+		return false;
+
+	std::vector<Ed2kAichDigest> leaves;
+	FillPartLeaves(data, leaves);
+	if (leaves.size() != Ed2kAichLeafCount(data.size()))
+		return false;
+	if (Ed2kAichLeafCount(data.size()) == Ed2kAichBlockCount(data.size(), kEd2kAichBlockSize))
+		return false;
+
+	Ed2kAichDigest rebuilt;
+	if (!Ed2kAichHashFromLeaves(leaves.data(), static_cast<std::uint32_t>(leaves.size()), 0, data.size(), true,
+	                            Ed2kAichBaseSize(data.size()), rebuilt, 0) ||
+	    !Ed2kAichDigestEqual(master, rebuilt))
+		return false;
+
+	std::vector<Ed2kAichDigest> consecutive(static_cast<std::size_t>(
+	    Ed2kAichBlockCount(data.size(), kEd2kAichBlockSize)));
+	for (std::size_t i = 0; i < consecutive.size(); ++i)
+	{
+		const std::size_t nOff = i * kEd2kAichBlockSize;
+		const std::size_t nWant = (data.size() - nOff < kEd2kAichBlockSize) ? (data.size() - nOff) : kEd2kAichBlockSize;
+		Ed2kAichSha1(data.data() + nOff, nWant, consecutive[i]);
+	}
+	Ed2kAichDigest wrong;
+	if (Ed2kAichHashFromLeaves(consecutive.data(), static_cast<std::uint32_t>(consecutive.size()), 0, data.size(), true,
+	                           Ed2kAichBaseSize(data.size()), wrong, 0) &&
+	    Ed2kAichDigestEqual(master, wrong))
+		return false;
+
+	std::vector<Ed2kAichRecoveryHash> bytes0, leaves0, bytes1, leaves1;
+	return Ed2kAichCreatePartRecovery(data.data(), data.size(), 0, bytes0) &&
+	       Ed2kAichCreatePartRecoveryFromLeaves(leaves.data(), static_cast<std::uint32_t>(leaves.size()), data.size(), 0, leaves0) &&
+	       SameRecovery(bytes0, leaves0) &&
+	       Ed2kAichCreatePartRecovery(data.data(), data.size(), 1, bytes1) &&
+	       Ed2kAichCreatePartRecoveryFromLeaves(leaves.data(), static_cast<std::uint32_t>(leaves.size()), data.size(), 1, leaves1) &&
+	       SameRecovery(bytes1, leaves1);
+}
+
 void register_ed2k_aich_hash_tests(TestSuite& suite)
 {
 	suite.add_test("ed2k_aich_master_golden", test_aich_master_matches_independent_sha1_tree);
@@ -160,6 +247,7 @@ void register_ed2k_aich_hash_tests(TestSuite& suite)
 	suite.add_test("ed2k_aich_recovery_roundtrip", test_aich_recovery_roundtrip_and_rejects_master_ident);
 	suite.add_test("ed2k_aich_truncated_recovery", test_aich_truncated_recovery_is_rejected);
 	suite.add_test("ed2k_aich_recovery_from_leaves", test_aich_recovery_from_leaves_matches_file_bytes);
+	suite.add_test("ed2k_aich_multipart_part_boundary", test_aich_multipart_leaves_restart_at_part_boundary);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_ed2k_aich_hash_tests);

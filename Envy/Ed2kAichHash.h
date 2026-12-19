@@ -75,6 +75,20 @@ inline std::uint64_t Ed2kAichBaseSize(std::uint64_t nSize) noexcept
 	return (nSize <= kEd2kAichPartSize) ? kEd2kAichBlockSize : kEd2kAichPartSize;
 }
 
+// aMule counts lowest-level hashes per ED2K part because PARTSIZE is not a
+// multiple of EMBLOCKSIZE. Leaves restart at each 9728000-byte boundary.
+inline std::uint32_t Ed2kAichLeafCount(std::uint64_t nSize) noexcept
+{
+	if (nSize == 0)
+		return 1;
+	const std::uint64_t nFullParts = nSize / kEd2kAichPartSize;
+	const std::uint64_t nRemain = nSize % kEd2kAichPartSize;
+	std::uint64_t nLeaves = nFullParts * Ed2kAichBlockCount(kEd2kAichPartSize, kEd2kAichBlockSize);
+	if (nRemain != 0)
+		nLeaves += Ed2kAichBlockCount(nRemain, kEd2kAichBlockSize);
+	return static_cast<std::uint32_t>(nLeaves);
+}
+
 inline bool Ed2kAichUse32BitIdent(std::uint64_t nFileSize) noexcept
 {
 	return nFileSize > kEd2kAichOldMaxFileSize;
@@ -124,7 +138,7 @@ inline bool Ed2kAichMasterHash(const std::uint8_t* pData, std::uint64_t nSize, E
 	return Ed2kAichHashNode(pData, nSize, true, Ed2kAichBaseSize(nSize), out, 0);
 }
 
-// Rebuild a node hash from consecutive 180 KiB leaf digests. nLeafIndex is the
+// Rebuild a node hash from part-scoped 180 KiB leaf digests. nLeafIndex is the
 // first leaf covered by this node. Partial last leaves are already hashed.
 inline bool Ed2kAichHashFromLeaves(
     const Ed2kAichDigest* pLeaves,
@@ -148,7 +162,7 @@ inline bool Ed2kAichHashFromLeaves(
 	const std::uint64_t nLeft = Ed2kAichLeftSize(nSize, nBase, bLeft);
 	if (nLeft == 0 || nLeft >= nSize)
 		return false;
-	const std::uint32_t nLeftLeaves = static_cast<std::uint32_t>(Ed2kAichBlockCount(nLeft, kEd2kAichBlockSize));
+	const std::uint32_t nLeftLeaves = Ed2kAichLeafCount(nLeft);
 	Ed2kAichDigest leftHash;
 	Ed2kAichDigest rightHash;
 	if (!Ed2kAichHashFromLeaves(pLeaves, nLeafCount, nLeafIndex, nLeft, true,
@@ -305,7 +319,7 @@ inline bool Ed2kAichEmitLowestFromLeaves(
 	const std::uint64_t nLeft = Ed2kAichLeftSize(nSize, nBase, bLeft);
 	if (nLeft == 0 || nLeft >= nSize)
 		return false;
-	const std::uint32_t nLeftLeaves = static_cast<std::uint32_t>(Ed2kAichBlockCount(nLeft, kEd2kAichBlockSize));
+	const std::uint32_t nLeftLeaves = Ed2kAichLeafCount(nLeft);
 	if (!Ed2kAichEmitLowestFromLeaves(pLeaves, nLeafCount, nLeafIndex, nLeft, true,
 	                                  Ed2kAichBaseSize(nLeft), nHere, nLevel + 1, out))
 		return false;
@@ -337,7 +351,7 @@ inline bool Ed2kAichCollectRecoveryFromLeaves(
 	if (nLeft == 0 || nLeft >= nNodeSize)
 		return false;
 	const std::uint32_t nHere = (nIdent << 1) | (bLeft ? 1u : 0u);
-	const std::uint32_t nLeftLeaves = static_cast<std::uint32_t>(Ed2kAichBlockCount(nLeft, kEd2kAichBlockSize));
+	const std::uint32_t nLeftLeaves = Ed2kAichLeafCount(nLeft);
 
 	if (nStart < nLeft)
 	{
@@ -381,9 +395,7 @@ inline bool Ed2kAichCreatePartRecoveryFromLeaves(
 	out.clear();
 	if (pLeaves == nullptr || nFileSize <= kEd2kAichBlockSize)
 		return false;
-	const std::uint32_t nExpected = static_cast<std::uint32_t>(
-	    nFileSize == 0 ? 1ull : Ed2kAichBlockCount(nFileSize, kEd2kAichBlockSize));
-	if (nLeafCount != nExpected)
+	if (nLeafCount != Ed2kAichLeafCount(nFileSize))
 		return false;
 	const std::uint64_t nPartStart = static_cast<std::uint64_t>(nPart) * kEd2kAichPartSize;
 	if (nPartStart >= nFileSize || (nPartStart % kEd2kAichPartSize) != 0)

@@ -110,8 +110,7 @@ bool Ed2kAichHashFile(const wchar_t* pszPath, std::uint64_t nExpectedSize, Ed2kA
 		return true;
 	}
 
-	const std::uint32_t nLeaves = static_cast<std::uint32_t>(
-	    nSize == 0 ? 1ull : Ed2kAichBlockCount(nSize, kEd2kAichBlockSize));
+	const std::uint32_t nLeaves = Ed2kAichLeafCount(nSize);
 	leaves.resize(nLeaves);
 	std::vector<std::uint8_t> block(kEd2kAichBlockSize);
 
@@ -121,17 +120,28 @@ bool Ed2kAichHashFile(const wchar_t* pszPath, std::uint64_t nExpectedSize, Ed2kA
 	}
 	else
 	{
-		std::uint64_t nDone = 0;
-		for (std::uint32_t i = 0; i < nLeaves; ++i)
+		std::uint32_t nLeaf = 0;
+		std::uint64_t nPartStart = 0;
+		while (nPartStart < nSize)
 		{
-			const std::uint32_t nWant = static_cast<std::uint32_t>(
-			    (nSize - nDone < kEd2kAichBlockSize) ? (nSize - nDone) : kEd2kAichBlockSize);
-			const UINT nRead = file.Read(block.data(), nWant);
-			if (nRead != nWant)
-				return false;
-			Ed2kAichSha1(block.data(), nWant, leaves[i]);
-			nDone += nWant;
+			const std::uint64_t nPartSize = (nSize - nPartStart < kEd2kAichPartSize)
+			                                    ? (nSize - nPartStart)
+			                                    : kEd2kAichPartSize;
+			std::uint64_t nPartPos = 0;
+			while (nPartPos < nPartSize)
+			{
+				const std::uint32_t nWant = static_cast<std::uint32_t>(
+				    (nPartSize - nPartPos < kEd2kAichBlockSize) ? (nPartSize - nPartPos) : kEd2kAichBlockSize);
+				const UINT nRead = file.Read(block.data(), nWant);
+				if (nRead != nWant || nLeaf >= nLeaves)
+					return false;
+				Ed2kAichSha1(block.data(), nWant, leaves[nLeaf++]);
+				nPartPos += nWant;
+			}
+			nPartStart += nPartSize;
 		}
+		if (nLeaf != nLeaves)
+			return false;
 	}
 	file.Close();
 	if (!Ed2kAichHashFromLeaves(leaves.data(), nLeaves, 0, nSize, true, Ed2kAichBaseSize(nSize), master, 0))
