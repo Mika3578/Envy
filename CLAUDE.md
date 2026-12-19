@@ -1,9 +1,7 @@
-# Claude Code - Envy repository
+# Claude Code — Envy
 
-Root [`AGENTS.md`](./AGENTS.md) is the canonical repository-wide rule set.
-Read and follow it before acting. Do not maintain a second copy of repository
-workflow, toolchain, style, quality, protocol, or documentation rules here.
+Canonical rules: root [`AGENTS.md`](./AGENTS.md).
+Decisions / rationale: [`docs/DECISIONS.md`](./docs/DECISIONS.md).
 
-Use the canonical project/status/protocol documents linked from `AGENTS.md`
-for task-specific context. Tool-specific behavior may be added here only when
-it is genuinely Claude-specific.
+Do not duplicate repository workflow, style, or merge-gate policy here.
+Add content only when it is genuinely Claude-specific.
