@@ -1,6 +1,11 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-14
+
+- **2026-12-14 (#430)** Skip Kad bootstrap selection until UDP is available. Preserve the existing timer, request limits and retry history across offline ticks. Verify cold start and reconnect with the live profile under #160.
+
+- **Changelog Entry:** 2026-12-14 — #430 / PR #462: rebase Kad2 bootstrap rotation onto `develop` `8aeb2d02` after the installer-URL history rewrite. Feature scope unchanged: host-cache candidate rotation, per-endpoint backoff, correlated BOOTSTRAP_RES admission, aggregate Kad diagnostics, and `source_no_contacts` instead of per-call empty source-search DEBUG spam. Does **not** claim to stop `MaybeSearchKadSources` wakeups while the routing table is empty. Live eMule/aMule interoperability remains #160 / G751. Windows EnvyTests and MSBuild Release builds: NOT_RUN in this Linux agent; header-only rotation framing/backoff standalone checks: PASS.
+
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 
