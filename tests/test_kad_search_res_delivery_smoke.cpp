@@ -18,9 +18,9 @@ static bool test_classify_source_delivers()
 	return KadClassifySearchResponse(true, false, true, KadSearchKind::Source) == KadSearchResDisposition::DeliverSources;
 }
 
-static bool test_classify_keyword_ignored()
+static bool test_classify_keyword_delivers()
 {
-	return KadClassifySearchResponse(true, false, true, KadSearchKind::Keyword) == KadSearchResDisposition::IgnoreKeywordResults;
+	return KadClassifySearchResponse(true, false, true, KadSearchKind::Keyword) == KadSearchResDisposition::DeliverKeywordResults;
 }
 
 static bool test_classify_unsolicited()
@@ -370,7 +370,7 @@ static bool test_keyword_disposition_never_maps_to_delivery()
 void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 {
 	suite.add_test("kad_classify_source_delivers", test_classify_source_delivers);
-	suite.add_test("kad_classify_keyword_ignored", test_classify_keyword_ignored);
+	suite.add_test("kad_classify_keyword_delivers", test_classify_keyword_delivers);
 	suite.add_test("kad_classify_unsolicited", test_classify_unsolicited);
 	suite.add_test("kad_classify_expired", test_classify_expired);
 	suite.add_test("kad_classify_mismatched_target", test_classify_mismatched_target);

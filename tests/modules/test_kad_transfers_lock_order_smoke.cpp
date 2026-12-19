@@ -365,7 +365,11 @@ static bool test_production_kad_transfers_lock_path()
 		return false;
 	if (!appears_before(searchRes, "oLock.Unlock()", "OnSearchResponse(pending)"))
 		return false;
+	if (!appears_before(searchRes, "oLock.Unlock()", "DeliverKeywordResults(keywords)"))
+		return false;
 	if (searchRes.find("DeliverSourceCandidate") != std::string::npos)
+		return false;
+	if (searchRes.find("AddSourceED2K") != std::string::npos)
 		return false;
 
 	const std::string process = region_between(kad, "void CKademlia::ProcessSearchResponseDelivery", "void CKademlia::OnTcpFirewallCheckAck");
@@ -373,7 +377,9 @@ static bool test_production_kad_transfers_lock_path()
 		return false;
 	if (process.find("KadParseSearchResBody") == std::string::npos)
 		return false;
-	if (process.find("IgnoreKeywordResults") == std::string::npos)
+	if (process.find("DeliverKeywordResults") == std::string::npos)
+		return false;
+	if (process.find("AddSourceED2K") != std::string::npos)
 		return false;
 	if (process.find("pending.push_back") == std::string::npos)
 		return false;
@@ -398,7 +404,7 @@ static bool test_production_kad_transfers_lock_path()
 	if (deliver.find("Dropped SEARCH_RES source delivery while m_pKadSection held") == std::string::npos)
 		return false;
 
-	const std::string onSearch = region_between(kad, "void CKademlia::OnSearchResponse", "void CKademlia::SearchKeyword");
+	const std::string onSearch = region_between(kad, "void CKademlia::OnSearchResponse", "CKademlia::SearchKeyword");
 	if (onSearch.empty())
 		return false;
 	if (onSearch.find("DeliverSourceCandidate") == std::string::npos)

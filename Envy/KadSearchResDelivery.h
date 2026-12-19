@@ -96,7 +96,7 @@ enum class KadSearchKind : BYTE
 enum class KadSearchResDisposition : BYTE
 {
 	DeliverSources = 0,
-	IgnoreKeywordResults = 1,
+	DeliverKeywordResults = 1,
 	RejectUnsolicited = 2,
 	RejectExpired = 3,
 	RejectMismatchedTarget = 4
@@ -106,7 +106,10 @@ struct KadOutstandingSearch
 {
 	KadSearchKind kind = KadSearchKind::None;
 	std::array<BYTE, KAD_ID_SIZE> target{};
+	std::array<BYTE, KAD_ID_SIZE> searchGuid{};
 	DWORD expiresAt = 0;
+	DWORD keywordHits = 0;
+	std::vector<std::array<BYTE, KAD_ID_SIZE>> keywordHashes;
 };
 
 struct KadSourceCandidate
@@ -148,7 +151,7 @@ inline KadSearchResDisposition KadClassifySearchResponse(
 	if (!bTargetMatchesContext)
 		return KadSearchResDisposition::RejectMismatchedTarget;
 	if (nKind == KadSearchKind::Keyword)
-		return KadSearchResDisposition::IgnoreKeywordResults;
+		return KadSearchResDisposition::DeliverKeywordResults;
 	if (nKind == KadSearchKind::Source)
 		return KadSearchResDisposition::DeliverSources;
 	return KadSearchResDisposition::RejectUnsolicited;
@@ -216,6 +219,12 @@ public:
 		{
 			it->second.kind = kind;
 			it->second.expiresAt = nowTick + KAD_SEARCH_CONTEXT_LIFETIME_MS;
+			if (kind != KadSearchKind::Keyword)
+			{
+				it->second.searchGuid = {};
+				it->second.keywordHits = 0;
+				it->second.keywordHashes.clear();
+			}
 			return true;
 		}
 
@@ -230,6 +239,73 @@ public:
 		entry.target = key;
 		entry.expiresAt = nowTick + KAD_SEARCH_CONTEXT_LIFETIME_MS;
 		m_map.emplace(key, entry);
+		return true;
+	}
+
+	// Bind a keyword search to the Envy search GUID that should receive hits.
+	// aMule refuses a second live search for the same keyword target because
+	// replies are routed by target hash.
+	bool RegisterKeyword(const BYTE* pTarget, const BYTE* pSearchGuid, DWORD nowTick)
+	{
+		if (!pTarget || !pSearchGuid)
+			return false;
+
+		std::array<BYTE, KAD_ID_SIZE> key{};
+		memcpy(key.data(), pTarget, KAD_ID_SIZE);
+
+		auto it = m_map.find(key);
+		if (it != m_map.end() && nowTick < it->second.expiresAt)
+		{
+			// Live replies are routed by target. Do not steal another
+			// search's target, including an in-flight source lookup.
+			if (it->second.kind != KadSearchKind::Keyword)
+				return false;
+			if (memcmp(it->second.searchGuid.data(), pSearchGuid, KAD_ID_SIZE) != 0)
+				return false;
+			it->second.expiresAt = nowTick + KAD_SEARCH_CONTEXT_LIFETIME_MS;
+			return true;
+		}
+
+		if (!Register(KadSearchKind::Keyword, pTarget, nowTick))
+			return false;
+
+		it = m_map.find(key);
+		if (it == m_map.end())
+			return false;
+		memcpy(it->second.searchGuid.data(), pSearchGuid, KAD_ID_SIZE);
+		it->second.keywordHits = 0;
+		it->second.keywordHashes.clear();
+		return true;
+	}
+
+	// Record one accepted keyword file hash. Duplicates stay deliverable so
+	// the search UI can merge availability. New hashes stop at the aMule cap.
+	bool NoteKeywordHit(const BYTE* pTarget, const BYTE* pFileHash, DWORD nowTick)
+	{
+		if (!pTarget || !pFileHash)
+			return false;
+
+		std::array<BYTE, KAD_ID_SIZE> key{};
+		memcpy(key.data(), pTarget, KAD_ID_SIZE);
+		auto it = m_map.find(key);
+		if (it == m_map.end() || it->second.kind != KadSearchKind::Keyword)
+			return false;
+		if (nowTick >= it->second.expiresAt)
+			return false;
+
+		for (const auto& seen : it->second.keywordHashes)
+		{
+			if (memcmp(seen.data(), pFileHash, KAD_ID_SIZE) == 0)
+				return true;
+		}
+
+		if (it->second.keywordHits >= 300)
+			return false;
+
+		std::array<BYTE, KAD_ID_SIZE> hash{};
+		memcpy(hash.data(), pFileHash, KAD_ID_SIZE);
+		it->second.keywordHashes.push_back(hash);
+		++it->second.keywordHits;
 		return true;
 	}
 

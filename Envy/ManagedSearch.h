@@ -101,6 +101,7 @@ protected:
 	DWORD			m_tLastG1;				// Time a G1 multicast search was sent
 	DWORD			m_tLastG2;				// Time a G2 hub was last searched
 	DWORD			m_tExecute;				// Search execute time (ticks)
+	BOOL m_bKadKeywordStarted;              // Kad keyword SEARCH_KEY_REQ sent
 	CQuerySearchPtr m_pSearch;				// Search handler
 	CDwordDwordMap	m_pNodes;				// Pair of IP and query time (s)
 	CDwordDwordMap	m_pG1Nodes;				// Pair of IP and last sent packet TTL
@@ -109,6 +110,7 @@ protected:
 	BOOL	ExecuteG1Mesh(const DWORD tTicks = 0, const DWORD tSecs = 0);
 	BOOL	ExecuteG2Mesh(const DWORD tTicks, const DWORD tSecs);
 	BOOL	ExecuteDonkeyMesh(const DWORD tTicks, const DWORD tSecs);
+	BOOL MaybeSearchKadKeywords();
 
 private:
 	CManagedSearch(const CManagedSearch&);
