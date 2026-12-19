@@ -255,6 +255,21 @@ deterministic test in this repository; **[hyp]** hypothesis, not yet verified.
 Live interoperability remains unproven either way: every row above is a
 source-level or unit-test claim, never a live-traffic measurement.
 
+### Other Shareaza implementations
+
+- [Prev-I/Shareaza](https://github.com/Prev-I/Shareaza/blob/08786c6889467f5ea73847e2da8d89cde4db06cb/shareaza/Kademlia.cpp#L280-L333)
+  checks the 21-byte Kad2 bootstrap header and space for every declared
+  25-byte contact before updating the host cache under its lock. Envy also
+  checks framing before applying the reply and caps processing at 20 contacts.
+- [sharza](https://github.com/jonathanvanherpe/sharza/blob/959081b8fdcbd9fb14130150ae75d404539aec3c/internal/engine/ed2k/kadsourceintegration.go#L25-L61)
+  copies routing contacts under lock, releases the locks before I/O and
+  returns immediately for an empty table. Envy snapshots the host cache
+  for bootstrap and uses its own outstanding-request budget.
+- [Shareaza for Linux](https://github.com/c33d3r20/shareaza-for-linux/blob/1f1b6d818abbf67deb9c9067773de1ed19337ef1/src/if/dht/kademlia.h#L85-L92)
+  uses gtk-gnutella DHT framing with a 61-byte header and
+  [20-byte node IDs](https://github.com/c33d3r20/shareaza-for-linux/blob/1f1b6d818abbf67deb9c9067773de1ed19337ef1/src/if/dht/kademlia.h#L170).
+  These layouts are incompatible with eDonkey Kad2's 16-byte IDs.
+
 ### Existing host-cache failure policy (why it is not reused)
 
 Issue #430 asks for a comparison with Envy's own host-cache failure handling
