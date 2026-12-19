@@ -30,6 +30,7 @@
 #include "KadSearchSourceRequest.h"
 #include "Security.h"
 #include "Network.h"
+#include "SearchMonitorDiag.h"
 #include <array>
 #include <algorithm>
 #include <vector>
@@ -1285,6 +1286,10 @@ void CKademlia::OnSearchKeyRequest(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 	theApp.Message(MSG_DEBUG, L"Kad2: Search key request from %s",
 	               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)));
 
+	SearchMonitorDiagPost(
+	    PROTOCOL_KAD, SMD_DIR_IN, L"KeywordSearchRequest",
+	    NULL, targetId, pHost, L"target-id-only");
+
 	// Look up in keyword store
 	KadIdKey key = ToKey(targetId);
 	auto it = m_keywordStore.find(key);
@@ -1342,6 +1347,10 @@ void CKademlia::OnSearchSourceRequest(const SOCKADDR_IN* pHost, CEDPacket* pPack
 
 	theApp.Message(MSG_DEBUG, L"Kad2: Search source request from %s",
 	               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)));
+
+	SearchMonitorDiagPost(
+	    PROTOCOL_KAD, SMD_DIR_IN, L"SourceSearchRequest",
+	    NULL, fileHash, pHost, L"file-hash");
 
 	KadIdKey key = ToKey(fileHash);
 	auto it = m_sourceStore.find(key);
@@ -1406,6 +1415,10 @@ void CKademlia::SearchKeyword(const KadId& keywordHash)
 
 	theApp.Message(MSG_DEBUG, L"Kad2: Starting keyword search, querying %d contacts", closest.size());
 
+	SearchMonitorDiagPost(
+	    PROTOCOL_KAD, SMD_DIR_OUT, L"KeywordSearch",
+	    NULL, keywordHash, NULL, L"local-hash");
+
 	for (const auto& contact : closest)
 		SendSearchKeyRequest(contact, keywordHash);
 }
@@ -1434,6 +1447,10 @@ void CKademlia::SearchSource(const KadId& fileHash, QWORD nFileSize)
 	}
 
 	theApp.Message(MSG_DEBUG, L"Kad2: Starting source search, querying %d contacts", closest.size());
+
+	SearchMonitorDiagPost(
+	    PROTOCOL_KAD, SMD_DIR_OUT, L"SourceSearch",
+	    NULL, fileHash, NULL, L"local-hash");
 
 	for (const auto& contact : closest)
 		SendSearchSourceRequest(contact, fileHash, nFileSize);
@@ -1601,6 +1618,10 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 
 	theApp.Message(MSG_DEBUG, L"Kad2: Search response from %s with %u results (kind=%u)",
 	               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)), nCount, (unsigned)searchCtx.kind);
+
+	SearchMonitorDiagPost(
+	    PROTOCOL_KAD, SMD_DIR_IN, L"SearchResponse",
+	    NULL, targetId, pHost, L"correlated");
 
 	if (disp == KadSearchResDisposition::IgnoreKeywordResults)
 	{

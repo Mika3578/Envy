@@ -32,6 +32,7 @@
 #include "Downloads.h"
 #include "QueryHit.h"
 #include "SearchManager.h"
+#include "SearchMonitorDiag.h"
 
 #include "Neighbours.h"
 #include "HostCache.h"
@@ -771,6 +772,14 @@ BOOL CEDClients::OnServerSearchResult(const SOCKADDR_IN* pHost, CEDPacket* pPack
 			pHits->Delete();
 		}
 
+		if (oSearchGUID.isValid())
+		{
+			SearchMonitorDiagPost(
+			    PROTOCOL_ED2K, SMD_DIR_IN,
+			    pPacket->m_nType == ED2K_S2CG_SEARCHRESULT ? L"SearchResults" : L"FoundSources",
+			    NULL, NULL, pHost, L"correlated");
+		}
+
 		return TRUE;
 	}
 
@@ -861,6 +870,13 @@ BOOL CEDClients::OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* p
 					{
 						Downloads.OnQueryHits( pHits );
 						pHits->Delete();
+					}
+					if (oSearchGUID.isValid())
+					{
+						SearchMonitorDiagPost(
+						    PROTOCOL_ED2K, SMD_DIR_IN,
+						    nOpcode == ED2K_S2CG_SEARCHRESULT ? L"SearchResults" : L"FoundSources",
+						    NULL, NULL, pHost, L"correlated");
 					}
 					bHandled = TRUE;
 
