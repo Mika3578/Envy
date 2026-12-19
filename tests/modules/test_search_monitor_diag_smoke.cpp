@@ -12,6 +12,7 @@
 #include "../../Envy/SearchMonitorDiag.h"
 #include "../test_envy_rc_fixture.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -62,7 +63,11 @@ static bool test_hash_format_does_not_invent_keywords()
 	hash[15] = 0xcd;
 	char text[SMD_HASH_SIZE * 2 + 1] = {};
 	SearchMonitorDiagFormatHash(hash, text, sizeof(text));
-	if (std::strlen(text) != 32)
+	// Measure only inside the buffer. A missing terminator is a failed format.
+	std::size_t nLen = 0;
+	while (nLen < sizeof(text) && text[nLen] != '\0')
+		++nLen;
+	if (nLen != SMD_HASH_SIZE * 2 || nLen >= sizeof(text) || text[nLen] != '\0')
 		return false;
 	if (std::strncmp(text, "AB", 2) != 0)
 		return false;
