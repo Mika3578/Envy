@@ -180,7 +180,8 @@ inline bool SearchMonitorDiagAllowsRequery(const char* pSearchColumn) noexcept
 class CSearchMonitorWnd;
 
 // Queue a validated event. Callers may hold Kad or Transfers locks; this
-// function must not take theApp.m_pSection.
+// function must not take theApp.m_pSection. The queue lock is a mutex so a
+// zero wait can fail instead of blocking behind the UI flush.
 void SearchMonitorDiagPost(
     int nProtocol,
     int nDirection,
