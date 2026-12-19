@@ -105,9 +105,9 @@ enum class KadSearchResDisposition : BYTE
 struct KadOutstandingSearch
 {
 	KadSearchKind kind = KadSearchKind::None;
-	std::array<BYTE, KAD_ID_SIZE> target{};
-	DWORD expiresAt = 0;
 	bool answered = false;
+	std::array<BYTE, KAD_ID_SIZE> target{};
+	DWORD registeredAt = 0;
 };
 
 struct KadSourceCandidate
@@ -215,14 +215,14 @@ public:
 		auto it = m_map.find(key);
 		if (it != m_map.end())
 		{
-			it->second.kind = kind;
 			it->second.answered = false;
-			it->second.expiresAt = nowTick + KAD_SEARCH_CONTEXT_LIFETIME_MS;
+			it->second.kind = kind;
+			it->second.registeredAt = nowTick;
 			return true;
 		}
 
 		if (m_map.size() >= KAD_OUTSTANDING_SEARCH_MAX)
-			EvictOldestUnlocked();
+			EvictOldestUnlocked(nowTick);
 
 		if (m_map.size() >= KAD_OUTSTANDING_SEARCH_MAX)
 			return false;
@@ -230,7 +230,7 @@ public:
 		KadOutstandingSearch entry;
 		entry.kind = kind;
 		entry.target = key;
-		entry.expiresAt = nowTick + KAD_SEARCH_CONTEXT_LIFETIME_MS;
+		entry.registeredAt = nowTick;
 		m_map.emplace(key, entry);
 		return true;
 	}
@@ -254,8 +254,8 @@ public:
 			return false;
 
 		out = it->second;
-		if (nowTick >= out.expiresAt)
-			bExpired = true;
+		// Elapsed subtraction stays correct across GetTickCount() wrap.
+		bExpired = (nowTick - out.registeredAt) >= KAD_SEARCH_CONTEXT_LIFETIME_MS;
 		return true;
 	}
 
@@ -277,7 +277,7 @@ public:
 		uint32_t unanswered = 0;
 		for (auto it = m_map.begin(); it != m_map.end();)
 		{
-			if (nowTick >= it->second.expiresAt)
+			if ((nowTick - it->second.registeredAt) >= KAD_SEARCH_CONTEXT_LIFETIME_MS)
 			{
 				if (it->second.kind == KadSearchKind::Source && !it->second.answered)
 					++unanswered;
@@ -319,7 +319,7 @@ public:
 			return false;
 		if (it->second.kind != kind)
 			return false;
-		return nowTick < it->second.expiresAt;
+		return (nowTick - it->second.registeredAt) < KAD_SEARCH_CONTEXT_LIFETIME_MS;
 	}
 
 	// Count unexpired entries of one kind (aMule GetTotalFile for FILE searches).
@@ -328,19 +328,19 @@ public:
 		size_t n = 0;
 		for (const auto& entry : m_map)
 		{
-			if (entry.second.kind == kind && nowTick < entry.second.expiresAt)
+			if (entry.second.kind == kind && (nowTick - entry.second.registeredAt) < KAD_SEARCH_CONTEXT_LIFETIME_MS)
 				++n;
 		}
 		return n;
 	}
 
 private:
-	void EvictOldestUnlocked()
+	void EvictOldestUnlocked(DWORD nowTick)
 	{
 		auto oldest = m_map.begin();
 		for (auto it = m_map.begin(); it != m_map.end(); ++it)
 		{
-			if (it->second.expiresAt < oldest->second.expiresAt)
+			if (nowTick - it->second.registeredAt > nowTick - oldest->second.registeredAt)
 				oldest = it;
 		}
 		if (oldest != m_map.end())

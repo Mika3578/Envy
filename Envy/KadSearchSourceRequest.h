@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 
 #ifndef KAD_ID_SIZE
 #define KAD_ID_SIZE 16
@@ -196,16 +197,11 @@ inline bool KadShouldDeferEmptySourceSearch(
 // of one increment per download.
 inline bool KadMayRecordEmptySourceSearchSkip(
     uint32_t tNow,
-    uint32_t tLastRecord,
+    std::optional<uint32_t> tLastRecord,
     uint32_t nMinPeriodMs)
 {
-	if (tLastRecord != 0)
-	{
-		const uint32_t elapsed = tNow - tLastRecord;
-		if (elapsed < nMinPeriodMs)
-			return false;
-	}
-	return true;
+	// Tick zero is valid after wrap and must still throttle subsequent calls.
+	return !tLastRecord || tNow - *tLastRecord >= nMinPeriodMs;
 }
 
 // Contacts-available fairness (aMule PartFile + SearchManager / prefs):
@@ -329,7 +325,7 @@ inline KadSourceSearchAdmit KadAdmitSourceSearch(
     bool bHashAlreadyActive,
     uint32_t nActiveSourceSearches,
     uint32_t nMaxConcurrent,
-    uint32_t tLastGlobalAsk,
+    std::optional<uint32_t> tLastGlobalAsk,
     uint32_t nAskIntervalMs)
 {
 	if (!KadSourceSearchScheduleReady(
@@ -353,12 +349,8 @@ inline KadSourceSearchAdmit KadAdmitSourceSearch(
 	if (nActiveSourceSearches >= nBudget)
 		return KadSourceSearchAdmit::DeferGlobalBudget;
 
-	if (tLastGlobalAsk != 0 && nAskIntervalMs != 0)
-	{
-		const uint32_t elapsed = tNow - tLastGlobalAsk;
-		if (elapsed < nAskIntervalMs)
-			return KadSourceSearchAdmit::DeferAskInterval;
-	}
+	if (tLastGlobalAsk && tNow - *tLastGlobalAsk < nAskIntervalMs)
+		return KadSourceSearchAdmit::DeferAskInterval;
 
 	return KadSourceSearchAdmit::Emit;
 }

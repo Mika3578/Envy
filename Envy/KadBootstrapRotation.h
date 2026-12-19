@@ -104,12 +104,14 @@ public:
 
 	Batch Select(const std::vector<KadContact>& cache, uint64_t now, size_t maxBatch = MaxBatch)
 	{
-		Prune(now);
 		Batch batch;
+		if (maxBatch == 0)
+			return batch;
+		Prune(now);
 		if (cache.empty())
 			return batch;
 
-		const size_t limit = std::clamp<size_t>(maxBatch, 1u, MaxBatch);
+		const size_t limit = std::min(maxBatch, MaxBatch);
 		const size_t count = cache.size();
 		const size_t start = m_cursor % count;
 		while (batch.scanned < count && batch.contacts.size() < limit)

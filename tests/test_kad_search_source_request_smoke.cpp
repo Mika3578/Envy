@@ -17,6 +17,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <vector>
 
 static bool test_encode_kad2_golden_vector()
@@ -220,7 +221,7 @@ static bool test_policy_empty_table_defers_without_trigger()
 
 static bool test_empty_skip_aggregate_rate_limit()
 {
-	uint32_t tLastRecord = 0;
+	std::optional<uint32_t> tLastRecord;
 	uint32_t nCount = 0;
 	const uint32_t aggPeriod = 60000;
 
@@ -246,11 +247,11 @@ static bool test_empty_skip_aggregate_rate_limit()
 static bool test_admit_already_active_and_budget()
 {
 	if (KadAdmitSourceSearch(
-	        true, true, true, true, 5000, 0, 1000, 10, true, 0, 30, 0, 1000) !=
+	        true, true, true, true, 5000, 0, 1000, 10, true, 0, 30, std::nullopt, 1000) !=
 	    KadSourceSearchAdmit::SkipAlreadyActive)
 		return false;
 	if (KadAdmitSourceSearch(
-	        true, true, true, true, 5000, 0, 1000, 10, false, 30, 30, 0, 1000) !=
+	        true, true, true, true, 5000, 0, 1000, 10, false, 30, 30, std::nullopt, 1000) !=
 	    KadSourceSearchAdmit::DeferGlobalBudget)
 		return false;
 	if (KadAdmitSourceSearch(
@@ -274,7 +275,7 @@ struct SimDownload
 struct SimKadTransport
 {
 	KadOutstandingSearchMap map;
-	uint32_t tLastAsk = 0;
+	std::optional<uint32_t> tLastAsk;
 	uint32_t schedulerCalls = 0;
 	uint32_t searchStarts = 0;
 	uint32_t udpEmissions = 0;
@@ -323,7 +324,7 @@ static void SimKadTickDownloads(
 				++dl.deferBudget;
 				continue;
 			}
-			kad.tLastAsk = tNow ? tNow : 1;
+			kad.tLastAsk = tNow;
 			++kad.searchStarts;
 			kad.udpEmissions += kad.contactsPerSearch;
 			++dl.emissions;
@@ -494,6 +495,68 @@ static bool test_source_transport_failure()
 	       stats.datagrams == 1 && stats.sendFailed == 5 && !schedule.Due(59984, 30000);
 }
 
+static bool test_source_zero_tick_spacing()
+{
+	SimKadTransport kad;
+	std::vector<SimDownload> downloads(2);
+	downloads[0].hash[0] = 1;
+	downloads[1].hash[0] = 2;
+	SimKadTickDownloads(kad, downloads, 0, 30000, 10);
+	if (kad.searchStarts != 1)
+		return false;
+	SimKadTickDownloads(kad, downloads, 999, 30000, 10);
+	if (kad.searchStarts != 1)
+		return false;
+	SimKadTickDownloads(kad, downloads, 1000, 30000, 10);
+	return kad.searchStarts == 2 && !KadMayRecordEmptySourceSearchSkip(0, 0, 60000) &&
+	       !KadMayRecordEmptySourceSearchSkip(59999, 0, 60000) &&
+	       KadMayRecordEmptySourceSearchSkip(60000, 0, 60000);
+}
+
+static bool test_source_context_wrap()
+{
+	KadOutstandingSearchMap map;
+	const DWORD start = 0xfffffff0u;
+	const DWORD deadline = KAD_SEARCH_CONTEXT_LIFETIME_MS - 16u;
+	BYTE answered[KAD_ID_SIZE] = { 1 };
+	BYTE silent[KAD_ID_SIZE] = { 2 };
+	if (!map.Register(KadSearchKind::Source, answered, start) ||
+	    !map.Register(KadSearchKind::Source, silent, start))
+		return false;
+	KadOutstandingSearch ctx;
+	bool expired = true;
+	for (DWORD tick : { start, DWORD(0), DWORD(deadline - 1) })
+	{
+		if (!map.IsActive(KadSearchKind::Source, answered, tick) ||
+		    map.CountActive(KadSearchKind::Source, tick) != 2 ||
+		    !map.Lookup(silent, tick, ctx, expired) || expired ||
+		    map.Expire(tick) != 0 || map.Size() != 2)
+			return false;
+	}
+	return map.MarkSourceAnswered(answered) &&
+	       !map.IsActive(KadSearchKind::Source, silent, deadline) &&
+	       map.CountActive(KadSearchKind::Source, deadline) == 0 &&
+	       map.Lookup(silent, deadline, ctx, expired) && expired &&
+	       map.Expire(deadline) == 1 && map.Size() == 0;
+}
+
+static bool test_source_eviction_across_wrap()
+{
+	KadOutstandingSearchMap map;
+	BYTE oldest[KAD_ID_SIZE] = { 1 };
+	const DWORD start = MAXDWORD - KAD_SEARCH_CONTEXT_LIFETIME_MS;
+	if (!map.Register(KadSearchKind::Source, oldest, start))
+		return false;
+	for (size_t i = 1; i <= KAD_OUTSTANDING_SEARCH_MAX; ++i)
+	{
+		BYTE newer[KAD_ID_SIZE] = { 2, static_cast<BYTE>(i) };
+		if (!map.Register(KadSearchKind::Source, newer, start + static_cast<DWORD>(i)))
+			return false;
+	}
+	return map.Size() == KAD_OUTSTANDING_SEARCH_MAX &&
+	       !map.IsActive(KadSearchKind::Source, oldest, start + static_cast<DWORD>(KAD_OUTSTANDING_SEARCH_MAX));
+}
+
 static bool test_source_response_lifecycle()
 {
 	KadOutstandingSearchMap map;
@@ -570,6 +633,9 @@ void register_kad_search_source_request_smoke_tests(TestSuite& suite)
 	suite.add_test("Kad SearchSource post-bootstrap first due tick", test_post_bootstrap_source_search);
 	suite.add_test("Kad SearchSource transport failure and partial send", test_source_transport_failure);
 	suite.add_test("Kad SearchSource reply expiry and cancellation", test_source_response_lifecycle);
+	suite.add_test("Kad SearchSource zero tick pacing", test_source_zero_tick_spacing);
+	suite.add_test("Kad SearchSource context lifetime across tick wrap", test_source_context_wrap);
+	suite.add_test("Kad SearchSource oldest context across tick wrap", test_source_eviction_across_wrap);
 	suite.add_test("Kad SearchSource contacts-available scale 1", test_contacts_available_scale_1);
 	suite.add_test("Kad SearchSource contacts-available scale 10", test_contacts_available_scale_10);
 	suite.add_test("Kad SearchSource contacts-available scale 100", test_contacts_available_scale_100);

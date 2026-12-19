@@ -1949,6 +1949,9 @@
     <ClInclude Include="ManagedSearch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ManagedSearchDebugLog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="MatchListView.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1997,6 +2000,15 @@
     <ClInclude Include="Packet.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="KadBootstrapRotation.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="KadOutstandingRequest.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="KademliaBootstrap.inl">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="KadSearchResDelivery.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2007,11 +2019,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="KadHello.h">
-    <ClInclude Include="KadBootstrapRotation.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="KadOutstandingRequest.h">
-    <ClInclude Include="KademliaBootstrap.inl">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="KadOpcodes.h">

@@ -60,8 +60,6 @@ CKademlia::CKademlia()
     , m_lastBootstrapTime(0)
     , m_lastTimerCall(0)
     , m_lastStatusLog(0)
-    , m_lastSourceNoContactNote(0)
-    , m_lastSourceSearchAsk(0)
     , m_bootstrapCached(0)
     , m_bootstrapDeferred(0)
     , m_bootstrapInvalid(0)
@@ -107,8 +105,8 @@ bool CKademlia::Init()
 	m_lastTimerCall = GetTickCount();
 	m_lastBootstrapTime = 0;
 	m_lastStatusLog = m_lastTimerCall - 60000u;
-	m_lastSourceNoContactNote = 0;
-	m_lastSourceSearchAsk = 0;
+	m_lastSourceNoContactNote.reset();
+	m_lastSourceSearchAsk.reset();
 	m_bootstrapRotation.Reset();
 	m_bootstrapCached = m_bootstrapDeferred = m_bootstrapInvalid = 0;
 	m_bootstrapSent = m_bootstrapTimeouts = m_bootstrapResponses = 0;
@@ -189,6 +187,7 @@ void CKademlia::Bootstrap()
 	}
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	if (!m_bInitialized)
 		return;
 	const uint64_t now = KadNowMs();
@@ -206,6 +205,17 @@ void CKademlia::Bootstrap()
 		return;
 
 	CleanupExpiredRequests();
+
+	// Reclaim expired slots before taking the cache lock. Reserve one slot
+	// for other Kad traffic and rotate only through peers we can try.
+	const size_t nLimit = KadBootstrapBatchLimit(
+	    bColdStart ? KadBootstrapRotation::MaxColdStartBatch : KadBootstrapRotation::MaxBatch,
+	    m_outstandingRequests.size(), KAD2_MAX_OUTSTANDING_REQUESTS);
+	if (nLimit == 0)
+	{
+		++m_bootstrapBlocked;
+		return;
+	}
 
 	// Snapshot under the host-cache lock: callers must never retain cache
 	// pointers after releasing it, since import/pruning can remove entries.
@@ -229,19 +239,6 @@ void CKademlia::Bootstrap()
 	}
 
 	m_bootstrapCached = static_cast<uint32_t>(candidates.size());
-
-	// Bound the batch by the free budget BEFORE selecting, keeping one slot for
-	// other Kad traffic. Selecting first advanced the rotation cursor past
-	// candidates that the budget then refused to send; they stayed untried until
-	// the cursor wrapped the whole cache.
-	const size_t nLimit = KadBootstrapBatchLimit(
-	    bColdStart ? KadBootstrapRotation::MaxColdStartBatch : KadBootstrapRotation::MaxBatch,
-	    m_outstandingRequests.size(), KAD2_MAX_OUTSTANDING_REQUESTS);
-	if (nLimit == 0)
-	{
-		++m_bootstrapBlocked;
-		return;
-	}
 
 	const KadBootstrapRotation::Batch batch = m_bootstrapRotation.Select(candidates, now, nLimit);
 	m_bootstrapDeferred = static_cast<uint32_t>(batch.deferred);
@@ -1318,6 +1315,7 @@ void CKademlia::SearchKeyword(const KadId& keywordHash)
 size_t CKademlia::GetTotalContacts()
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	if (!m_bInitialized)
 		return 0;
 	return m_routingTable.GetTotalContacts();
@@ -1326,6 +1324,7 @@ size_t CKademlia::GetTotalContacts()
 void CKademlia::NoteSourceSearchNoContacts()
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	if (!m_bInitialized)
 		return;
 	if (m_routingTable.GetTotalContacts() != 0)
@@ -1334,16 +1333,17 @@ void CKademlia::NoteSourceSearchNoContacts()
 	// Match LogKadStatus cadence: one aggregate bump per minute while empty.
 	if (!KadMayRecordEmptySourceSearchSkip(now, m_lastSourceNoContactNote, 60000u))
 		return;
-	m_lastSourceNoContactNote = now ? now : 1;
+	m_lastSourceNoContactNote = now;
 	++m_sourceNoContacts;
 }
 
 void CKademlia::CancelSourceSearches()
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	m_sourceStats.expired += m_outstandingSearches.Expire(GetTickCount());
 	m_sourceStats.cancelled += m_outstandingSearches.CancelSources();
-	m_lastSourceSearchAsk = 0;
+	m_lastSourceSearchAsk.reset();
 	m_sourcePriority = KadSourceSearchPriority{};
 	for (auto it = m_outstandingRequests.begin(); it != m_outstandingRequests.end();)
 	{
@@ -1403,7 +1403,7 @@ KadSourceSearchAdmit CKademlia::SearchSource(const KadId& fileHash, QWORD nFileS
 
 	// Pace attempts even on a broken transport. The Kad lock serializes
 	// receive processing until the successful batch has a search context.
-	m_lastSourceSearchAsk = now ? now : 1;
+	m_lastSourceSearchAsk = now;
 	const auto result = KadDispatchSourceSearch(closest.size(), [&](size_t i)
 	                                            { return SendSearchSourceRequest(closest[i], fileHash, nFileSize); }, m_sourceStats);
 	if (result == KadSourceSearchAdmit::Emit)

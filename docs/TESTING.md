@@ -79,6 +79,9 @@ ctest --test-dir build
   `SearchSource` from downloads, empty-routing-table deferral, the
   process-wide empty-skip aggregate rate limit, empty-to-populated transitions,
   failed and partial sends, first response accounting, expiry and cancellation.
+  Tick-wrap checks cover the one-second batch spacing at tick zero, the
+  one-minute empty-table counter, the 45-second search lifetime, unanswered
+  counts at expiry and oldest-context eviction across rollover.
   The simulated queue runs 1 / 10 / 100 / 500 downloads with instant socket
   availability. A separate fixed-order run covers 100 downloads with silent
   peers and a full shared budget for 30 s at a time. The native bootstrap

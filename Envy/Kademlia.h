@@ -21,6 +21,7 @@
 #include <vector>
 #include <list>
 #include <map>
+#include <optional>
 #include <unordered_map>
 #include "KadRoutingTable.h"
 #include "KadBootstrapRotation.h"
@@ -248,8 +249,8 @@ private:
 	uint64_t m_lastBootstrapTime;
 	DWORD m_lastTimerCall;
 	DWORD m_lastStatusLog;
-	DWORD m_lastSourceNoContactNote;
-	DWORD m_lastSourceSearchAsk; // GetTickCount; 0 = never started a search
+	std::optional<uint32_t> m_lastSourceNoContactNote;
+	std::optional<uint32_t> m_lastSourceSearchAsk;
 	KadBootstrapRotation m_bootstrapRotation;
 
 	// Aggregate diagnostics: no endpoints, IDs or payloads are logged.

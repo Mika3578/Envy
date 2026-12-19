@@ -276,9 +276,9 @@ bool test_cold_start_batch_is_smaller_and_still_rotates()
 	const auto second = policy.Select(candidates, 4000, KadBootstrapRotation::MaxColdStartBatch);
 	if (second.contacts.size() != 2 || !SameEndpoint(second.contacts[0], candidates[2]))
 		return false;
-	// A caller cannot exceed the hard batch bound or ask for an empty batch.
+	// Clamp only the upper bound. A zero budget forbids even a single probe.
 	return policy.Select(candidates, 8000, 99).contacts.size() == KadBootstrapRotation::MaxBatch &&
-	       policy.Select(candidates, 12000, 0).contacts.size() == 1;
+	       policy.Select(candidates, 12000, 0).contacts.empty();
 }
 
 bool test_accept_window_matches_sender_ip_on_any_port()
@@ -386,6 +386,18 @@ bool test_bootstrap_waits_for_udp()
 
 constexpr size_t kOutstandingBudget = 10; // KAD2_MAX_OUTSTANDING_REQUESTS
 
+bool test_no_budget_preserves_next_candidate()
+{
+	KadBootstrapRotation policy;
+	const auto candidates = Candidates(4);
+	const auto first = policy.Select(candidates, 0, 1);
+	const auto blocked = policy.Select(candidates, 5000, 0);
+	const auto resumed = policy.Select(candidates, 10000, 1);
+	return first.contacts.size() == 1 && SameEndpoint(first.contacts.front(), candidates[0]) &&
+	       blocked.contacts.empty() && blocked.scanned == 0 &&
+	       resumed.contacts.size() == 1 && SameEndpoint(resumed.contacts.front(), candidates[1]);
+}
+
 bool test_batch_limit_bounds_the_budget()
 {
 	const size_t cold = KadBootstrapRotation::MaxColdStartBatch;
@@ -422,6 +434,7 @@ void register_kad_bootstrap_rotation_tests(TestSuite& suite)
 	suite.add_test("kad_bootstrap_accept_clears_one_ip", test_accepted_clears_only_the_answering_ip);
 	suite.add_test("kad_bootstrap_waits_for_udp", test_bootstrap_waits_for_udp);
 	suite.add_test("kad_bootstrap_batch_limit", test_batch_limit_bounds_the_budget);
+	suite.add_test("kad_bootstrap_no_budget_preserves_next_candidate", test_no_budget_preserves_next_candidate);
 	suite.add_test("kad_bootstrap_backoff_survives_cap", test_backoff_survives_reaching_the_cap);
 }
 

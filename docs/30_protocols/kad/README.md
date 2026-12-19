@@ -107,8 +107,9 @@ per-request timeout, so Envy is slower at cold start than both, not equal. That
 is still enough to give every entry of a 50-entry list its first request in
 about 160 seconds.
 
-The batch is bounded by the free budget **before** candidates are selected
-(`KadBootstrapBatchLimit`), and nothing is selected when the budget is full.
+After reclaiming expired requests, `KadBootstrapBatchLimit` bounds the batch
+before the cache is locked. A full budget skips the snapshot and leaves the
+cursor and the previous snapshot counters unchanged.
 `Select()` advances the rotation cursor past every candidate it scans, so
 selecting first and cutting the send loop on the budget skipped untried peers
 until the cursor wrapped the cache: a 50-entry cold start then took about 460
