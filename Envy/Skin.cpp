@@ -2942,8 +2942,9 @@ void CSkin::ValidateLoaded() const
 		nToolbars, nImages, m_bDefaultLoaded ? 1 : 0 );
 
 	// Toolbars referenced from first-party code (Skin.CreateToolBar /
-	// GetToolBar call-sites). Missing entries here mean the active skin
-	// chain is genuinely incomplete, not just a transient early-call miss.
+	// GetToolBar call-sites). Use GetToolBar so this Debug check follows
+	// the same mode-suffix, Basic-to-Tabbed, then bare-name fallback as
+	// creation. A missing result means every supported fallback failed.
 	static const LPCTSTR s_pszCriticalToolbars[] =
 	{
 		L"CMainWnd",
@@ -2963,8 +2964,7 @@ void CSkin::ValidateLoaded() const
 	};
 	for ( int i = 0; s_pszCriticalToolbars[ i ]; ++i )
 	{
-		CCoolBarCtrl* pBar = NULL;
-		if ( ! m_pToolbars.Lookup( CString( s_pszCriticalToolbars[ i ] ), pBar ) )
+		if (GetToolBar(s_pszCriticalToolbars[i]) == NULL)
 			theApp.Message( MSG_DEBUG, L"Skin missing toolbar: %s", s_pszCriticalToolbars[ i ] );
 	}
 
