@@ -1,8 +1,8 @@
 # Gnutella G1 / G2 capability matrix
 
 Status: active  
-Last updated: 2026-12-13  
-Related: #162, #453/#581, #496/#643, #639, #647, #81, #91, #457  
+Last updated: 2026-12-19  
+Related: #162, #453/#581, #496/#643, #639, #647, #707, #81, #91, #457  
 References: Gnutella 0.6 draft; gtk-gnutella (`devel` / `v1.3.2`); Shareaza-lineage G2; Envy code under `Envy/G1*`, `Envy/G2*`, `Envy/ShakeNeighbour.cpp`, `Envy/QueryHashTable.cpp`, `Envy/DownloadTransferHTTP.cpp`.
 
 ## Status legend
@@ -19,15 +19,16 @@ References: Gnutella 0.6 draft; gtk-gnutella (`devel` / `v1.3.2`); Shareaza-line
 
 Do **not** treat a successful neighbour connection as full protocol validation.
 
-## Evidence anchors (2026-12-08)
+## Evidence anchors (2026-12-19)
 
 | Evidence | Scope |
 | --- | --- |
 | Live 2026-10-11 (#162) | G1 ultrapeer links + keyword hits vs gtk-gnutella 1.3.1; G2 hub + QACK vs Shareaza 2.7.10.2; THEX speculative 400 → #453 |
-| PR #581 / #453 | THEX: no speculative `/gnutella/thex/v1`; optional refusal keeps source; PeerXmlTests policy + EnvyTests classifier; launch smoke PASS; gtk THEX download **NOT_RUN** |
+| PR #581 / #453 | THEX: no speculative `/gnutella/thex/v1`; optional refusal keeps source; PeerXmlTests policy + EnvyTests classifier; launch smoke PASS; gtk THEX download **NOT_RUN**. Not on current `develop`. |
 | PR #639 (on `develop`) | QRP RESET size bound (`QhtResetTableSizeBits`) + GGEP `Read` clamp; unit + launch smoke PASS |
 | PR #647 (on `develop`) | QRP RESET validate-before-mutate (`ApplyReset` / `QhtApplyReset`); production EnvyTests on reject-path ownership |
-| PR #643 / #496 | Hub dial budget + prefer known hubs; unit tests; live restart dial counts **NOT_RUN** |
+| PR #643 / #496 | Hub dial budget + prefer known hubs; unit tests; live restart dial counts **NOT_RUN**. Not on current `develop`. |
+| PR #707 (on `develop`) | G2 preview URL kept only when its host matches the hit IPv4; preview HTTP disables auto-redirects. Unit tests on the policy helper; live preview fetch **NOT_RUN**. |
 | Parser hardening | Historical #72/#109/#393 and later GGEP/QRP bounds remain required baseline |
 
 ## Gnutella 1
@@ -37,7 +38,7 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 | Handshake 0.6 | yes | yes | yes | yes | yes | yes | live connection smoke 2026-10-11 | Implemented but unverified |
 | Leaf / Ultrapeer | `X-Ultrapeer*` | yes | yes | yes | yes | NEEDAPEER / prune | live UP links; #496 dial | Implemented but unverified |
 | Ping / Pong | — | yes | yes | yes | yes | TTL/hops | code path | Implemented but unverified |
-| Query / QueryHit | — | yes | yes | yes | yes | malformed reject | live keyword hits 2026-10-11 | Implemented but unverified |
+| Query / QueryHit | — | yes | yes | yes | yes | malformed reject; preview URL host check (#707) | live keyword hits 2026-10-11 | Implemented but unverified |
 | GGEP | handshake | yes | yes | yes | partial | bounds (#639) | EnvyTests / CodeQL area | Partially implemented |
 | QRP | `X-Ultrapeer-Query-Routing` | yes | yes | yes | yes | RESET bound (#639, #647) | unit + production smoke | Implemented and verified (RESET size + reject-path #639/#647); routing quality unverified |
 | Vendor Messages | handshake | yes | yes | yes | partial | length checks | code path | Partially implemented |
@@ -50,10 +51,10 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 | Partial File Sharing | upload queues | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | PARQ | — | partial | partial | partial | partial | — | code path | Partially implemented |
 | HTTP Range | transfers | yes | yes | yes | partial | suffix `bytes=-N` rejected | transfer stack | Partially implemented (no suffix ranges) |
-| THEX | `X-Thex-URI` / `X-TigerTree-Path` only | yes | yes | yes | yes | THEX HTTP 400/404 removes source on this head; keep-source policy is unmerged #581 | smoke; gtk download NOT_RUN | Partially implemented (current drop-source on THEX 400/404); #581 keep-source unverified here |
+| THEX | advertised `X-Thex-URI` / `X-TigerTree-Path`, else speculative `/gnutella/thex/v1` | yes | yes | yes | yes | THEX HTTP 400/404 removes source on current `develop`; keep-source policy is unmerged #581 | smoke; gtk download NOT_RUN | Partially implemented (speculative URI + drop-source on THEX 400/404); #581 advertised-only / keep-source is not on `develop` |
 | Hash search | — | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | Keyword search | — | yes | yes | yes | yes | — | live hits 2026-10-11 | Implemented but unverified |
-| Upload / download | HTTP | yes | yes | yes | yes | source accounting (#581) | smoke; full hash verify NOT_RUN both ways | Implemented but unverified |
+| Upload / download | HTTP | yes | yes | yes | yes | THEX 400/404 currently fails the source | smoke; full hash verify NOT_RUN both ways | Implemented but unverified |
 | TLS | TODO only | no | no | no | no | — | commented `EnableTLS` | Not implemented |
 | GUESS | header stub commented | no | no | no | no | — | — | Not implemented |
 | Mojito DHT | — | no | no | no | no | — | — | Intentionally unsupported (until usefulness proven) |
@@ -70,7 +71,7 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 | HAW | — | yes | yes | yes | yes | — | code path | Implemented but unverified |
 | Q2 | — | yes | yes | yes | yes | — | live QACK 2026-10-11 | Implemented but unverified |
 | QA | — | yes | yes | yes | yes | — | live QACK | Implemented but unverified |
-| QH2 | — | yes | yes | yes | yes | XML budgets (#393) | parser tests | Implemented but unverified |
+| QH2 | — | yes | yes | yes | yes | XML budgets (#393); preview URL host check (#707) | parser tests; preview policy unit tests | Implemented but unverified |
 | QKR / QKA | — | yes | yes | yes | yes | — | `OnQueryKeyReq/Ans` | Implemented but unverified |
 | QHT | — | yes | yes | yes | yes | RESET bound (#639, #647) | unit + production smoke | Implemented and verified (RESET size + reject-path #639/#647) |
 | PUSH | — | yes | yes | yes | yes | — | code path | Implemented but unverified |
@@ -93,4 +94,4 @@ Do **not** treat a successful neighbour connection as full protocol validation.
 
 ## Merge order (Gnutella slice)
 
-See issue #596 / session train: **#639 → #581 → #643**, then docs/matrix PR, then measurement-only #457.
+#639 and #647 are already on `develop`. Remaining related code: **#581**, then **#643**, then this matrix, then measurement-only #457.
