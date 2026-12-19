@@ -125,7 +125,7 @@ BOOL EDPartFinalPathUnderFolder(HANDLE hFile, LPCTSTR pszFolder, CString& strFin
 	TCHAR szFinal[32768];
 	const DWORD nGot = GetFinalPathNameByHandle(hFile, szFinal, 32768, FILE_NAME_NORMALIZED);
 	if (nGot == 0 || nGot >= 32768)
-		return FALSE;	// Fail closed: the lexical check alone does not rule out a reparse target.
+		return FALSE; // Fail closed: the lexical check alone does not rule out a reparse target.
 
 	const CString strFinal = EDPartStripExtendedPrefix(CString(szFinal, static_cast<int>(nGot)));
 	if (!EDPartPathIsUnderFolder(strFolderFull, static_cast<size_t>(strFolderFull.GetLength()),
@@ -372,7 +372,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	// Every gap-end tag needs a matching gap-start; equal counts then make the sets equal.
 	if (pGapStop.GetCount() != pGapStart.GetCount())
 		return FALSE;
-	for (POSITION pos = pGapStop.GetStartPosition(); pos != NULL; )
+	for (POSITION pos = pGapStop.GetStartPosition(); pos != NULL;)
 	{
 		int nStopPart = 0;
 		QWORD nStopValue = 0;
