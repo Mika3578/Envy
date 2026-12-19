@@ -86,6 +86,9 @@
     <ClCompile Include="test_adaptive_list_columns_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test_upload_column_model_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="test_bootstrap_catalog_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
