@@ -452,7 +452,7 @@ BOOL CDownloadWithSources::AddSourceHit(const CEnvyURL& oURL, BOOL bForce, int n
 
 BOOL CDownloadWithSources::AddSourceED2K(DWORD nClientID, WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID, BOOL bHighId)
 {
-	return AddSourceInternal( new CDownloadSource( (CDownload*)this, nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId ) );
+	return AddSourceInternal(new CDownloadSource((CDownload*)this, nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId));
 }
 
 BOOL CDownloadWithSources::AddSourceBT(const Hashes::BtGuid& oGUID, const IN_ADDR* pAddress, WORD nPort, BOOL bIgnoreLocalIP)

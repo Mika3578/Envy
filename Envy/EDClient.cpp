@@ -567,7 +567,7 @@ BOOL CEDClient::Connect()
 	}
 
 	// HighID *.*.*.0 has s_addr in the LowID numeric range but a real TCP port.
-	if ( CEDPacket::IsLowID( m_nClientID ) && m_pHost.sin_port == 0 )
+	if (CEDPacket::IsLowID(m_nClientID) && m_pHost.sin_port == 0)
 	{
 		if ( ! Neighbours.PushDonkey( m_nClientID, m_pServer.sin_addr, htons( m_pServer.sin_port ) ) )
 			return FALSE;
@@ -3225,7 +3225,7 @@ BOOL CEDClient::OnSourceAnswer(CEDPacket* pPacket)
 			// Classify LowID on the wire value before hybrid HighIDs are
 			// converted back to s_addr; a HighID ending in .0 then looks LowID.
 			const DWORD nWireClientID = pPacket->ReadLongLE();
-			const BOOL bHighId = ! Ed2kSourceEx2WireClientIdIsLowId( nWireClientID );
+			const BOOL bHighId = !Ed2kSourceEx2WireClientIdIsLowId(nWireClientID);
 			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(nWireClientID, (BYTE)m_bEmSources);
 			WORD nClientPort	= pPacket->ReadShortLE();
 			DWORD nServerIP		= pPacket->ReadLongLE();
@@ -3233,7 +3233,7 @@ BOOL CEDClient::OnSourceAnswer(CEDPacket* pPacket)
 
 			Hashes::Guid oGUID;
 			if ( m_bEmSources >= 2 ) pPacket->Read( oGUID );
-			pDownload->AddSourceED2K( nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId );
+			pDownload->AddSourceED2K(nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId);
 		}
 	}
 
@@ -3386,7 +3386,7 @@ BOOL CEDClient::OnSourceAnswer2(CEDPacket* pPacket)
 		for (WORD i = 0; i < nCount; ++i)
 		{
 			const DWORD nWireClientID = pPacket->ReadLongLE();
-			const BOOL bHighId = ! Ed2kSourceEx2WireClientIdIsLowId( nWireClientID );
+			const BOOL bHighId = !Ed2kSourceEx2WireClientIdIsLowId(nWireClientID);
 			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(nWireClientID, nVersion);
 			WORD nClientPort = pPacket->ReadShortLE();
 			DWORD nServerIP = pPacket->ReadLongLE();

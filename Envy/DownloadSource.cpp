@@ -139,16 +139,16 @@ CDownloadSource::CDownloadSource(const CDownload* pDownload, const CQueryHit* pH
 // CDownloadSource construction from eDonkey source transfer
 
 CDownloadSource::CDownloadSource(const CDownload* pDownload, DWORD nClientID,
-	WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID,
-	BOOL bHighId)
-	: m_oAvailable		( pDownload->m_nSize )
-	, m_oPastFragments	( pDownload->m_nSize )
+                                 WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID,
+                                 BOOL bHighId)
+    : m_oAvailable(pDownload->m_nSize)
+    , m_oPastFragments(pDownload->m_nSize)
 {
 	Construct( pDownload );
 
 	// bHighId is set when the wire form already classified a HighID. The
 	// decoded s_addr of an address ending in .0 otherwise matches IsLowID.
-	if ( ( m_bPushOnly = ( ! bHighId && CEDPacket::IsLowID( nClientID ) ) ) != FALSE )
+	if ((m_bPushOnly = (!bHighId && CEDPacket::IsLowID(nClientID))) != FALSE)
 	{
 		m_sURL.Format( L"ed2kftp://%lu@%s:%hu/%s/%I64u/",
 			nClientID,

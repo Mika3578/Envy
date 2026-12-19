@@ -735,9 +735,9 @@ CQueryHit* CQueryHit::FromEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServe
 
 				pHit->ReadEDPacket( pPacket, pServer, bUnicode );
 				// ClientID 0 is not LowID, but the nAddress == 0 branch keeps it.
-				if ( pHit->m_pAddress.S_un.S_addr != 0 &&
-					 ! CEDPacket::IsLowID( pHit->m_pAddress.S_un.S_addr ) &&
-					 Network.IsReserved( &pHit->m_pAddress ) )
+				if (pHit->m_pAddress.S_un.S_addr != 0 &&
+				    !CEDPacket::IsLowID(pHit->m_pAddress.S_un.S_addr) &&
+				    Network.IsReserved(&pHit->m_pAddress))
 					continue;
 				pHit->Resolve();
 
@@ -775,9 +775,9 @@ CQueryHit* CQueryHit::FromEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServe
 					pHit->m_pVendor = VendorCache.m_pNull;
 
 				pHit->ReadEDAddress( pPacket, pServer );
-				if ( pHit->m_pAddress.S_un.S_addr != 0 &&
-					 ! CEDPacket::IsLowID( pHit->m_pAddress.S_un.S_addr ) &&
-					 Network.IsReserved( &pHit->m_pAddress ) )
+				if (pHit->m_pAddress.S_un.S_addr != 0 &&
+				    !CEDPacket::IsLowID(pHit->m_pAddress.S_un.S_addr) &&
+				    Network.IsReserved(&pHit->m_pAddress))
 					continue;
 				pHit->Resolve();
 

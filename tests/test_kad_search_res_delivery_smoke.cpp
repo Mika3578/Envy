@@ -93,11 +93,7 @@ static bool test_map_asymmetric_host_ip_to_ed2k()
 	if (!KadMapSourceCandidateToEd2k(cand, params) || !params.deliverable)
 		return false;
 	// Identity mapping would keep the host DWORD and reverse the dial address.
-	return memcmp(tagLe, kTagLe, 4) == 0
-		&& KadHostIpv4ToEd2kClientId(kHost_203_0_113_5) == kEd2k_203_0_113_5
-		&& memcmp(saddr, kSaddrBytes, 4) == 0
-		&& params.nClientID == kEd2k_203_0_113_5
-		&& params.nClientID != kHost_203_0_113_5;
+	return memcmp(tagLe, kTagLe, 4) == 0 && KadHostIpv4ToEd2kClientId(kHost_203_0_113_5) == kEd2k_203_0_113_5 && memcmp(saddr, kSaddrBytes, 4) == 0 && params.nClientID == kEd2k_203_0_113_5 && params.nClientID != kHost_203_0_113_5;
 }
 
 // Kad HighID 1.2.3.0: host-order 0x01020300 swaps to s_addr 0x00030201, which
@@ -115,9 +111,7 @@ static bool test_map_highid_last_octet_zero()
 	KadEd2kSourceParams params;
 	if (!KadMapSourceCandidateToEd2k(cand, params) || !params.deliverable)
 		return false;
-	return params.nClientID == 0x00030201u
-		&& Ed2kClientIdIsLowId(params.nClientID)
-		&& !Ed2kClientIdUsesLowIdCallback(params.nClientID, params.nClientPort);
+	return params.nClientID == 0x00030201u && Ed2kClientIdIsLowId(params.nClientID) && !Ed2kClientIdUsesLowIdCallback(params.nClientID, params.nClientPort);
 }
 
 static bool test_map_zero_port_rejected()

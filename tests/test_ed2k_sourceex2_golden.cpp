@@ -522,10 +522,7 @@ static bool test_pre_fix_identity_fails_v3_v4_hybrid_vector()
 	const DWORD identityV4 = kEd2kId_1_2_3_4;
 	const DWORD expectedV3 = Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, 3);
 	const DWORD expectedV4 = Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, 4);
-	return identityV4 != expectedV3
-		&& identityV4 != expectedV4
-		&& expectedV3 == kHybridId_1_2_3_4
-		&& expectedV4 == kHybridId_1_2_3_4;
+	return identityV4 != expectedV3 && identityV4 != expectedV4 && expectedV3 == kHybridId_1_2_3_4 && expectedV4 == kHybridId_1_2_3_4;
 }
 
 static bool test_client_id_wire_versions_1_to_4()
@@ -550,18 +547,13 @@ static bool test_client_id_wire_versions_1_to_4()
 			return false;
 	}
 
-	return Ed2kSourceEx2UsesHybridClientId(1) == FALSE
-		&& Ed2kSourceEx2UsesHybridClientId(2) == FALSE
-		&& Ed2kSourceEx2UsesHybridClientId(3) == TRUE
-		&& Ed2kSourceEx2UsesHybridClientId(4) == TRUE;
+	return Ed2kSourceEx2UsesHybridClientId(1) == FALSE && Ed2kSourceEx2UsesHybridClientId(2) == FALSE && Ed2kSourceEx2UsesHybridClientId(3) == TRUE && Ed2kSourceEx2UsesHybridClientId(4) == TRUE;
 }
 
 static bool test_client_id_lowid_unchanged_on_read()
 {
 	const DWORD kLowId = 12345u;
-	return Ed2kSourceEx2ClientIdFromWire(kLowId, 3) == kLowId
-		&& Ed2kSourceEx2ClientIdFromWire(kLowId, 4) == kLowId
-		&& Ed2kSourceEx2ClientIdFromWire(kLowId, 1) == kLowId;
+	return Ed2kSourceEx2ClientIdFromWire(kLowId, 3) == kLowId && Ed2kSourceEx2ClientIdFromWire(kLowId, 4) == kLowId && Ed2kSourceEx2ClientIdFromWire(kLowId, 1) == kLowId;
 }
 
 // Production SX1 advertise is ED2K_VERSION_SOURCEEXCHANGE (3). Version 2 keeps
@@ -571,16 +563,7 @@ static bool test_sx1_advertised_version_selects_hybrid()
 {
 	const BYTE nSx1Advertised = 3; // ED2K_VERSION_SOURCEEXCHANGE
 	const BYTE nSx1Previous = 2;
-	return nSx1Advertised >= 3
-		&& Ed2kSourceEx2UsesHybridClientId(nSx1Advertised) == TRUE
-		&& Ed2kSourceEx2UsesHybridClientId(nSx1Previous) == FALSE
-		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Advertised) == kHybridId_1_2_3_4
-		&& Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_4, nSx1Advertised) == kEd2kId_1_2_3_4
-		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_0, nSx1Advertised) == kHybridId_1_2_3_0
-		&& Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, nSx1Advertised) == kEd2kId_1_2_3_0
-		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4
-		&& Ed2kSourceEx2ClientIdFromWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4
-		&& Ed2kSourceEx2ClientIdFromWire(12345u, nSx1Advertised) == 12345u;
+	return nSx1Advertised >= 3 && Ed2kSourceEx2UsesHybridClientId(nSx1Advertised) == TRUE && Ed2kSourceEx2UsesHybridClientId(nSx1Previous) == FALSE && Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Advertised) == kHybridId_1_2_3_4 && Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_4, nSx1Advertised) == kEd2kId_1_2_3_4 && Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_0, nSx1Advertised) == kHybridId_1_2_3_0 && Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, nSx1Advertised) == kEd2kId_1_2_3_0 && Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4 && Ed2kSourceEx2ClientIdFromWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4 && Ed2kSourceEx2ClientIdFromWire(12345u, nSx1Advertised) == 12345u;
 }
 
 // Hybrid HighID *.*.*.0 is not LowID on the wire. After FromWire the s_addr
@@ -599,8 +582,7 @@ static bool test_hybrid_dot_zero_highid_stays_highid()
 		return false;
 	if (!Ed2kClientIdUsesLowIdCallback(12345u, 0))
 		return false;
-	return Ed2kSourceEx2WireClientIdIsLowId(12345u) == TRUE
-		&& Ed2kSourceEx2ClientIdFromWire(12345u, 4) == 12345u;
+	return Ed2kSourceEx2WireClientIdIsLowId(12345u) == TRUE && Ed2kSourceEx2ClientIdFromWire(12345u, 4) == 12345u;
 }
 
 static bool test_answer_record_client_id_bytes_v1_to_v4()
@@ -647,20 +629,18 @@ static bool test_hybrid_misread_last_octet_224_is_multicast()
 		return false;
 
 	const DWORD nRecovered = Ed2kSourceEx2ClientIdFromWire(kHybridWire, 4);
-	return nRecovered == kEd2kId_203_0_113_224
-		&& Ed2kHighIdMayDirectConnect(nRecovered)
-		&& !Ed2kIpv4IsAlwaysReserved(nRecovered);
+	return nRecovered == kEd2kId_203_0_113_224 && Ed2kHighIdMayDirectConnect(nRecovered) && !Ed2kIpv4IsAlwaysReserved(nRecovered);
 }
 
 static bool test_highid_dial_policy_synthetic_addresses()
 {
 	// 224.0.0.1 multicast, 255.255.255.255, loopback 127.0.0.1, TEST-NET-1 192.0.2.1,
 	// and a normal documentation unicast 203.0.113.10 — all synthetic.
-	const DWORD kMulticast = 0x010000E0u;	 // 224.0.0.1
-	const DWORD kBroadcast = 0xFFFFFFFFu;	 // 255.255.255.255
-	const DWORD kLoopback = 0x0100007Fu;	 // 127.0.0.1
-	const DWORD kDocNet = 0x010200C0u;		 // 192.0.2.1 (always reserved)
-	const DWORD kTestNet = 0x0A7100CBu;		 // 203.0.113.10
+	const DWORD kMulticast = 0x010000E0u; // 224.0.0.1
+	const DWORD kBroadcast = 0xFFFFFFFFu; // 255.255.255.255
+	const DWORD kLoopback = 0x0100007Fu;  // 127.0.0.1
+	const DWORD kDocNet = 0x010200C0u;    // 192.0.2.1 (always reserved)
+	const DWORD kTestNet = 0x0A7100CBu;   // 203.0.113.10
 	const DWORD kLowId = 3486042u;
 
 	if (!Ed2kIpv4IsAlwaysReserved(kMulticast) || Ed2kHighIdMayDirectConnect(kMulticast))
