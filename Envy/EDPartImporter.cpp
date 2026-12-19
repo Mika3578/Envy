@@ -498,7 +498,8 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		// Record effective pause (user pause, PauseAll, or disk/file temp-pause)
 		// so Resume only undoes a pause we introduced — never clears PauseAll /
 		// I/O halt state. Restore after the merge task ends, not after queueing.
-		// A later Pause/PauseAll cancels the armed restore.
+		// A later Pause/PauseAll cancels the armed restore, including Pause()
+		// no-ops on downloads that already use a real pause.
 		const bool bWasPaused = pExisting->IsPaused();
 		bWasPausedBeforeImport = bWasPaused;
 		if (!bWasPaused)

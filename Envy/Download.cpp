@@ -154,6 +154,10 @@ void CDownload::MergeFile(LPCTSTR szPath, BOOL bValidation, const Fragments::Lis
 
 void CDownload::Pause(BOOL bRealPause)
 {
+	// Cancel restore even when Pause() no-ops: new imports already use a real
+	// Pause(), so PauseAll/disk halt would otherwise leave restore armed.
+	m_bImportMergeRestorePending = false;
+
 	if ( m_bPaused || ( m_bComplete && ! IsSeeding() ) || ( ! bRealPause && IsSeeding() ) )
 		return;
 
@@ -163,10 +167,6 @@ void CDownload::Pause(BOOL bRealPause)
 
 	if ( bRealPause )
 		m_bPaused = TRUE;
-
-	// A later Pause/PauseAll/disk halt owns the pause state; do not auto-resume
-	// when the import merge finishes.
-	m_bImportMergeRestorePending = false;
 
 	StopTrying();
 

@@ -99,13 +99,15 @@ bool test_cancel_restore_uses_same_resume_policy()
 	       EDPartShouldResumeAfterMerge(false, false, true);
 }
 
-// PauseAll uses Pause(FALSE), so IsPaused(true) stays false. Policy alone would
-// still resume; CDownload::Pause cancels the armed restore instead.
+// PauseAll uses Pause(FALSE), and new imports already have m_bPaused set, so
+// policy alone would still resume. CDownload::Pause cancels the armed restore
+// even when Pause() no-ops.
 bool test_pause_all_is_invisible_to_real_pause_flag()
 {
 	return EDPartShouldResumeAfterMerge(/*bWasPausedBeforeImport=*/false,
 	                                    /*bUserPausedNow=*/false,
-	                                    /*bCreatedNew=*/false);
+	                                    /*bCreatedNew=*/false) &&
+	       EDPartShouldResumeAfterMerge(false, true, true);
 }
 
 } // namespace

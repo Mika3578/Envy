@@ -70,6 +70,8 @@ constexpr EDPartImportDisposition EDPartDecideImport(bool bFoundExisting,
 // the merge task has ended, never while it is still writing.
 // PauseAll and disk/file Pause(FALSE) do not set m_bPaused; a later Pause()
 // after the importer armed restore must cancel that restore instead.
+// New imports already use a real Pause(), so Pause() must cancel restore even
+// when it no-ops because m_bPaused is already set.
 constexpr bool EDPartShouldResumeAfterMerge(bool bWasPausedBeforeImport,
                                             bool bUserPausedNow,
                                             bool bCreatedNew) noexcept
