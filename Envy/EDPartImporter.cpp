@@ -598,26 +598,58 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		// Keep the importer-owned pause until RunMergeFile finishes. Resume
 		// immediately after queueing would restart live transfers against the
 		// same holes the merge is writing.
+		bool bCancelled = false;
 		for (;;)
 		{
-			CSingleLock oWaitLock(&Transfers.m_pSection, TRUE);
-			CDownload* pWait = Downloads.FindByED2K(oED2K);
-			const bool bMergeRunning =
-			    pWait != NULL && pWait->GetTaskType() == dtaskMergeFile;
-			if (!bMergeRunning)
+			const bool bStopRequested = !IsThreadEnabled();
+			CDownload* pAbort = NULL;
 			{
+				CSingleLock oWaitLock(&Transfers.m_pSection, TRUE);
+				CDownload* pWait = Downloads.FindByED2K(oED2K);
+				const bool bMergeRunning =
+				    pWait != NULL && pWait->GetTaskType() == dtaskMergeFile;
+
+				if (bStopRequested)
+				{
+					bCancelled = true;
+					if (bMergeRunning)
+						pAbort = pWait;
+				}
+				else if (!bMergeRunning)
+				{
+					if (pWait != NULL &&
+					    EDPartShouldResumeAfterMerge(bWasPausedBeforeImport,
+					                                 pWait->IsPaused(true),
+					                                 bCreatedNew))
+						pWait->Resume();
+					if (pWait != NULL)
+						nReportRemaining = pWait->GetVolumeRemaining();
+					break;
+				}
+			}
+
+			// Abort outside Transfers: CloseThread waits for RunMergeFile, which
+			// must not deadlock against this importer holding the section.
+			if (bCancelled)
+			{
+				if (pAbort != NULL)
+					pAbort->AbortTask();
+
+				CSingleLock oWaitLock(&Transfers.m_pSection, TRUE);
+				CDownload* pWait = Downloads.FindByED2K(oED2K);
 				if (pWait != NULL &&
 				    EDPartShouldResumeAfterMerge(bWasPausedBeforeImport,
 				                                 pWait->IsPaused(true),
 				                                 bCreatedNew))
 					pWait->Resume();
-				if (pWait != NULL)
-					nReportRemaining = pWait->GetVolumeRemaining();
 				break;
 			}
-			oWaitLock.Unlock();
+
 			Sleep(50);
 		}
+
+		if (bCancelled)
+			return FALSE;
 
 		if (bCreatedNew)
 			Message(IDS_ED2K_EPI_FILE_CREATED,
