@@ -35,7 +35,15 @@ bool test_rejects_traversal_and_separators()
 	       !EDPartIsSafeRelativePartName(L"dir\\x.part", 10) &&
 	       !EDPartIsSafeRelativePartName(L"x:stream", 8) &&
 	       EDPartIsSafeRelativePartName(L"001.part", 8) &&
-	       EDPartIsSafeRelativePartName(L"foo..bar.part", 13);
+	       EDPartIsSafeRelativePartName(L"foo..bar.part", 13) &&
+	       !EDPartIsSafeRelativePartName(L"CON.part.met", 12) &&
+	       !EDPartIsSafeRelativePartName(L"nul", 3) &&
+	       !EDPartIsSafeRelativePartName(L"aux.part", 8) &&
+	       !EDPartIsSafeRelativePartName(L"Com1.part", 9) &&
+	       !EDPartIsSafeRelativePartName(L"lpt9", 4) &&
+	       !EDPartIsSafeRelativePartName(L"CON .part", 9) &&
+	       EDPartIsSafeRelativePartName(L"CONSOLE.part", 12) &&
+	       EDPartIsSafeRelativePartName(L"COM10.part", 10);
 }
 
 bool test_build_source_path_default_and_partfilename()

@@ -110,8 +110,10 @@ BOOL EDPartResolvedPathUnderFolder(LPCTSTR pszFolder, CString& strPath)
 	return TRUE;
 }
 
-// After open, prefer the kernel final path so reparse points cannot escape the folder.
-BOOL EDPartFinalPathUnderFolder(HANDLE hFile, LPCTSTR pszFolder)
+// After open, use the kernel final path so reparse points cannot escape the folder.
+// On success strFinalOut is the resolved path to read, so the worker never reopens
+// the lexical path that was checked before open.
+BOOL EDPartFinalPathUnderFolder(HANDLE hFile, LPCTSTR pszFolder, CString& strFinalOut)
 {
 	if (hFile == INVALID_HANDLE_VALUE || hFile == NULL)
 		return FALSE;
@@ -123,14 +125,15 @@ BOOL EDPartFinalPathUnderFolder(HANDLE hFile, LPCTSTR pszFolder)
 	TCHAR szFinal[32768];
 	const DWORD nGot = GetFinalPathNameByHandle(hFile, szFinal, 32768, FILE_NAME_NORMALIZED);
 	if (nGot == 0 || nGot >= 32768)
-	{
-		// API unavailable or handle type unsupported: keep the lexical check only.
-		return TRUE;
-	}
+		return FALSE;	// Fail closed: the lexical check alone does not rule out a reparse target.
 
 	const CString strFinal = EDPartStripExtendedPrefix(CString(szFinal, static_cast<int>(nGot)));
-	return EDPartPathIsUnderFolder(strFolderFull, static_cast<size_t>(strFolderFull.GetLength()),
-	                               strFinal, static_cast<size_t>(strFinal.GetLength()));
+	if (!EDPartPathIsUnderFolder(strFolderFull, static_cast<size_t>(strFolderFull.GetLength()),
+	                             strFinal, static_cast<size_t>(strFinal.GetLength())))
+		return FALSE;
+
+	strFinalOut = strFinal;
+	return TRUE;
 }
 
 } // namespace
@@ -366,6 +369,19 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	if (strName.IsEmpty() || nSize == SIZE_UNKNOWN || nSize == 0 || pGapStart.IsEmpty())
 		return FALSE;
 
+	// Every gap-end tag needs a matching gap-start; equal counts then make the sets equal.
+	if (pGapStop.GetCount() != pGapStart.GetCount())
+		return FALSE;
+	for (POSITION pos = pGapStop.GetStartPosition(); pos != NULL; )
+	{
+		int nStopPart = 0;
+		QWORD nStopValue = 0;
+		pGapStop.GetNextAssoc(pos, nStopPart, nStopValue);
+		QWORD nStartValue = 0;
+		if (!pGapStart.Lookup(nStopPart, nStartValue))
+			return FALSE;
+	}
+
 	if (!EDPartHashsetCountMatchesSize(nSize, nParts))
 		return FALSE;
 
@@ -437,7 +453,8 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	if (!pData.Open(strPath, CFile::modeRead))
 		return FALSE;
 
-	if (!EDPartFinalPathUnderFolder(pData.m_hFile, pszPath))
+	CString strVerified;
+	if (!EDPartFinalPathUnderFolder(pData.m_hFile, pszPath, strVerified))
 	{
 		pData.Close();
 		return FALSE;
@@ -451,6 +468,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	}
 
 	pData.Close();
+	strPath = strVerified;
 
 	struct tm ptmTemp = {};
 	if ( nDate > mktime( pStatus.m_mtime.GetLocalTm( &ptmTemp ) ) )
@@ -463,8 +481,8 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 	CQuickLock oTransfersLock(Transfers.m_pSection);
 
-	// Re-check under the create lock (TOCTOU). Phase 4 owns merge-into-existing;
-	// product semantics stay reject-if-present for now.
+	// Re-check under the create lock (TOCTOU). Merging into an existing download
+	// is not implemented, so an existing hash is rejected.
 	if (Downloads.FindByED2K(oED2K))
 	{
 		Message(IDS_ED2K_EPI_ALREADY);

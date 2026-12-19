@@ -39,6 +39,8 @@ bool test_hashset_count_matches_size()
 	       EDPartHashsetCountMatchesSize(nTwoParts, 2) &&
 	       !EDPartHashsetCountMatchesSize(nTwoParts, 1) &&
 	       !EDPartHashsetCountMatchesSize(nTwoParts, 3) &&
+	       EDPartHashsetCountMatchesSize(2 * kEd2kHashsetPartSize, 3) &&
+	       !EDPartHashsetCountMatchesSize(2 * kEd2kHashsetPartSize, 2) &&
 	       !EDPartHashsetCountMatchesSize(0, 0);
 }
 

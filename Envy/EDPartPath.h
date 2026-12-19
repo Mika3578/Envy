@@ -14,6 +14,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstring>
 #include <string>
 
 // True when the name is an absolute Windows path (drive, UNC, or rooted).
@@ -39,6 +40,55 @@ inline bool EDPartIsAbsolutePath(const wchar_t* pszName, size_t nLength) noexcep
 	return false;
 }
 
+// True when the name's stem (before the first dot, trailing spaces and dots
+// ignored) is a reserved DOS device name: CON, PRN, AUX, NUL, COM0-9, LPT0-9.
+// Windows opens these even with an extension, e.g. "CON.part.met".
+inline bool EDPartIsReservedDosName(const wchar_t* pszName, size_t nLength) noexcept
+{
+	if (pszName == NULL || nLength == 0)
+		return false;
+
+	size_t nStem = 0;
+	while (nStem < nLength && pszName[nStem] != L'.')
+		++nStem;
+	while (nStem > 0 && (pszName[nStem - 1] == L' ' || pszName[nStem - 1] == L'.'))
+		--nStem;
+
+	auto equalsIgnoreCase = [&](const char* pszUpper) noexcept
+	{
+		const size_t nUpper = std::strlen(pszUpper);
+		if (nUpper != nStem)
+			return false;
+		for (size_t i = 0; i < nStem; ++i)
+		{
+			wchar_t c = pszName[i];
+			if (c >= L'a' && c <= L'z')
+				c = static_cast<wchar_t>(c - L'a' + L'A');
+			if (c != static_cast<wchar_t>(pszUpper[i]))
+				return false;
+		}
+		return true;
+	};
+
+	if (equalsIgnoreCase("CON") || equalsIgnoreCase("PRN") ||
+	    equalsIgnoreCase("AUX") || equalsIgnoreCase("NUL"))
+		return true;
+
+	if (nStem == 4 && (pszName[0] == L'C' || pszName[0] == L'c' ||
+	                   pszName[0] == L'L' || pszName[0] == L'l'))
+	{
+		const wchar_t c0 = static_cast<wchar_t>(pszName[0] | 0x20);
+		const wchar_t c1 = static_cast<wchar_t>(pszName[1] | 0x20);
+		const wchar_t c2 = static_cast<wchar_t>(pszName[2] | 0x20);
+		const bool bDevice = (c0 == L'c' && c1 == L'o' && c2 == L'm') ||
+		                     (c0 == L'l' && c1 == L'p' && c2 == L't');
+		if (bDevice && pszName[3] >= L'0' && pszName[3] <= L'9')
+			return true;
+	}
+
+	return false;
+}
+
 // True when a single path segment is safe to join under the import folder.
 // Rejects empty names, "." / "..", separators, ADS ":", and C0 controls.
 inline bool EDPartIsSafeRelativePartName(const wchar_t* pszName, size_t nLength) noexcept
@@ -52,6 +102,8 @@ inline bool EDPartIsSafeRelativePartName(const wchar_t* pszName, size_t nLength)
 	if (nLength == 1 && pszName[0] == L'.')
 		return false;
 	if (nLength == 2 && pszName[0] == L'.' && pszName[1] == L'.')
+		return false;
+	if (EDPartIsReservedDosName(pszName, nLength))
 		return false;
 
 	for (size_t i = 0; i < nLength; ++i)
