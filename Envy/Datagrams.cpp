@@ -550,7 +550,7 @@ void CDatagrams::OnRun()
 
 	// Flush pending unknown-UDP aggregates after the rate-limit window even
 	// when no new unknown datagram arrived (short bursts must not stall).
-	FlushUnknownUdpPacketLog( GetTickCount() );
+	FlushUnknownUdpPacketLog(GetTickCount());
 
 	Measure();
 }
@@ -780,7 +780,7 @@ BOOL CDatagrams::TryRead(int nIndex /*0*/)
 		// Never log remote IPs or payload bytes (privacy + Debug flood).
 		const BYTE nFirst = (nLength > 0) ? m_pReadBuffer[0] : 0;
 		UnknownUdpPacketLogNote(g_unknownUdpPacketLog, nLength, nFirst);
-		FlushUnknownUdpPacketLog( tNow );
+		FlushUnknownUdpPacketLog(tNow);
 		return TRUE;
 	}
 
