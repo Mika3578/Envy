@@ -766,6 +766,19 @@ void CSettings::Load()
 	if ( Downloads.TorrentPath.IsEmpty() )
 		Downloads.TorrentPath = Downloads.CompletePath + L"\\Torrents";
 
+	// `/profile` forces every user-data path under the throwaway directory so
+	// Incomplete/Downloads/Collections never land in the live AppData or
+	// Documents trees for that session.
+	if (theApp.m_bIsolatedProfile)
+	{
+		General.UserPath = theApp.m_sIsolatedProfilePath;
+		General.DataPath = General.UserPath + L"\\Data\\";
+		Downloads.IncompletePath = General.UserPath + L"\\Incomplete";
+		Downloads.CompletePath = General.UserPath + L"\\Downloads";
+		Downloads.CollectionPath = General.UserPath + L"\\Collections";
+		Downloads.TorrentPath = Downloads.CompletePath + L"\\Torrents";
+	}
+
 	if ( ! StartsWith( BitTorrent.DefaultTracker, _P( L"http://" ) ) &&
 		 ! StartsWith( BitTorrent.DefaultTracker, _P( L"udp://" ) ) )
 		SetDefault( &BitTorrent.DefaultTracker );
@@ -779,7 +792,8 @@ void CSettings::Load()
 	// ToDo: Detect Envy restarted after a crash ?
 
 	// Make sure some needed paths exist
-	CreateDirectory( General.Path + L"\\Data" );
+	if (!theApp.m_bIsolatedProfile)
+		CreateDirectory(General.Path + L"\\Data");
 	CreateDirectory( General.DataPath.Left( General.DataPath.GetLength() - 1 ) );		// General.UserPath + L"\\Data"
 	CreateDirectory( Downloads.IncompletePath );
 	CreateDirectory( Downloads.CompletePath );
@@ -1231,6 +1245,9 @@ void CSettings::SaveList(LPCTSTR pszName, CListCtrl* pCtrl)
 
 BOOL CSettings::CheckStartup()
 {
+	if (theApp.m_bIsolatedProfile)
+		return FALSE;
+
 	HKEY hKey;
 
 	if ( RegOpenKeyEx( HKEY_CURRENT_USER, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_QUERY_VALUE, &hKey ) != ERROR_SUCCESS )
@@ -1245,6 +1262,9 @@ BOOL CSettings::CheckStartup()
 
 void CSettings::SetStartup(BOOL bStartup)
 {
+	if (theApp.m_bIsolatedProfile)
+		return;
+
 	HKEY hKey;
 
 	if ( RegOpenKeyEx( HKEY_CURRENT_USER, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_ALL_ACCESS, &hKey ) != ERROR_SUCCESS )

@@ -1,32 +1,53 @@
-/* $Id: upnpdev.h,v 1.1 2015/08/28 12:14:19 nanard Exp $ */
+/* $Id: upnpdev.h,v 1.6 2025/02/08 23:15:17 nanard Exp $ */
 /* Project : miniupnp
- * Web : http://miniupnp.free.fr/
+ * Web : http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
  * Author : Thomas BERNARD
- * copyright (c) 2005-2015 Thomas Bernard
- * This software is subject to the conditions detailed in the
+ * copyright (c) 2005-2025 Thomas Bernard
+ * This software is subjet to the conditions detailed in the
  * provided LICENSE file. */
 #ifndef UPNPDEV_H_INCLUDED
 #define UPNPDEV_H_INCLUDED
 
+/*! \file upnpdev.h
+ * \brief UPNPDev device linked-list structure
+ * \todo could be merged into miniupnpc.h
+ */
 #include "miniupnpc_declspec.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+/*!
+ * \brief UPnP device linked-list
+ */
 struct UPNPDev {
+	/*! \brief pointer to the next element */
 	struct UPNPDev * pNext;
+	/*! \brief root description URL */
 	char * descURL;
+	/*! \brief ST: as advertised */
 	char * st;
-	unsigned int scope_id;
+	/*! \brief USN: as advertised */
 	char * usn;
-	char buffer[3];
+	/*! \brief IPv6 scope id of the network interface */
+	unsigned int scope_id;
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+	/* C99 flexible array member */
+	/*! \brief buffer for descURL, st and usn */
+	char buffer[];
+#elif defined(__GNUC__) && !defined(__cplusplus)
+	char buffer[0];
+#else
+	/* Fallback to a hack */
+	char buffer[1];
+#endif
 };
 
-/* freeUPNPDevlist()
- * free list returned by upnpDiscover() */
-/* Fix: Declared in miniupnpc.h */
-//MINIUPNP_LIBSPEC void freeUPNPDevlist(struct UPNPDev * devlist);
+/*! \brief free list returned by upnpDiscover()
+ * \param[in] devlist linked list to free
+ */
+MINIUPNP_LIBSPEC void freeUPNPDevlist(struct UPNPDev * devlist);
 
 
 #ifdef __cplusplus
