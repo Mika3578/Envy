@@ -2964,7 +2964,7 @@ void CSkin::ValidateLoaded() const
 	};
 	for ( int i = 0; s_pszCriticalToolbars[ i ]; ++i )
 	{
-		if ( GetToolBar( s_pszCriticalToolbars[ i ] ) == NULL )
+		if (GetToolBar(s_pszCriticalToolbars[i]) == NULL)
 			theApp.Message( MSG_DEBUG, L"Skin missing toolbar: %s", s_pszCriticalToolbars[ i ] );
 	}
 
