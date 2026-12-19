@@ -66,11 +66,29 @@
     <ClInclude Include="miniupnpcstrings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="upnpdev.c">
-      <Filter>Source Files</Filter>
+    <ClInclude Include="addr_is_reserved.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="codelength.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="miniupnpc_socketdef.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="miniwget_private.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="win32_snprintf.h">
+      <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="addr_is_reserved.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="upnpdev.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="connecthostport.c">
       <Filter>Source Files</Filter>
     </ClCompile>

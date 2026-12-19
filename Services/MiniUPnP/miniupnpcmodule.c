@@ -1,17 +1,21 @@
-/* $Id: miniupnpcmodule.c,v 1.25 2014/09/06 08:08:25 nanard Exp $*/
-/* Project : miniupnp
+/* $Id: miniupnpcmodule.c,v 1.40 2024/05/09 15:10:29 nanard Exp $*/
+/* vim: tabstop=4 shiftwidth=4 noexpandtab
+ * Project : miniupnp
  * Author : Thomas BERNARD
- * website : http://miniupnp.tuxfamily.org/
- * copyright (c) 2007-2014 Thomas Bernard
- * This software is subject to the conditions detailed in the
+ * website : https://miniupnp.tuxfamily.org/
+ * copyright (c) 2007-2024 Thomas Bernard
+ * This software is subjet to the conditions detailed in the
  * provided LICENCE file. */
-
 #include <Python.h>
 #define MINIUPNP_STATICLIB
-#include "structmember.h"
+#include <structmember.h>
 #include "miniupnpc.h"
 #include "upnpcommands.h"
 #include "upnperrors.h"
+
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
 
 /* for compatibility with Python < 2.4 */
 #ifndef Py_RETURN_NONE
@@ -29,7 +33,7 @@
 /* for compatibility with Python < 3.0 */
 #ifndef PyVarObject_HEAD_INIT
 #define PyVarObject_HEAD_INIT(type, size) \
-	PyObject_HEAD_INIT(type) size,
+    PyObject_HEAD_INIT(type) size,
 #endif
 
 #ifndef Py_TYPE
@@ -37,14 +41,15 @@
 #endif
 
 typedef struct {
-	PyObject_HEAD
-	/* Type-specific fields go here. */
+    PyObject_HEAD
+    /* Type-specific fields go here. */
 	struct UPNPDev * devlist;
 	struct UPNPUrls urls;
 	struct IGDdatas data;
 	unsigned int discoverdelay;	/* value passed to upnpDiscover() */
 	unsigned int localport;		/* value passed to upnpDiscover() */
 	char lanaddr[40];	/* our ip address on the LAN */
+	char wanaddr[40];	/* the ExternalIPAddress returned by the IGD */
 	char * multicastif;
 	char * minissdpdsocket;
 } UPnPObject;
@@ -53,18 +58,22 @@ static PyMemberDef UPnP_members[] = {
 	{"lanaddr", T_STRING_INPLACE, offsetof(UPnPObject, lanaddr),
 	 READONLY, "ip address on the LAN"
 	},
+	{"wanaddr", T_STRING_INPLACE, offsetof(UPnPObject, wanaddr),
+	 READONLY, "public ip address on the WAN"
+	},
 	{"discoverdelay", T_UINT, offsetof(UPnPObject, discoverdelay),
 	 0/*READWRITE*/, "value in ms used to wait for SSDP responses"
 	},
 	{"localport", T_UINT, offsetof(UPnPObject, localport),
 	 0/*READWRITE*/,
-		"If localport is set to UPNP_LOCAL_PORT_SAME(1) "
-		"SSDP packets will be sent from the source port "
-		"1900 (same as destination port), if set to "
-		"UPNP_LOCAL_PORT_ANY(0) system assign a source port, "
-		"any other value will be attempted as the source port"
+	    "If localport is set to UPNP_LOCAL_PORT_SAME(1) "
+	    "SSDP packets will be sent from the source port "
+	    "1900 (same as destination port), if set to "
+	    "UPNP_LOCAL_PORT_ANY(0) system assign a source "
+	    "port, any other value will be attempted as the "
+	    "source port"
 	},
-	/* T_STRING is allways readonly :( */
+	/* T_STRING is always readonly :( */
 	{"multicastif", T_STRING, offsetof(UPnPObject, multicastif),
 	 0, "IP of the network interface to be used for multicast operations"
 	},
@@ -80,7 +89,8 @@ static int UPnP_init(UPnPObject *self, PyObject *args, PyObject *kwds)
 	char* multicastif = NULL;
 	char* minissdpdsocket = NULL;
 	static char *kwlist[] = {
-		"multicastif", "minissdpdsocket", "discoverdelay", "localport", NULL
+		"multicastif", "minissdpdsocket", "discoverdelay",
+		"localport", NULL
 	};
 
 	if(!PyArg_ParseTupleAndKeywords(args, kwds, "|zzII", kwlist,
@@ -92,8 +102,8 @@ static int UPnP_init(UPnPObject *self, PyObject *args, PyObject *kwds)
 
 	if(self->localport>1 &&
 	   (self->localport>65534||self->localport<1024)) {
-		PyErr_SetString(PyExc_Exception, "Invalid localport value");
-		return -1;
+	    PyErr_SetString(PyExc_Exception, "Invalid localport value");
+	    return -1;
 	}
 	if(multicastif)
 		self->multicastif = strdup(multicastif);
@@ -116,9 +126,9 @@ UPnPObject_dealloc(UPnPObject *self)
 static PyObject *
 UPnP_discover(UPnPObject *self)
 {
-	struct UPNPDev * dev;
-	int i;
+	int error = 0;
 	PyObject *res = NULL;
+
 	if(self->devlist)
 	{
 		freeUPNPDevlist(self->devlist);
@@ -126,27 +136,44 @@ UPnP_discover(UPnPObject *self)
 	}
 	Py_BEGIN_ALLOW_THREADS
 	self->devlist = upnpDiscover((int)self->discoverdelay/*timeout in ms*/,
-								 self->multicastif,
-								 self->minissdpdsocket,
-								 (int)self->localport,
-								 0/*ip v6*/,
-								 2/* TTL */,
-								 0/*error */);
+	                             self->multicastif,
+	                             self->minissdpdsocket,
+	                             (int)self->localport,
+	                             0/*ip v6*/,
+	                             2/* TTL */,
+	                             &error);
 	Py_END_ALLOW_THREADS
 	/* Py_RETURN_NONE ??? */
-	for(dev = self->devlist, i = 0; dev; dev = dev->pNext)
-		i++;
-	res = Py_BuildValue("i", i);
-	return res;
+	if (self->devlist != NULL) {
+		struct UPNPDev * dev;
+		int i = 0;
+
+		for(dev = self->devlist; dev; dev = dev->pNext)
+			i++;
+		res = Py_BuildValue("i", i);
+		return res;
+	} else {
+		PyErr_SetString(PyExc_Exception, strupnperror(error));
+		return NULL;
+	}
 }
 
 static PyObject *
-UPnP_selectigd(UPnPObject *self)
+UPnP_selectigd(UPnPObject *self, PyObject *args)
 {
+	const char * rootDescUrl = NULL;
 	int r;
+	if(!PyArg_ParseTuple(args, "|z", &rootDescUrl))
+		return NULL;
 Py_BEGIN_ALLOW_THREADS
-	r = UPNP_GetValidIGD(self->devlist, &self->urls, &self->data,
-						 self->lanaddr, sizeof(self->lanaddr));
+	if (rootDescUrl == NULL) {
+		r = UPNP_GetValidIGD(self->devlist, &self->urls, &self->data,
+		                     self->lanaddr, sizeof(self->lanaddr),
+		                     self->wanaddr, sizeof(self->wanaddr));
+	} else {
+		r = UPNP_GetIGDFromUrl(rootDescUrl, &self->urls, &self->data,
+		                       self->lanaddr, sizeof(self->lanaddr));
+	}
 Py_END_ALLOW_THREADS
 	if(r)
 	{
@@ -166,7 +193,7 @@ UPnP_totalbytesent(UPnPObject *self)
 	UNSIGNED_INTEGER i;
 Py_BEGIN_ALLOW_THREADS
 	i = UPNP_GetTotalBytesSent(self->urls.controlURL_CIF,
-							   self->data.CIF.servicetype);
+	                           self->data.CIF.servicetype);
 Py_END_ALLOW_THREADS
 #if (PY_MAJOR_VERSION >= 3) || (PY_MAJOR_VERSION == 2 && PY_MINOR_VERSION > 3)
 	return Py_BuildValue("I", i);
@@ -181,7 +208,7 @@ UPnP_totalbytereceived(UPnPObject *self)
 	UNSIGNED_INTEGER i;
 Py_BEGIN_ALLOW_THREADS
 	i = UPNP_GetTotalBytesReceived(self->urls.controlURL_CIF,
-								   self->data.CIF.servicetype);
+		                           self->data.CIF.servicetype);
 Py_END_ALLOW_THREADS
 #if (PY_MAJOR_VERSION >= 3) || (PY_MAJOR_VERSION == 2 && PY_MINOR_VERSION > 3)
 	return Py_BuildValue("I", i);
@@ -196,7 +223,7 @@ UPnP_totalpacketsent(UPnPObject *self)
 	UNSIGNED_INTEGER i;
 Py_BEGIN_ALLOW_THREADS
 	i = UPNP_GetTotalPacketsSent(self->urls.controlURL_CIF,
-								 self->data.CIF.servicetype);
+		                         self->data.CIF.servicetype);
 Py_END_ALLOW_THREADS
 #if (PY_MAJOR_VERSION >= 3) || (PY_MAJOR_VERSION == 2 && PY_MINOR_VERSION > 3)
 	return Py_BuildValue("I", i);
@@ -211,7 +238,7 @@ UPnP_totalpacketreceived(UPnPObject *self)
 	UNSIGNED_INTEGER i;
 Py_BEGIN_ALLOW_THREADS
 	i = UPNP_GetTotalPacketsReceived(self->urls.controlURL_CIF,
-								  self->data.CIF.servicetype);
+		                          self->data.CIF.servicetype);
 Py_END_ALLOW_THREADS
 #if (PY_MAJOR_VERSION >= 3) || (PY_MAJOR_VERSION == 2 && PY_MINOR_VERSION > 3)
 	return Py_BuildValue("I", i);
@@ -231,7 +258,7 @@ UPnP_statusinfo(UPnPObject *self)
 	lastconnerror[0] = '\0';
 Py_BEGIN_ALLOW_THREADS
 	r = UPNP_GetStatusInfo(self->urls.controlURL, self->data.first.servicetype,
-					   status, &uptime, lastconnerror);
+	                   status, &uptime, lastconnerror);
 Py_END_ALLOW_THREADS
 	if(r==UPNPCOMMAND_SUCCESS) {
 #if (PY_MAJOR_VERSION >= 3) || (PY_MAJOR_VERSION == 2 && PY_MINOR_VERSION > 3)
@@ -254,8 +281,8 @@ UPnP_connectiontype(UPnPObject *self)
 	connectionType[0] = '\0';
 Py_BEGIN_ALLOW_THREADS
 	r = UPNP_GetConnectionTypeInfo(self->urls.controlURL,
-								   self->data.first.servicetype,
-								   connectionType);
+	                               self->data.first.servicetype,
+	                               connectionType);
 Py_END_ALLOW_THREADS
 	if(r==UPNPCOMMAND_SUCCESS) {
 		return Py_BuildValue("s", connectionType);
@@ -274,8 +301,8 @@ UPnP_externalipaddress(UPnPObject *self)
 	externalIPAddress[0] = '\0';
 Py_BEGIN_ALLOW_THREADS
 	r = UPNP_GetExternalIPAddress(self->urls.controlURL,
-								  self->data.first.servicetype,
-								  externalIPAddress);
+	                              self->data.first.servicetype,
+	                              externalIPAddress);
 Py_END_ALLOW_THREADS
 	if(r==UPNPCOMMAND_SUCCESS) {
 		return Py_BuildValue("s", externalIPAddress);
@@ -286,7 +313,8 @@ Py_END_ALLOW_THREADS
 	}
 }
 
-/* AddPortMapping(externalPort, protocol, internalHost, internalPort, desc, remoteHost)
+/* AddPortMapping(externalPort, protocol, internalHost, internalPort, desc,
+ *                remoteHost, leaseDuration)
  * protocol is 'UDP' or 'TCP' */
 static PyObject *
 UPnP_addportmapping(UPnPObject *self, PyObject *args)
@@ -299,17 +327,24 @@ UPnP_addportmapping(UPnPObject *self, PyObject *args)
 	const char * host;
 	const char * desc;
 	const char * remoteHost;
-	const char * leaseDuration = "0";
+	unsigned int intLeaseDuration = 0;
+	char strLeaseDuration[12];
 	int r;
-	if (!PyArg_ParseTuple(args, "HssHss", &ePort, &proto,
-										  &host, &iPort, &desc, &remoteHost))
-		return NULL;
+#if (PY_MAJOR_VERSION >= 3) || (PY_MAJOR_VERSION == 2 && PY_MINOR_VERSION > 3)
+	if (!PyArg_ParseTuple(args, "HssHzz|I", &ePort, &proto,
+	                                     &host, &iPort, &desc, &remoteHost, &intLeaseDuration))
+#else
+	if (!PyArg_ParseTuple(args, "HssHzz|i", &ePort, &proto,
+	                                     &host, &iPort, &desc, &remoteHost, (int *)&intLeaseDuration))
+#endif
+        return NULL;
 Py_BEGIN_ALLOW_THREADS
 	sprintf(extPort, "%hu", ePort);
 	sprintf(inPort, "%hu", iPort);
+	sprintf(strLeaseDuration, "%u", intLeaseDuration);
 	r = UPNP_AddPortMapping(self->urls.controlURL, self->data.first.servicetype,
-							extPort, inPort, host, desc, proto,
-							remoteHost, leaseDuration);
+	                        extPort, inPort, host, desc, proto,
+	                        remoteHost, strLeaseDuration);
 Py_END_ALLOW_THREADS
 	if(r==UPNPCOMMAND_SUCCESS)
 	{
@@ -326,7 +361,8 @@ Py_END_ALLOW_THREADS
 	}
 }
 
-/* AddAnyPortMapping(externalPort, protocol, internalHost, internalPort, desc, remoteHost)
+/* AddAnyPortMapping(externalPort, protocol, internalHost, internalPort, desc,
+ *                   remoteHost)
  * protocol is 'UDP' or 'TCP' */
 static PyObject *
 UPnP_addanyportmapping(UPnPObject *self, PyObject *args)
@@ -342,14 +378,14 @@ UPnP_addanyportmapping(UPnPObject *self, PyObject *args)
 	const char * remoteHost;
 	const char * leaseDuration = "0";
 	int r;
-	if (!PyArg_ParseTuple(args, "HssHss", &ePort, &proto, &host, &iPort, &desc, &remoteHost))
-		return NULL;
+	if (!PyArg_ParseTuple(args, "HssHzz", &ePort, &proto, &host, &iPort, &desc, &remoteHost))
+        return NULL;
 Py_BEGIN_ALLOW_THREADS
 	sprintf(extPort, "%hu", ePort);
 	sprintf(inPort, "%hu", iPort);
 	r = UPNP_AddAnyPortMapping(self->urls.controlURL, self->data.first.servicetype,
-							   extPort, inPort, host, desc, proto,
-							   remoteHost, leaseDuration, reservedPort);
+	                           extPort, inPort, host, desc, proto,
+	                           remoteHost, leaseDuration, reservedPort);
 Py_END_ALLOW_THREADS
 	if(r==UPNPCOMMAND_SUCCESS) {
 		return Py_BuildValue("i", atoi(reservedPort));
@@ -376,7 +412,7 @@ UPnP_deleteportmapping(UPnPObject *self, PyObject *args)
 Py_BEGIN_ALLOW_THREADS
 	sprintf(extPort, "%hu", ePort);
 	r = UPNP_DeletePortMapping(self->urls.controlURL, self->data.first.servicetype,
-							   extPort, proto, remoteHost);
+	                           extPort, proto, remoteHost);
 Py_END_ALLOW_THREADS
 	if(r==UPNPCOMMAND_SUCCESS) {
 		Py_RETURN_TRUE;
@@ -398,14 +434,14 @@ UPnP_deleteportmappingrange(UPnPObject *self, PyObject *args)
 	unsigned short ePortEnd;
 	const char * proto;
 	unsigned char manage;
-	char manageStr[1];
+	char manageStr[6];
 	int r;
 	if(!PyArg_ParseTuple(args, "HHsb", &ePortStart, &ePortEnd, &proto, &manage))
 		return NULL;
 Py_BEGIN_ALLOW_THREADS
 	sprintf(extPortStart, "%hu", ePortStart);
 	sprintf(extPortEnd, "%hu", ePortEnd);
-	sprintf(manageStr, "%hhu", manage);
+	sprintf(manageStr, "%hu", (unsigned short)manage);
 	r = UPNP_DeletePortMappingRange(self->urls.controlURL, self->data.first.servicetype,
 					extPortStart, extPortEnd, proto, manageStr);
 Py_END_ALLOW_THREADS
@@ -425,7 +461,7 @@ UPnP_getportmappingnumberofentries(UPnPObject *self)
 	int r;
 Py_BEGIN_ALLOW_THREADS
 	r = UPNP_GetPortMappingNumberOfEntries(self->urls.controlURL,
-									   self->data.first.servicetype,
+	                                   self->data.first.servicetype,
 									   &n);
 Py_END_ALLOW_THREADS
 	if(r==UPNPCOMMAND_SUCCESS) {
@@ -463,18 +499,18 @@ UPnP_getspecificportmapping(UPnPObject *self, PyObject *args)
 Py_BEGIN_ALLOW_THREADS
 	sprintf(extPort, "%hu", ePort);
 	UPNP_GetSpecificPortMappingEntry(self->urls.controlURL,
-									 self->data.first.servicetype,
+	                                 self->data.first.servicetype,
 									 extPort, proto, remoteHost,
 									 intClient, intPort,
-									 desc, enabled, leaseDuration);
+	                                 desc, enabled, leaseDuration);
 Py_END_ALLOW_THREADS
 	if(intClient[0])
 	{
 		iPort = (unsigned short)atoi(intPort);
 		return Py_BuildValue("(s,H,s,O,i)",
-							 intClient, iPort, desc,
-							 PyBool_FromLong(atoi(enabled)),
-							 atoi(leaseDuration));
+		                     intClient, iPort, desc,
+		                     PyBool_FromLong(atoi(enabled)),
+		                     atoi(leaseDuration));
 	}
 	else
 	{
@@ -507,7 +543,7 @@ Py_BEGIN_ALLOW_THREADS
 	duration[0] = '\0'; desc[0] = '\0';
 	extPort[0] = '\0'; intPort[0] = '\0'; intClient[0] = '\0';
 	r = UPNP_GetGenericPortMappingEntry(self->urls.controlURL,
-										self->data.first.servicetype,
+	                                    self->data.first.servicetype,
 										index,
 										extPort, intClient, intPort,
 										protocol, desc, enabled, rHost,
@@ -520,12 +556,12 @@ Py_END_ALLOW_THREADS
 		dur = (unsigned int)strtoul(duration, 0, 0);
 #if (PY_MAJOR_VERSION >= 3) || (PY_MAJOR_VERSION == 2 && PY_MINOR_VERSION > 3)
 		return Py_BuildValue("(H,s,(s,H),s,s,s,I)",
-							 ePort, protocol, intClient, iPort,
-							 desc, enabled, rHost, dur);
+		                     ePort, protocol, intClient, iPort,
+		                     desc, enabled, rHost, dur);
 #else
 		return Py_BuildValue("(i,s,(s,i),s,s,s,i)",
-							 (int)ePort, protocol, intClient, (int)iPort,
-							 desc, enabled, rHost, (int)dur);
+		                     (int)ePort, protocol, intClient, (int)iPort,
+		                     desc, enabled, rHost, (int)dur);
 #endif
 	}
 	else
@@ -536,10 +572,10 @@ Py_END_ALLOW_THREADS
 
 /* miniupnpc.UPnP object Method Table */
 static PyMethodDef UPnP_methods[] = {
-	{"discover", (PyCFunction)UPnP_discover, METH_NOARGS,
-	 "discover UPnP IGD devices on the network"
-	},
-	{"selectigd", (PyCFunction)UPnP_selectigd, METH_NOARGS,
+    {"discover", (PyCFunction)UPnP_discover, METH_NOARGS,
+     "discover UPnP IGD devices on the network"
+    },
+	{"selectigd", (PyCFunction)UPnP_selectigd, METH_VARARGS,
 	 "select a valid UPnP IGD among discovered devices"
 	},
 	{"totalbytesent", (PyCFunction)UPnP_totalbytesent, METH_NOARGS,
@@ -584,71 +620,72 @@ static PyMethodDef UPnP_methods[] = {
 	{"getgenericportmapping", (PyCFunction)UPnP_getgenericportmapping, METH_VARARGS,
 	 "get all details about the port mapping at index"
 	},
-	{NULL}  /* Sentinel */
+    {NULL}  /* Sentinel */
 };
 
 static PyTypeObject UPnPType = {
-	PyVarObject_HEAD_INIT(NULL,
-	0)                         /*ob_size*/
-	"miniupnpc.UPnP",          /*tp_name*/
-	sizeof(UPnPObject),        /*tp_basicsize*/
-	0,                         /*tp_itemsize*/
-	(destructor)UPnPObject_dealloc,/*tp_dealloc*/
-	0,                         /*tp_print*/
-	0,                         /*tp_getattr*/
-	0,                         /*tp_setattr*/
-	0,                         /*tp_compare*/
-	0,                         /*tp_repr*/
-	0,                         /*tp_as_number*/
-	0,                         /*tp_as_sequence*/
-	0,                         /*tp_as_mapping*/
-	0,                         /*tp_hash */
-	0,                         /*tp_call*/
-	0,                         /*tp_str*/
-	0,                         /*tp_getattro*/
-	0,                         /*tp_setattro*/
-	0,                         /*tp_as_buffer*/
-	Py_TPFLAGS_DEFAULT,        /*tp_flags*/
-	"UPnP objects",            /* tp_doc */
-	0,		                   /* tp_traverse */
-	0,		                   /* tp_clear */
-	0,		                   /* tp_richcompare */
-	0,		                   /* tp_weaklistoffset */
-	0,		                   /* tp_iter */
-	0,		                   /* tp_iternext */
-	UPnP_methods,              /* tp_methods */
-	UPnP_members,              /* tp_members */
-	0,                         /* tp_getset */
-	0,                         /* tp_base */
-	0,                         /* tp_dict */
-	0,                         /* tp_descr_get */
-	0,                         /* tp_descr_set */
-	0,                         /* tp_dictoffset */
-	(initproc)UPnP_init,       /* tp_init */
-	0,                         /* tp_alloc */
+    PyVarObject_HEAD_INIT(NULL,
+    0)                         /*ob_size*/
+    "miniupnpc.UPnP",          /*tp_name*/
+    sizeof(UPnPObject),        /*tp_basicsize*/
+    0,                         /*tp_itemsize*/
+    (destructor)UPnPObject_dealloc,/*tp_dealloc*/
+    0,                         /*tp_print*/
+    0,                         /*tp_getattr*/
+    0,                         /*tp_setattr*/
+    0,                         /*tp_compare*/
+    0,                         /*tp_repr*/
+    0,                         /*tp_as_number*/
+    0,                         /*tp_as_sequence*/
+    0,                         /*tp_as_mapping*/
+    0,                         /*tp_hash */
+    0,                         /*tp_call*/
+    0,                         /*tp_str*/
+    0,                         /*tp_getattro*/
+    0,                         /*tp_setattro*/
+    0,                         /*tp_as_buffer*/
+    Py_TPFLAGS_DEFAULT,        /*tp_flags*/
+    "UPnP objects",            /* tp_doc */
+    0,		                   /* tp_traverse */
+    0,		                   /* tp_clear */
+    0,		                   /* tp_richcompare */
+    0,		                   /* tp_weaklistoffset */
+    0,		                   /* tp_iter */
+    0,		                   /* tp_iternext */
+    UPnP_methods,              /* tp_methods */
+    UPnP_members,              /* tp_members */
+    0,                         /* tp_getset */
+    0,                         /* tp_base */
+    0,                         /* tp_dict */
+    0,                         /* tp_descr_get */
+    0,                         /* tp_descr_set */
+    0,                         /* tp_dictoffset */
+    (initproc)UPnP_init,       /* tp_init */
+    0,                         /* tp_alloc */
 #ifndef _WIN32
-	PyType_GenericNew,/*UPnP_new,*/      /* tp_new */
+    PyType_GenericNew,/*UPnP_new,*/      /* tp_new */
 #else
-	0,
+    0,                         /* tp_new */
 #endif
+    0,                         /* tp_free */
 };
 
 /* module methods */
 static PyMethodDef miniupnpc_methods[] = {
-	{NULL}  /* Sentinel */
+    {NULL}  /* Sentinel */
 };
 
 #if PY_MAJOR_VERSION >= 3
 static struct PyModuleDef moduledef = {
-	PyModuleDef_HEAD_INIT,
-	"miniupnpc",         /* m_name */
-	"miniupnpc module.", /* m_doc */
-	-1,                  /* m_size */
-	miniupnpc_methods,   /* m_methods */
-	NULL,                /* m_reload */
-	NULL,                /* m_traverse */
-	NULL,                /* m_clear */
-	NULL,                /* m_free */
+    PyModuleDef_HEAD_INIT,
+    "miniupnpc",     /* m_name */
+    "miniupnpc module.",  /* m_doc */
+    -1,                  /* m_size */
+    miniupnpc_methods,    /* m_methods */
+    NULL,                /* m_reload */
+    NULL,                /* m_traverse */
+    NULL,                /* m_clear */
+    NULL,                /* m_free */
 };
 #endif
 
@@ -663,29 +700,44 @@ PyInit_miniupnpc(void)
 initminiupnpc(void)
 #endif
 {
-	PyObject* m;
+    PyObject* m;
 
 #ifdef _WIN32
-	UPnPType.tp_new = PyType_GenericNew;
-#endif
-	if (PyType_Ready(&UPnPType) < 0)
+    /* initialize Winsock. */
+    WSADATA wsaData;
+    int nResult = WSAStartup(MAKEWORD(2,2), &wsaData);
+	if (nResult != 0)
+	{
+		/* error code could be WSASYSNOTREADY WSASYSNOTREADY
+		 * WSASYSNOTREADY WSASYSNOTREADY WSASYSNOTREADY */
 #if PY_MAJOR_VERSION >= 3
-		return 0;
+        return 0;
 #else
-		return;
+        return;
 #endif
+	}
 
+    UPnPType.tp_new = PyType_GenericNew;
+#endif
+    if (PyType_Ready(&UPnPType) < 0)
 #if PY_MAJOR_VERSION >= 3
-	m = PyModule_Create(&moduledef);
+        return 0;
 #else
-	m = Py_InitModule3("miniupnpc", miniupnpc_methods,
-					   "miniupnpc module.");
+        return;
 #endif
 
-	Py_INCREF(&UPnPType);
-	PyModule_AddObject(m, "UPnP", (PyObject *)&UPnPType);
+#if PY_MAJOR_VERSION >= 3
+    m = PyModule_Create(&moduledef);
+#else
+    m = Py_InitModule3("miniupnpc", miniupnpc_methods,
+                       "miniupnpc module.");
+#endif
+
+    Py_INCREF(&UPnPType);
+    PyModule_AddObject(m, "UPnP", (PyObject *)&UPnPType);
 
 #if PY_MAJOR_VERSION >= 3
-	return m;
+    return m;
 #endif
 }
+
