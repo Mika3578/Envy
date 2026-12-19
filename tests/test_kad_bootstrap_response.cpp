@@ -10,6 +10,7 @@
 #include "test_framework.h"
 #include "../Envy/KadBootstrapRotation.h"
 #include "../Envy/KadOutstandingRequest.h"
+#include "../Envy/KadLockOrder.h"
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -54,11 +55,26 @@ public:
 	}
 };
 
+// KademliaBootstrap.inl takes m_pKadSection (#661). This translation unit
+// compiles those production bodies without MFC, so the fixture supplies the
+// lock types the methods name. CCriticalSection is recursive for the owner;
+// the stub is a no-op so nested AddOutstandingRequest stays compilable.
+struct CCriticalSection
+{
+};
+
+class CSingleLock
+{
+public:
+	CSingleLock(CCriticalSection*, BOOL) {}
+};
+
 // Compile the same method bodies and request metadata as CKademlia, without
 // linking the application singleton, UI, sockets or real peer security policy.
 class CKademlia
 {
 public:
+	CCriticalSection m_pKadSection;
 	KadBootstrapRotation m_bootstrapRotation;
 	std::map<DWORD, KadOutstandingRequest> m_outstandingRequests;
 	uint32_t m_bootstrapMalformed = 0, m_bootstrapPartial = 0, m_bootstrapRejected = 0;
