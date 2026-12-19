@@ -3053,6 +3053,9 @@
     <ClInclude Include="KadUdpObfuscation.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="UnknownUdpPacketLog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="Res\About.htm">

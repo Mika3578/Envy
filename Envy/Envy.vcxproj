@@ -1349,6 +1349,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="KadFirewallCheck.h" />
     <ClInclude Include="KadHello.h" />
     <ClInclude Include="KadUdpObfuscation.h" />
+    <ClInclude Include="UnknownUdpPacketLog.h" />
     <ClInclude Include="KadRoutingTable.h" />
     <ClInclude Include="DcPacketLengthValidate.h" />
     <ClInclude Include="DcNickList.h" />
