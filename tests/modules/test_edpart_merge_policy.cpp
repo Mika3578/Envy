@@ -80,6 +80,15 @@ bool test_concurrent_busy_rejects_duplicate_create()
 	       EDPartImportDisposition::RejectUnavailable;
 }
 
+bool test_resume_after_merge_respects_prior_and_user_pause()
+{
+	return EDPartShouldResumeAfterMerge(false, false, false) &&
+	       !EDPartShouldResumeAfterMerge(true, false, false) &&
+	       !EDPartShouldResumeAfterMerge(false, true, false) &&
+	       EDPartShouldResumeAfterMerge(false, true, true) &&
+	       !EDPartShouldResumeAfterMerge(true, true, true);
+}
+
 } // namespace
 
 void register_edpart_merge_policy_tests(TestSuite& suite)
@@ -91,6 +100,7 @@ void register_edpart_merge_policy_tests(TestSuite& suite)
 	suite.add_test("edpart_merge_no_overlap", test_complementary_no_overlap);
 	suite.add_test("edpart_merge_successive", test_successive_complementary_imports);
 	suite.add_test("edpart_merge_busy", test_concurrent_busy_rejects_duplicate_create);
+	suite.add_test("edpart_merge_resume_after", test_resume_after_merge_respects_prior_and_user_pause);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_edpart_merge_policy_tests);

@@ -3,7 +3,8 @@
 //
 // Pure decisions for ED2K .part.met import when an existing download already
 // owns the same ED2K identity: size compatibility, create-vs-merge disposition,
-// and whether source-present ranges can still fill destination gaps.
+// pause restore after the asynchronous merge task, and whether source-present
+// ranges can still fill destination gaps.
 // Header-only so EnvyTests can cover complementary-fragment scenarios without
 // the MFC importer.
 //
@@ -60,6 +61,20 @@ constexpr EDPartImportDisposition EDPartDecideImport(bool bFoundExisting,
 	if (!bTargetAcceptsMerge)
 		return EDPartImportDisposition::RejectUnavailable;
 	return EDPartImportDisposition::MergeExisting;
+}
+
+// Resume after merge only when the importer paused an active target. A real
+// user pause applied during the merge must stay in place. New downloads start
+// with Pause() (real pause) and resume from the .part.met paused flag instead.
+constexpr bool EDPartShouldResumeAfterMerge(bool bWasPausedBeforeImport,
+                                            bool bUserPausedNow,
+                                            bool bCreatedNew) noexcept
+{
+	if (bWasPausedBeforeImport)
+		return false;
+	if (!bCreatedNew && bUserPausedNow)
+		return false;
+	return true;
 }
 
 // Destination still needs bytes that the source .part actually holds (i.e. that
