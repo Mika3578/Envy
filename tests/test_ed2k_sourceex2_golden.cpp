@@ -7,6 +7,7 @@
 //
 
 #include "test_framework.h"
+#include "../Envy/Ed2kSourceAddressPolicy.h"
 #include "../Envy/Ed2kSourceEx2Wire.h"
 
 #include <array>
@@ -506,6 +507,210 @@ static bool test_validate_source_body_overflow()
 	return Ed2kValidateSourcePacketBody(100, 20, 12) == FALSE;
 }
 
+// HighID 1.2.3.4 as in_addr.s_addr on little-endian (ED2K form).
+static const DWORD kEd2kId_1_2_3_4 = 0x04030201u;
+// Hybrid form = byte-swap (eMule ntohl / aMule wxUINT32_SWAP_ALWAYS on LE).
+static const DWORD kHybridId_1_2_3_4 = 0x01020304u;
+// Address ending in .0: ED2K s_addr looks like a LowID; hybrid does not.
+static const DWORD kEd2kId_1_2_3_0 = 0x00030201u;
+static const DWORD kHybridId_1_2_3_0 = 0x01020300u;
+
+// Documents F-20: pre-fix Envy wrote ED2K s_addr for every SX2 version.
+// That identity encoding does not match the v3/v4 hybrid wire value.
+static bool test_pre_fix_identity_fails_v3_v4_hybrid_vector()
+{
+	const DWORD identityV4 = kEd2kId_1_2_3_4;
+	const DWORD expectedV3 = Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, 3);
+	const DWORD expectedV4 = Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, 4);
+	return identityV4 != expectedV3 && identityV4 != expectedV4 && expectedV3 == kHybridId_1_2_3_4 && expectedV4 == kHybridId_1_2_3_4;
+}
+
+static bool test_client_id_wire_versions_1_to_4()
+{
+	for (BYTE v = 1; v <= 2; ++v)
+	{
+		if (Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, v) != kEd2kId_1_2_3_4)
+			return false;
+		if (Ed2kSourceEx2ClientIdFromWire(kEd2kId_1_2_3_4, v) != kEd2kId_1_2_3_4)
+			return false;
+	}
+
+	for (BYTE v = 3; v <= 4; ++v)
+	{
+		if (Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, v) != kHybridId_1_2_3_4)
+			return false;
+		if (Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_4, v) != kEd2kId_1_2_3_4)
+			return false;
+		if (Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_0, v) != kHybridId_1_2_3_0)
+			return false;
+		if (Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, v) != kEd2kId_1_2_3_0)
+			return false;
+	}
+
+	return Ed2kSourceEx2UsesHybridClientId(1) == FALSE && Ed2kSourceEx2UsesHybridClientId(2) == FALSE && Ed2kSourceEx2UsesHybridClientId(3) == TRUE && Ed2kSourceEx2UsesHybridClientId(4) == TRUE;
+}
+
+static bool test_client_id_lowid_unchanged_on_read()
+{
+	const DWORD kLowId = 12345u;
+	return Ed2kSourceEx2ClientIdFromWire(kLowId, 3) == kLowId && Ed2kSourceEx2ClientIdFromWire(kLowId, 4) == kLowId && Ed2kSourceEx2ClientIdFromWire(kLowId, 1) == kLowId;
+}
+
+// Production SX1 advertise is ED2K_VERSION_SOURCEEXCHANGE (3). Version 2 keeps
+// ED2K order. Inbound decode uses the sender version; outbound encode uses the
+// requester version — both are that advertised value on a current Envy peer.
+static bool test_sx1_advertised_version_selects_hybrid()
+{
+	const BYTE nSx1Advertised = 3; // ED2K_VERSION_SOURCEEXCHANGE
+	const BYTE nSx1Previous = 2;
+	return nSx1Advertised >= 3 && Ed2kSourceEx2UsesHybridClientId(nSx1Advertised) == TRUE && Ed2kSourceEx2UsesHybridClientId(nSx1Previous) == FALSE && Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Advertised) == kHybridId_1_2_3_4 && Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_4, nSx1Advertised) == kEd2kId_1_2_3_4 && Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_0, nSx1Advertised) == kHybridId_1_2_3_0 && Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, nSx1Advertised) == kEd2kId_1_2_3_0 && Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4 && Ed2kSourceEx2ClientIdFromWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4 && Ed2kSourceEx2ClientIdFromWire(12345u, nSx1Advertised) == 12345u;
+}
+
+// Hybrid HighID *.*.*.0 is not LowID on the wire. After FromWire the s_addr
+// value sits in the LowID numeric range, so ingest must keep the wire class.
+static bool test_hybrid_dot_zero_highid_stays_highid()
+{
+	const WORD kPeerPort = 4662;
+	if (Ed2kSourceEx2WireClientIdIsLowId(kHybridId_1_2_3_0))
+		return false;
+	if (Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, 3) != kEd2kId_1_2_3_0)
+		return false;
+	if (!Ed2kClientIdIsLowId(kEd2kId_1_2_3_0))
+		return false;
+	// A real client port keeps the converted .0 HighID off the callback path.
+	if (Ed2kClientIdUsesLowIdCallback(kEd2kId_1_2_3_0, kPeerPort))
+		return false;
+	if (!Ed2kClientIdUsesLowIdCallback(12345u, 0))
+		return false;
+	// File-status ingest uses the connected HighID test: ID equals socket IPv4.
+	// An inbound LowID can still have a non-zero TCP port.
+	if (!Ed2kConnectedClientIdIsHighId(kEd2kId_1_2_3_0, kEd2kId_1_2_3_0))
+		return false;
+	if (Ed2kConnectedClientIdIsHighId(12345u, kEd2kId_1_2_3_4))
+		return false;
+	if (Ed2kConnectedClientIdIsHighId(0, kEd2kId_1_2_3_0))
+		return false;
+	// Constructor push rule: wire HighID flag keeps .0 off the LowID path.
+	if (Ed2kDownloadSourceIsPushOnly(TRUE, kEd2kId_1_2_3_0))
+		return false;
+	if (!Ed2kDownloadSourceIsPushOnly(FALSE, kEd2kId_1_2_3_0))
+		return false;
+	if (!Ed2kDownloadSourceIsPushOnly(FALSE, 12345u))
+		return false;
+	// 224.0.0.0 as s_addr is LowID-range and always reserved. After ingest
+	// a LowID source is stored with port 0; a .0 HighID keeps the peer port.
+	const DWORD kMulticastDotZero = 0x000000E0u;
+	if (!Ed2kClientIdIsLowId(kMulticastDotZero) || !Ed2kIpv4IsAlwaysReserved(kMulticastDotZero))
+		return false;
+	if (Ed2kClientIdUsesLowIdCallback(kMulticastDotZero, kPeerPort))
+		return false;
+	return Ed2kSourceEx2WireClientIdIsLowId(12345u) == TRUE && Ed2kSourceEx2ClientIdFromWire(12345u, 4) == 12345u;
+}
+
+// Server search / FOUNDSOURCES carry the peer TCP port for LowID. A numeric
+// LowID with a non-zero port stays LowID. A hybrid v3 HighID ending in .0
+// is not LowID on the wire, which is the distinction the server path lacks.
+static bool test_server_lowid_nonzero_port_stays_lowid()
+{
+	const WORD kServerPeerPort = 4662;
+	const DWORD kServerLowId = 12345u;
+	if (kServerPeerPort == 0)
+		return false;
+	if (!Ed2kServerClientIdIsLowId(kServerLowId))
+		return false;
+	// The stored-source callback helper is wrong for server packets: a real
+	// LowID still has a TCP port.
+	if (Ed2kClientIdUsesLowIdCallback(kServerLowId, kServerPeerPort))
+		return false;
+	if (Ed2kSourceEx2WireClientIdIsLowId(kHybridId_1_2_3_0))
+		return false;
+	if (Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, 3) != kEd2kId_1_2_3_0)
+		return false;
+	// Same numeric range after conversion, but the hybrid wire class is HighID.
+	if (!Ed2kClientIdIsLowId(kEd2kId_1_2_3_0))
+		return false;
+	// A LowID-range value that looks like reserved 224.0.0.0 is still a
+	// server LowID; reserved IPv4 rejection is for non-LowID HighIDs.
+	const DWORD kReservedLookingLowId = 0x000000E0u;
+	if (!Ed2kServerClientIdIsLowId(kReservedLookingLowId) || !Ed2kIpv4IsAlwaysReserved(kReservedLookingLowId))
+		return false;
+	return Ed2kServerClientIdIsLowId(0) == FALSE;
+}
+
+static bool test_answer_record_client_id_bytes_v1_to_v4()
+{
+	// LE wire bytes of the client-id DWORD at the start of each source record.
+	static const BYTE kEd2kLe[4] = { 0x01, 0x02, 0x03, 0x04 };
+	static const BYTE kHybridLe[4] = { 0x04, 0x03, 0x02, 0x01 };
+
+	for (BYTE v = 1; v <= 4; ++v)
+	{
+		BYTE record[12] = {};
+		const DWORD nWire = Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, v);
+		record[0] = (BYTE)(nWire & 0xFF);
+		record[1] = (BYTE)((nWire >> 8) & 0xFF);
+		record[2] = (BYTE)((nWire >> 16) & 0xFF);
+		record[3] = (BYTE)((nWire >> 24) & 0xFF);
+		record[4] = 0x36; // port 4662 LE
+		record[5] = 0x12;
+		const BYTE* pExpected = (v >= 3) ? kHybridLe : kEd2kLe;
+		if (memcmp(record, pExpected, 4) != 0)
+			return false;
+		DWORD nRead = (DWORD)record[0] | ((DWORD)record[1] << 8) | ((DWORD)record[2] << 16) | ((DWORD)record[3] << 24);
+		if (Ed2kSourceEx2ClientIdFromWire(nRead, v) != kEd2kId_1_2_3_4)
+			return false;
+	}
+	return true;
+}
+
+// Synthetic HighID ending in .224: mis-reading hybrid wire as ED2K s_addr
+// yields multicast 224.x.x.x. Correct FromWire recovers the unicast address.
+// Addresses are documentation/TEST-NET style only (never real peers).
+static bool test_hybrid_misread_last_octet_224_is_multicast()
+{
+	// 203.0.113.224 as in_addr.s_addr on little-endian.
+	const DWORD kEd2kId_203_0_113_224 = 0xE07100CBu;
+	const DWORD kHybridWire = Ed2kSourceEx2ClientIdToWire(kEd2kId_203_0_113_224, 4);
+	// Without FromWire, storing hybrid as s_addr makes first octet 224.
+	const unsigned char* pMisread = reinterpret_cast<const unsigned char*>(&kHybridWire);
+	if (pMisread[0] != 224)
+		return false;
+	if (!Ed2kIpv4IsAlwaysReserved(kHybridWire))
+		return false;
+	if (Ed2kHighIdMayDirectConnect(kHybridWire))
+		return false;
+
+	const DWORD nRecovered = Ed2kSourceEx2ClientIdFromWire(kHybridWire, 4);
+	return nRecovered == kEd2kId_203_0_113_224 && Ed2kHighIdMayDirectConnect(nRecovered) && !Ed2kIpv4IsAlwaysReserved(nRecovered);
+}
+
+static bool test_highid_dial_policy_synthetic_addresses()
+{
+	// 224.0.0.1 multicast, 255.255.255.255, loopback 127.0.0.1, TEST-NET-1 192.0.2.1,
+	// and a normal documentation unicast 203.0.113.10 — all synthetic.
+	const DWORD kMulticast = 0x010000E0u; // 224.0.0.1
+	const DWORD kBroadcast = 0xFFFFFFFFu; // 255.255.255.255
+	const DWORD kLoopback = 0x0100007Fu;  // 127.0.0.1
+	const DWORD kDocNet = 0x010200C0u;    // 192.0.2.1 (always reserved)
+	const DWORD kTestNet = 0x0A7100CBu;   // 203.0.113.10
+	const DWORD kLowId = 3486042u;
+
+	if (!Ed2kIpv4IsAlwaysReserved(kMulticast) || Ed2kHighIdMayDirectConnect(kMulticast))
+		return false;
+	if (!Ed2kIpv4IsAlwaysReserved(kBroadcast) || Ed2kHighIdMayDirectConnect(kBroadcast))
+		return false;
+	if (!Ed2kIpv4IsAlwaysReserved(kLoopback) || Ed2kHighIdMayDirectConnect(kLoopback))
+		return false;
+	if (!Ed2kIpv4IsAlwaysReserved(kDocNet) || Ed2kHighIdMayDirectConnect(kDocNet))
+		return false;
+	if (Ed2kIpv4IsAlwaysReserved(kTestNet) || !Ed2kHighIdMayDirectConnect(kTestNet))
+		return false;
+	// LowID must not be treated as a direct-dial HighID.
+	if (!Ed2kClientIdIsLowId(kLowId) || Ed2kHighIdMayDirectConnect(kLowId))
+		return false;
+	return true;
+}
+
 void register_ed2k_sourceex2_golden_tests(TestSuite& suite)
 {
 	suite.add_test("ed2k_sx2_request_v4_roundtrip", test_request_v4_roundtrip);
@@ -542,6 +747,15 @@ void register_ed2k_sourceex2_golden_tests(TestSuite& suite)
 	suite.add_test("ed2k_sx2_record_sizes", test_record_sizes);
 	suite.add_test("ed2k_sx2_opcode_0x83_length_19", test_opcode_0x83_request_length);
 	suite.add_test("ed2k_sx2_validate_body_overflow", test_validate_source_body_overflow);
+	suite.add_test("ed2k_sx2_pre_fix_identity_fails_hybrid", test_pre_fix_identity_fails_v3_v4_hybrid_vector);
+	suite.add_test("ed2k_sx2_client_id_wire_v1_v4", test_client_id_wire_versions_1_to_4);
+	suite.add_test("ed2k_sx2_client_id_lowid_read", test_client_id_lowid_unchanged_on_read);
+	suite.add_test("ed2k_sx1_advertised_version_hybrid", test_sx1_advertised_version_selects_hybrid);
+	suite.add_test("ed2k_sx2_hybrid_dot_zero_stays_highid", test_hybrid_dot_zero_highid_stays_highid);
+	suite.add_test("ed2k_server_lowid_nonzero_port_stays_lowid", test_server_lowid_nonzero_port_stays_lowid);
+	suite.add_test("ed2k_sx2_client_id_record_bytes_v1_v4", test_answer_record_client_id_bytes_v1_to_v4);
+	suite.add_test("ed2k_sx2_hybrid_misread_octet224_multicast", test_hybrid_misread_last_octet_224_is_multicast);
+	suite.add_test("ed2k_highid_dial_policy_synthetic", test_highid_dial_policy_synthetic_addresses);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_ed2k_sourceex2_golden_tests);

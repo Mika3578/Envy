@@ -23,6 +23,7 @@
 #include "EDClient.h"
 #include "EDPacket.h"
 #include "Ed2kLockOrder.h"
+#include "Ed2kSourceAddressPolicy.h"
 #include "Kademlia.h"
 #include "Transfers.h"
 
@@ -182,9 +183,13 @@ CEDClient* CEDClients::Connect(DWORD nClientID, WORD nClientPort, IN_ADDR* pServ
 		if ( IsFull() )
 			return NULL;
 
-		if ( CEDPacket::IsLowID( nClientID ) )
+		if (Ed2kClientIdUsesLowIdCallback(nClientID, nClientPort))
 		{
 			if ( pServerAddress == NULL || nServerPort == 0 )
+				return NULL;
+
+			// Callback server must be a routable unicast address.
+			if (Network.IsReserved(pServerAddress))
 				return NULL;
 
 			pClient = GetByID( nClientID, pServerAddress, oGUID );
@@ -192,6 +197,10 @@ CEDClient* CEDClients::Connect(DWORD nClientID, WORD nClientPort, IN_ADDR* pServ
 		else
 		{
 			if ( Security.IsDenied( (IN_ADDR*)&nClientID ) )
+				return NULL;
+
+			// HighID is dialed as IPv4; refuse multicast / IANA reserved.
+			if (Network.IsReserved((IN_ADDR*)&nClientID))
 				return NULL;
 
 			pClient = GetByID( nClientID, NULL, oGUID );

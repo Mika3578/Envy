@@ -44,7 +44,8 @@ static bool test_map_valid_highid()
 	cand.sawSourceType = true;
 	cand.sourceType = KAD_SOURCE_TYPE_HIGHID;
 	cand.sawSourceIp = true;
-	cand.sourceIp = 0x01020304; // 4.3.2.1 on LE — first octet non-zero
+	// TAG_SOURCEIP is host-order: 1.2.3.4 == 0x01020304. ED2K ClientID is s_addr.
+	cand.sourceIp = 0x01020304;
 	cand.sawTcpPort = true;
 	cand.tcpPort = 4662;
 	memset(cand.contactId, 0xAB, KAD_ID_SIZE);
@@ -52,7 +53,65 @@ static bool test_map_valid_highid()
 	KadEd2kSourceParams params;
 	if (!KadMapSourceCandidateToEd2k(cand, params) || !params.deliverable)
 		return false;
-	return params.nClientID == 0x01020304 && params.nClientPort == 4662 && params.nServerIP == 0 && params.nServerPort == 0 && params.oGUID[0] == 0xAB;
+	return params.nClientID == 0x04030201 && params.nClientPort == 4662 && params.nServerIP == 0 && params.nServerPort == 0 && params.oGUID[0] == 0xAB;
+}
+
+// Asymmetric documentation address 203.0.113.5 (TEST-NET-3).
+// Host TAG_SOURCEIP DWORD: 0xCB007105
+// INT-tag little-endian value bytes on the wire: 05 71 00 CB
+// ED2K ClientID / in_addr.s_addr: 0x057100CB
+// s_addr memory / inet_ntoa bytes: CB 00 71 05
+static bool test_map_asymmetric_host_ip_to_ed2k()
+{
+	const DWORD kHost_203_0_113_5 = 0xCB007105u;
+	const DWORD kEd2k_203_0_113_5 = 0x057100CBu;
+	static const BYTE kTagLe[4] = { 0x05, 0x71, 0x00, 0xCB };
+	static const BYTE kSaddrBytes[4] = { 0xCB, 0x00, 0x71, 0x05 };
+
+	const BYTE tagLe[4] = {
+		(BYTE)(kHost_203_0_113_5 & 0xFF),
+		(BYTE)((kHost_203_0_113_5 >> 8) & 0xFF),
+		(BYTE)((kHost_203_0_113_5 >> 16) & 0xFF),
+		(BYTE)((kHost_203_0_113_5 >> 24) & 0xFF)
+	};
+	const BYTE saddr[4] = {
+		(BYTE)(kEd2k_203_0_113_5 & 0xFF),
+		(BYTE)((kEd2k_203_0_113_5 >> 8) & 0xFF),
+		(BYTE)((kEd2k_203_0_113_5 >> 16) & 0xFF),
+		(BYTE)((kEd2k_203_0_113_5 >> 24) & 0xFF)
+	};
+
+	KadSourceCandidate cand{};
+	cand.sawSourceType = true;
+	cand.sourceType = KAD_SOURCE_TYPE_HIGHID;
+	cand.sawSourceIp = true;
+	cand.sourceIp = kHost_203_0_113_5;
+	cand.sawTcpPort = true;
+	cand.tcpPort = 4662;
+
+	KadEd2kSourceParams params;
+	if (!KadMapSourceCandidateToEd2k(cand, params) || !params.deliverable)
+		return false;
+	// Identity mapping would keep the host DWORD and reverse the dial address.
+	return memcmp(tagLe, kTagLe, 4) == 0 && KadHostIpv4ToEd2kClientId(kHost_203_0_113_5) == kEd2k_203_0_113_5 && memcmp(saddr, kSaddrBytes, 4) == 0 && params.nClientID == kEd2k_203_0_113_5 && params.nClientID != kHost_203_0_113_5;
+}
+
+// Kad HighID 1.2.3.0: host-order 0x01020300 swaps to s_addr 0x00030201, which
+// matches IsLowID. Mapping still delivers it; ingest must keep the HighID class.
+static bool test_map_highid_last_octet_zero()
+{
+	KadSourceCandidate cand{};
+	cand.sawSourceType = true;
+	cand.sourceType = KAD_SOURCE_TYPE_HIGHID;
+	cand.sawSourceIp = true;
+	cand.sourceIp = 0x01020300u; // 1.2.3.0 host order
+	cand.sawTcpPort = true;
+	cand.tcpPort = 4662;
+
+	KadEd2kSourceParams params;
+	if (!KadMapSourceCandidateToEd2k(cand, params) || !params.deliverable)
+		return false;
+	return params.nClientID == 0x00030201u && Ed2kClientIdIsLowId(params.nClientID) && !Ed2kClientIdUsesLowIdCallback(params.nClientID, params.nClientPort);
 }
 
 static bool test_map_zero_port_rejected()
@@ -87,8 +146,22 @@ static bool test_map_zero_octet_ip_rejected()
 	cand.sawSourceType = true;
 	cand.sourceType = KAD_SOURCE_TYPE_HIGHID;
 	cand.sawSourceIp = true;
-	// IN_ADDR first octet is the low byte of the LE DWORD (AddSourceInternal s_b1).
-	cand.sourceIp = 0x04030200; // 0.2.3.4
+	// Host-order 0.2.3.4; after swap the ED2K first octet is 0.
+	cand.sourceIp = 0x00020304; // 0.2.3.4
+	cand.sawTcpPort = true;
+	cand.tcpPort = 4662;
+
+	KadEd2kSourceParams params;
+	return !KadMapSourceCandidateToEd2k(cand, params);
+}
+
+static bool test_map_multicast_ip_rejected()
+{
+	KadSourceCandidate cand{};
+	cand.sawSourceType = true;
+	cand.sourceType = KAD_SOURCE_TYPE_HIGHID;
+	cand.sawSourceIp = true;
+	cand.sourceIp = 0xE0000001u; // host-order synthetic 224.0.0.1
 	cand.sawTcpPort = true;
 	cand.tcpPort = 4662;
 
@@ -375,9 +448,12 @@ void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_classify_expired", test_classify_expired);
 	suite.add_test("kad_classify_mismatched_target", test_classify_mismatched_target);
 	suite.add_test("kad_map_valid_highid", test_map_valid_highid);
+	suite.add_test("kad_map_asymmetric_host_ip_to_ed2k", test_map_asymmetric_host_ip_to_ed2k);
+	suite.add_test("kad_map_highid_last_octet_zero", test_map_highid_last_octet_zero);
 	suite.add_test("kad_map_zero_port_rejected", test_map_zero_port_rejected);
 	suite.add_test("kad_map_missing_ip_rejected", test_map_missing_ip_rejected);
 	suite.add_test("kad_map_zero_octet_ip_rejected", test_map_zero_octet_ip_rejected);
+	suite.add_test("kad_map_multicast_ip_rejected", test_map_multicast_ip_rejected);
 	suite.add_test("kad_map_buddy_type_not_deliverable", test_map_buddy_type_not_deliverable);
 	suite.add_test("kad_map_type6_not_deliverable", test_map_type6_not_deliverable);
 	suite.add_test("kad_parse_valid_single_source", test_parse_valid_single_source);

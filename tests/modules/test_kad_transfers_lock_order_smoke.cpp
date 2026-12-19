@@ -324,7 +324,7 @@ static bool test_kad_source_candidate_failure_paths()
 		return false;
 
 	KadSourceCandidate zeroNet = cand;
-	zeroNet.sourceIp = 0x01020300;
+	zeroNet.sourceIp = 0x00020304; // host-order 0.2.3.4
 	if (KadMapSourceCandidateToEd2k(zeroNet, params))
 		return false;
 
