@@ -1,8 +1,26 @@
 MiniUPnPc
-Version 2.0
-April 2016
+Version 2.3.5	16 November 2026
+API version 21 (MINIUPNPC_API_VERSION)
 
 http://miniupnp.free.fr
 https://github.com/miniupnp/miniupnp
 
-Note: Update version in miniupnpcstrings.h
+Official release imported into Services/MiniUPnP for the shipped
+MiniUPnPc.dll (Envy MSVC project MiniUPnPc.vcxproj).
+
+Archive:
+  https://miniupnp.tuxfamily.org/files/miniupnpc-2.3.5.tar.gz
+  SHA-256: b9a1e57233216c5f62572de6d628e73e910f50cdb71e9c0eb89b169ce154d256
+  OpenPGP: good signature from key 751E9FF6944A3B36A5432216DB511043A31ACAAF
+  (miniupnp@free.fr), miniupnpc-2.3.5.tar.gz.sig
+
+Library sources (src/*.c, src/*.h) and public headers (include/*.h) are
+kept byte-identical to the upstream tarball, flattened into this
+directory. LICENSE is copied as License.txt and miniupnpc.def is the
+upstream export list. Test programs, upnpc and listdevices are not
+imported. miniupnpcmodule.c (Python binding) is kept for reference only
+and is not built.
+
+First-party files: dlldata.c, MiniUPnPc.rc, Resource.h, MiniUPnPc.vcxproj*,
+MiniUPnPc.vcproj, and miniupnpcstrings.h (generated upstream; update
+MINIUPNPC_VERSION_STRING there on each import).
