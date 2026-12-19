@@ -2272,7 +2272,7 @@ void CQueryHit::Serialize(CArchive& ar, int nVersion)	// MATCHLIST_SER_VERSION
 		ar << m_bPreview;
 		ar << m_sPreview;
 		ar << m_bCollection;
-		if (nVersion >= 2)
+		if (Ed2kSearchMetaArchiveHasFields(nVersion))
 		{
 			ar << m_bCompleteSourcesKnown;
 			ar << m_nCompleteSources;
@@ -2343,7 +2343,7 @@ void CQueryHit::Serialize(CArchive& ar, int nVersion)	// MATCHLIST_SER_VERSION
 		ar >> m_bPreview;
 		ar >> m_sPreview;
 		ar >> m_bCollection;
-		if (nVersion >= 2)
+		if (Ed2kSearchMetaArchiveHasFields(nVersion))
 		{
 			ar >> m_bCompleteSourcesKnown;
 			ar >> m_nCompleteSources;

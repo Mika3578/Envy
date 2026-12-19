@@ -74,6 +74,14 @@ inline bool Ed2kSearchWarnNoCompleteSources(bool bKnown, std::uint32_t nComplete
 	return bKnown && nComplete == 0 && bHasSize;
 }
 
+// Match-list version 2 added the search-result metadata fields.
+// Shareaza-era caches use version 1000 and do not contain them.
+// Version 1 is the previous Envy cache.
+inline bool Ed2kSearchMetaArchiveHasFields(int nVersion)
+{
+	return nVersion == 2;
+}
+
 // Merge policy for one ED2K hash: unknown stays unknown until a hit supplies
 // a count; later known counts replace a lower known count. Counts are not
 // summed, because CMatchFile already reports the maximum source count.

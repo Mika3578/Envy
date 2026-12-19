@@ -133,6 +133,14 @@ static bool test_duplicate_hash_keeps_highest_known_complete_count()
 	return bKnown && nCount == 4;
 }
 
+static bool test_legacy_match_cache_versions_omit_new_fields()
+{
+	return Ed2kSearchMetaArchiveHasFields(2) &&
+	       !Ed2kSearchMetaArchiveHasFields(1) &&
+	       !Ed2kSearchMetaArchiveHasFields(1000) &&
+	       !Ed2kSearchMetaArchiveHasFields(0);
+}
+
 static bool test_read_ed_packet_stores_validated_metadata()
 {
 	const std::string body = function_body(read_query_hit(), "void CQueryHit::ReadEDPacket(");
@@ -149,6 +157,13 @@ static bool test_read_ed_packet_stores_validated_metadata()
 	       body.find("//\t\tm_pXML->AddAttribute( L\"codec\", strCodec );") == std::string::npos;
 }
 
+static bool test_serialize_uses_version_2_only()
+{
+	const std::string content = read_query_hit();
+	return content.find("Ed2kSearchMetaArchiveHasFields(nVersion)") != std::string::npos &&
+	       content.find("nVersion >= 2") == std::string::npos;
+}
+
 void register_ed2k_search_result_meta_tests(TestSuite& suite)
 {
 	suite.add_test("ed2k_meta_complete_unknown", test_complete_sources_unknown_when_missing_or_wrong_type);
@@ -158,6 +173,8 @@ void register_ed2k_search_result_meta_tests(TestSuite& suite)
 	suite.add_test("ed2k_meta_last_seen", test_last_seen_complete_keeps_zero_and_timestamp);
 	suite.add_test("ed2k_meta_zero_complete_warn", test_zero_complete_sources_warn_only_after_size);
 	suite.add_test("ed2k_meta_merge_max_known", test_duplicate_hash_keeps_highest_known_complete_count);
+	suite.add_test("ed2k_meta_legacy_cache_versions", test_legacy_match_cache_versions_omit_new_fields);
+	suite.add_test("ed2k_meta_serialize_version_2", test_serialize_uses_version_2_only);
 	suite.add_test("ed2k_meta_production_wiring", test_read_ed_packet_stores_validated_metadata);
 }
 
