@@ -546,7 +546,7 @@ eMule/aMule interop. No Kad code changes in the SecureIdent safe-disable work.
 - Consolidate duplicate roadmap/status markdown into canonical set
 - [x] Document remote API implementation status endpoint-by-endpoint — 2026-09-19 audit (`docs/20_arch/AUDIT_REMOTE_API_2026-09.md`); OpenAPI remains `planned` until routes are served
 - Add long-running memory/regression test scenario
-- Archive legacy `.vcproj` files once migration is complete
+- [x] Remove legacy `.vcproj` and Intel `.icproj` project files (2026-12-15; every one had a `.vcxproj` sibling; PluginWizard templates kept)
 
 ## Decisions
 
