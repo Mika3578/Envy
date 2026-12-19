@@ -74,6 +74,7 @@ CKademlia::~CKademlia()
 bool CKademlia::Init()
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	if (m_bInitialized) return true;
 
 	// Generate our own Kad ID (use MyProfile GUID as base for now)
@@ -96,6 +97,7 @@ bool CKademlia::Init()
 	               m_ownId[0], m_ownId[1], m_ownId[2], m_ownId[3]);
 	theApp.Message(MSG_DEBUG, L"Kad2: TCP and UDP firewall checks started (state unknown)");
 
+	oHold.Release();
 	oLock.Unlock();
 	Bootstrap();
 
@@ -105,6 +107,7 @@ bool CKademlia::Init()
 void CKademlia::Stop()
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	if (!m_bInitialized) return;
 
 	m_bInitialized = false;
@@ -265,6 +268,7 @@ void CKademlia::OnTimer()
 	if (!m_bInitialized) return;
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	DWORD now = GetTickCount();
 	if (now - m_lastTimerCall < 5000) return; // Call at most every 5 seconds
 
@@ -327,6 +331,7 @@ void CKademlia::OnTimer()
 	KadIdCopy(refreshTarget, action.refreshTarget);
 	const bool doPing = action.ping;
 	const bool doRefresh = action.refresh;
+	oHold.Release();
 	oLock.Unlock();
 
 	if (doPing)
@@ -360,6 +365,7 @@ BOOL CKademlia::OnPacket(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 	}
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 
 	// Route packet based on opcode. Keep in sync with KadUdpOpcodeDispositionOf.
 	switch (pPacket->m_nType)
@@ -405,8 +411,17 @@ BOOL CKademlia::OnPacket(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 		return TRUE;
 
 	case KADEMLIA2_SEARCH_RES:
-		OnSearchResponse(pHost, pPacket);
+	{
+		// Copy candidates while the Kad section is held, then release it
+		// before taking Transfers.m_pSection. The transfers thread holds
+		// Transfers first and then takes m_pKadSection via SearchSource.
+		std::vector<KadPendingSourceDelivery> pending;
+		ProcessSearchResponseDelivery(pHost, pPacket, pending);
+		oHold.Release();
+		oLock.Unlock();
+		OnSearchResponse(pending);
 		return TRUE;
+	}
 
 	case KADEMLIA2_FIREWALLED_REQ:
 		OnFirewalledRequest(pHost, pPacket, false);
@@ -860,12 +875,14 @@ bool CKademlia::UpdateContact(const KadContact& contact, KadContactSource source
 	upd.allowLan = allowLan;
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	return m_routingTable.AddContact(contact, upd);
 }
 
 void CKademlia::MarkContactVerified(const KadId& id)
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	m_routingTable.MarkContactVerified(id, KadNowMs());
 }
 
@@ -1066,6 +1083,10 @@ void CKademlia::CleanupRateLimitMap()
 // Request tracking implementation
 DWORD CKademlia::AddOutstandingRequest(KadRequestType type, const SOCKADDR_IN& targetAddr)
 {
+	// Recursive for the owner, so callers that already hold m_pKadSection stay correct.
+	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
+
 	// Simple request ID generation - use a counter for now
 	static DWORD nextRequestId = 1;
 	DWORD requestId = nextRequestId++;
@@ -1094,6 +1115,8 @@ DWORD CKademlia::AddOutstandingRequest(KadRequestType type, const SOCKADDR_IN& t
 
 DWORD CKademlia::AddOutstandingRequest(KadRequestType type, const SOCKADDR_IN& targetAddr, const KadId& kadTarget)
 {
+	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	DWORD requestId = AddOutstandingRequest(type, targetAddr);
 	auto it = m_outstandingRequests.find(requestId);
 	if (it != m_outstandingRequests.end())
@@ -1116,6 +1139,8 @@ bool CKademlia::IsRequestOutstanding(DWORD requestId, KadRequestType expectedTyp
 
 bool CKademlia::MatchOutstandingRequest(DWORD requestId, KadRequestType expectedType, const SOCKADDR_IN& fromAddr, const unsigned char* targetId)
 {
+	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	(void)requestId;
 	auto it = m_outstandingRequests.begin();
 	while (it != m_outstandingRequests.end())
@@ -1143,11 +1168,15 @@ bool CKademlia::MatchOutstandingRequest(DWORD requestId, KadRequestType expected
 
 void CKademlia::RemoveOutstandingRequest(DWORD requestId)
 {
+	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	m_outstandingRequests.erase(requestId);
 }
 
 void CKademlia::CleanupExpiredRequests()
 {
+	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	DWORD now = GetTickCount();
 	auto it = m_outstandingRequests.begin();
 
@@ -1341,9 +1370,12 @@ void CKademlia::OnSearchSourceRequest(const SOCKADDR_IN* pHost, CEDPacket* pPack
 	pResponse->Release();
 }
 
-void CKademlia::OnSearchResponse(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
+void CKademlia::OnSearchResponse(const std::vector<KadPendingSourceDelivery>& pending)
 {
-	ProcessSearchResponseDelivery(pHost, pPacket);
+	// Delivery takes Transfers.m_pSection. OnPacket releases the Kad section
+	// before calling here; Datagrams/CEDPacket do not hold that section.
+	for (size_t i = 0; i < pending.size(); ++i)
+		DeliverSourceCandidate(pending[i].fileHash, pending[i].cand);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -1355,6 +1387,7 @@ void CKademlia::SearchKeyword(const KadId& keywordHash)
 		return;
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	std::vector<KadContact> closest;
 	m_routingTable.FindClosestContacts(keywordHash, closest, KAD_K);
 
@@ -1383,6 +1416,7 @@ void CKademlia::SearchSource(const KadId& fileHash, QWORD nFileSize)
 		return;
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	std::vector<KadContact> closest;
 	m_routingTable.FindClosestContacts(fileHash, closest, KAD_K);
 
@@ -1453,6 +1487,24 @@ void CKademlia::SendSearchSourceRequest(const KadContact& contact, const KadId& 
 
 void CKademlia::DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCandidate& cand)
 {
+	if (!KadFileHashAcceptable(pFileHash, KAD_ID_SIZE))
+		return;
+	if (!KadSourceDeliveryAllowed(KadSectionHeldByThisThread()))
+	{
+		// No Datagrams/CEDPacket caller holds m_pKadSection before OnPacket.
+		// Holding it here means a handler forgot to release before delivery.
+		// unsigned (not DWORD): KadShouldLogSourceDeliveryDrop takes unsigned&;
+		// on MSVC DWORD is unsigned long and will not bind to unsigned&.
+		static unsigned s_tLastDropLog = 0;
+		if (KadShouldLogSourceDeliveryDrop(true, GetTickCount(), s_tLastDropLog))
+		{
+			theApp.Message(MSG_DEBUG,
+			               L"Kad2: Dropped SEARCH_RES source delivery while m_pKadSection held");
+		}
+		ASSERT(!KadSectionHeldByThisThread());
+		return;
+	}
+
 	KadEd2kSourceParams params;
 	if (!KadMapSourceCandidateToEd2k(cand, params) || !params.deliverable)
 		return;
@@ -1485,12 +1537,16 @@ void CKademlia::DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCan
 	    oGUID);
 }
 
-void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
+void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket,
+                                              std::vector<KadPendingSourceDelivery>& pending)
 {
 	// KADEMLIA2_SEARCH_RES (eMule/aMule):
 	//   <SenderID 16><TargetID 16><Count 2>
 	//   [ <AnswerID 16><TagCount 1><ED2K tags...> ] * Count
 	// Kind comes from outstanding search context, not from tags alone.
+	if (!pHost || !pPacket)
+		return;
+
 	const DWORD nRemaining = pPacket->GetRemaining();
 	if (nRemaining < KAD_SEARCH_RES_MIN_HEADER)
 		return;
@@ -1556,7 +1612,12 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 		return;
 
 	for (const auto& cand : entries)
-		DeliverSourceCandidate(targetId, cand);
+	{
+		KadPendingSourceDelivery item;
+		memcpy(item.fileHash, targetId, KAD_ID_SIZE);
+		item.cand = cand;
+		pending.push_back(item);
+	}
 }
 
 void CKademlia::OnTcpFirewallCheckAck(const SOCKADDR_IN* pHost)
@@ -1888,6 +1949,7 @@ void CKademlia::OnFirewallCheckUdpRequest(const BYTE* pPayload, size_t nLen, con
 
 	const DWORD ipHost = ntohl(pHost->sin_addr.s_addr);
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	// Biased-result rule (eMule ProcessFirewallCheckUDPRequest): when we
 	// already know the requester from transfers/chat or the routing zone,
 	// the probe result would be pre-biased, so mark errorcode 1.
@@ -2004,6 +2066,7 @@ void CKademlia::QueryNextUdpFirewallClient(DWORD now)
 bool CKademlia::TakePendingUdpFwDial(KadUdpFwDial& out)
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	if (!m_udpFirewall.IsRunning())
 	{
 		ClearPendingUdpFwDials();
@@ -2019,12 +2082,14 @@ bool CKademlia::TakePendingUdpFwDial(KadUdpFwDial& out)
 void CKademlia::CancelUdpFirewallCheckProbe(DWORD ipHost)
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	m_udpFirewall.CancelProbeRequest(ipHost);
 }
 
 void CKademlia::OnUdpFirewallCheckClientClosed(DWORD ipHost, DWORD probeRound)
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	if (!m_bInitialized)
 		return;
 	const KadUdpFwResultStatus st = m_udpFirewall.OnProbeClientClosed(ipHost, probeRound, GetTickCount());
@@ -2038,6 +2103,7 @@ void CKademlia::OnUdpFirewallCheckClientClosed(DWORD ipHost, DWORD probeRound)
 bool CKademlia::HasKadContactIp(DWORD ipHost)
 {
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	return RoutingZoneHasIp(ipHost);
 }
 
