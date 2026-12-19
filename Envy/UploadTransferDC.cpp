@@ -439,7 +439,7 @@ BOOL CUploadTransferDC::RequestFile(CLibraryFile* pFile, QWORD nOffset, QWORD nL
 	int nPosition = UploadQueues.GetPosition(this, TRUE, &nQueueState);
 	if (nPosition < 0 && QueuePositionAllowsEnqueue(nQueueState) && UploadQueues.Enqueue(this))
 	{
-		nPosition = UploadQueues.GetPosition( this, TRUE, &nQueueState );
+		nPosition = UploadQueues.GetPosition(this, TRUE, &nQueueState);
 	}
 
 	if ( nPosition == 0 )
@@ -466,10 +466,10 @@ BOOL CUploadTransferDC::RequestFile(CLibraryFile* pFile, QWORD nOffset, QWORD nL
 
 		return TRUE;
 	}
-	else if ( QueuePositionKeepsSeatOnContention( nQueueState, m_pQueue != NULL ) )
+	else if (QueuePositionKeepsSeatOnContention(nQueueState, m_pQueue != NULL))
 	{
 		// Keep the seated client. Ranking retries on the next pass.
-		StartSending( upsPreQueue );
+		StartSending(upsPreQueue);
 		m_tRankingCheck = GetTickCount();
 		return TRUE;
 	}

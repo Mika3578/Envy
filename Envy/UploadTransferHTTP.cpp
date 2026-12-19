@@ -935,7 +935,7 @@ BOOL CUploadTransferHTTP::QueueRequest()
 			ASSERT( m_pQueue != NULL );
 			ASSERT( m_pQueue->CanAccept( m_nProtocol, m_sName, m_nSize, ( m_bFilePartial ? CUploadQueue::ulqPartial : CUploadQueue::ulqLibrary ), m_sFileTags ) );
 
-			nPosition = UploadQueues.GetPosition( this, TRUE, &nQueueState );
+			nPosition = UploadQueues.GetPosition(this, TRUE, &nQueueState);
 			if ( nPosition == 0 )
 			{
 				// Queued, and ready to send
@@ -945,7 +945,7 @@ BOOL CUploadTransferHTTP::QueueRequest()
 			{
 				// Queued, but must wait
 			}
-			else if ( QueuePositionKeepsSeatOnContention( nQueueState, m_pQueue != NULL ) )
+			else if (QueuePositionKeepsSeatOnContention(nQueueState, m_pQueue != NULL))
 			{
 				// Enqueue succeeded; a busy re-read must not dequeue the seat.
 			}
@@ -975,7 +975,7 @@ BOOL CUploadTransferHTTP::QueueRequest()
 		SendDefaultHeaders();
 		SendFileHeaders();
 
-		m_nReaskMultiplier = UploadQueueHttpReaskMultiplier( nPosition );
+		m_nReaskMultiplier = UploadQueueHttpReaskMultiplier(nPosition);
 		DWORD nTimeScale = 1000 / m_nReaskMultiplier;
 
 		CSingleLock pLock( &UploadQueues.m_pSection, TRUE );
