@@ -143,14 +143,31 @@ static bool test_gateway_rejects_zero_nexthop()
 
 static bool test_igd_result_matrix()
 {
-	return ! MiniUPnPIgdResultAllowsWanCommands( 0 )
-		&& MiniUPnPIgdResultAllowsWanCommands( 1 )
-		&& MiniUPnPIgdResultAllowsWanCommands( 2 )
-		&& ! MiniUPnPIgdResultAllowsWanCommands( 3 )
-		&& MiniUPnPIgdResultMeansNoUsableIgd( 0 )
-		&& MiniUPnPIgdResultMeansNoUsableIgd( 3 )
-		&& MiniUPnPIgdResultOwnsUrls( 3 )
-		&& ! MiniUPnPIgdResultOwnsUrls( 0 );
+	// MiniUPnPc API 18+: 0 none, 1 connected, 2 connected with reserved WAN
+	// address, 3 not connected, 4 UPnP device that is not an IGD.
+	struct Row
+	{
+		int nResult;
+		bool bWan;
+		bool bNoIgd;
+		bool bOwnsUrls;
+	};
+	static const Row kRows[] = {
+		{ -1, false, false, false },
+		{ 0, false, true, false },
+		{ 1, true, false, true },
+		{ 2, true, false, true },
+		{ 3, true, false, true },
+		{ 4, false, true, true },
+	};
+	for (const Row& oRow : kRows)
+	{
+		if (MiniUPnPIgdResultAllowsWanCommands(oRow.nResult) != oRow.bWan
+			|| MiniUPnPIgdResultMeansNoUsableIgd(oRow.nResult) != oRow.bNoIgd
+			|| MiniUPnPIgdResultOwnsUrls(oRow.nResult) != oRow.bOwnsUrls)
+			return false;
+	}
+	return true;
 }
 
 static bool test_explicit_igd_st_accepted()
