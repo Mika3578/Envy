@@ -26,6 +26,8 @@
 #include "EDSourcePacketValidate.h"
 #include "PacketLengthValidate.h"
 #include "SecureIdentPolicy.h"
+#include "Ed2kSecureIdent.h"
+#include "SecureRandom.h"
 #include "Ed2kHelloCapabilities.h"
 #include "Ed2kLowIdCallback.h"
 #include "Ed2kMuleInfoWire.h"
@@ -67,25 +69,69 @@ static char THIS_FILE[] = __FILE__;
 
 
 //////////////////////////////////////////////////////////////////////
-// CEDClient SecureID authentication
+// CEDClient SecureIdent
 //
-// Safe disable (#75): Envy does not implement eMule RSA SecureIdent yet.
-// Do not advertise the capability, do not send fake MD5 challenges/responses,
-// and never mark a peer verified. Inbound SecureIdent packets are ignored
-// without dropping the ED2K connection — SecureIdent is not required for
-// Hello, sources, or file transfer.
+// RSA-384 / SHA-1 / PKCS#1 v1.5, matching eMule and aMule. Hello still
+// advertises 0 until live interop (#160), so Envy does not start a challenge.
+// Inbound packets are answered when a peer starts the exchange. Failure never
+// drops the ED2K connection and never blocks transfer.
+
+DWORD CEDClient::SecureIdentLocalId() const
+{
+	CEDNeighbour* pServer = NULL;
+	CSingleLock oLock(&Network.m_pSection);
+	if (oLock.Lock(500))
+		pServer = Neighbours.GetDonkeyServer();
+	if (pServer)
+		return pServer->m_nClientID;
+	return Network.m_pHost.sin_addr.s_addr;
+}
+
+BOOL CEDClient::SecureIdentPeerHasIPv4() const
+{
+	return m_pHost.sin_addr.s_addr != 0;
+}
 
 void CEDClient::GenerateSecureIdent()
 {
-	// Reserved for future eMule RSA SecureIdent challenge generation.
 	memset(m_nSecureIdent, 0, sizeof(m_nSecureIdent));
-	m_nSecureIdentState = ED2K_SECUREIDENT_STATE_NONE;
+	if (m_nSecureIdentChallengeFor != 0)
+		return;
+
+	DWORD nChallenge = 0;
+	if (!SecureRandomFill(reinterpret_cast<BYTE*>(&nChallenge), sizeof(nChallenge)))
+		return;
+	if (nChallenge == 0)
+		nChallenge = 1;
+	m_nSecureIdentChallengeFor = nChallenge;
+	m_nSecureIdentState = ED2K_SECUREIDENT_STATE_CHALLENGING;
 }
 
 BOOL CEDClient::SendSecureIdentChallenge()
 {
-	// Do not emit SecureIdent challenges until RSA verification exists.
-	return FALSE;
+	// Do not start SecureIdent while Hello advertises 0.
+	if (Ed2kSecureIdentAdvertisedVersion() == 0 || !m_bEmSecureID)
+		return FALSE;
+	if (!Ed2kSecureIdentEnsureLocalKey(Settings.General.DataPath))
+		return FALSE;
+	if (m_nSecureIdentState == ED2K_SECUREIDENT_STATE_VERIFIED)
+		return TRUE;
+
+	GenerateSecureIdent();
+	if (m_nSecureIdentChallengeFor == 0)
+		return FALSE;
+
+	const BYTE nState = m_nSecureIdentPeerKeyLen == 0
+	                        ? ED2K_SECUREIDENT_STATE_KEY_AND_SIGNATURE_NEEDED
+	                        : ED2K_SECUREIDENT_STATE_SIGNATURE_NEEDED;
+
+	CEDPacket* pPacket = CEDPacket::New(ED2K_C2C_SECIDENTSTATE, ED2K_PROTOCOL_EMULE);
+	if (!pPacket)
+		return FALSE;
+	pPacket->WriteByte(nState);
+	pPacket->WriteLongLE(m_nSecureIdentChallengeFor);
+	Send(pPacket);
+	return TRUE;
 }
 
 BOOL CEDClient::ProcessSecureIdentChallenge(CEDPacket* pPacket)
@@ -93,23 +139,136 @@ BOOL CEDClient::ProcessSecureIdentChallenge(CEDPacket* pPacket)
 	if ( ! pPacket )
 		return FALSE;
 
-	// Ignore inbound challenges (any length). Do not answer with the old
-	// MD5 payload and do not mark the peer verified. Keep the connection.
-	m_nSecureIdentState = Ed2kSecureIdentStateAfterRejectedResponse();
+	const DWORD nRemaining = pPacket->GetRemaining();
+	if (nRemaining == 0 || nRemaining > 250)
+		return TRUE;
+
+	BYTE payload[250];
+	pPacket->Read(payload, (int)nRemaining);
+
+	BYTE nState = 0;
+	DWORD nChallenge = 0;
+	if (!Ed2kSecureIdentParseState(payload, nRemaining, nState, nChallenge))
+		return TRUE;
+
+	m_nSecureIdentPeerState = nState;
+	m_nSecureIdentChallengeFrom = nChallenge;
+	if (nState == ED2K_SECUREIDENT_STATE_UNAVAILABLE)
+		return TRUE;
+
+	if (!Ed2kSecureIdentEnsureLocalKey(Settings.General.DataPath))
+		return TRUE;
+
+	if (nState == ED2K_SECUREIDENT_STATE_KEY_AND_SIGNATURE_NEEDED)
+		SendSecureIdentPublicKey();
+	if (nState == ED2K_SECUREIDENT_STATE_SIGNATURE_NEEDED ||
+	    nState == ED2K_SECUREIDENT_STATE_KEY_AND_SIGNATURE_NEEDED)
+		SendSecureIdentResponse();
 	return TRUE;
 }
 
 void CEDClient::GenerateSecureIdentResponse()
 {
-	// Reserved for future RSA signature response generation.
 	memset(m_nSecureIdent, 0, sizeof(m_nSecureIdent));
-	m_nSecureIdentState = ED2K_SECUREIDENT_STATE_NONE;
+}
+
+BOOL CEDClient::SendSecureIdentPublicKey()
+{
+	const Ed2kSecureIdentKey* pKey = Ed2kSecureIdentLocalKey();
+	if (!pKey || pKey->publicKeyLen == 0)
+		return FALSE;
+
+	CEDPacket* pPacket = CEDPacket::New(ED2K_C2C_PUBLICKEY, ED2K_PROTOCOL_EMULE);
+	if (!pPacket)
+		return FALSE;
+	pPacket->WriteByte(pKey->publicKeyLen);
+	pPacket->Write(pKey->publicKey, pKey->publicKeyLen);
+	Send(pPacket);
+	return TRUE;
 }
 
 BOOL CEDClient::SendSecureIdentResponse()
 {
-	// Do not emit SecureIdent signatures until RSA signing exists.
-	return FALSE;
+	if (m_nSecureIdentChallengeFrom == 0 || m_nSecureIdentPeerKeyLen == 0)
+		return FALSE;
+
+	const Ed2kSecureIdentKey* pKey = Ed2kSecureIdentLocalKey();
+	if (!pKey)
+		return FALSE;
+
+	const bool bUseV2 = Ed2kSecureIdentUseV2((BYTE)m_bEmSecureID, SecureIdentPeerHasIPv4() != FALSE);
+	BYTE nKind = 0;
+	DWORD nChallengeIp = 0;
+	if (bUseV2)
+	{
+		const DWORD nLocalId = SecureIdentLocalId();
+		if (nLocalId == 0 || CEDPacket::IsLowID(nLocalId))
+		{
+			nChallengeIp = m_pHost.sin_addr.s_addr;
+			nKind = ED2K_SECUREIDENT_CIP_REMOTE;
+		}
+		else
+		{
+			nChallengeIp = nLocalId;
+			nKind = ED2K_SECUREIDENT_CIP_LOCAL;
+		}
+	}
+
+	BYTE message[128];
+	size_t nMessage = 0;
+	if (!Ed2kSecureIdentBuildSignedMessage(
+	        m_anSecureIdentPeerKey, m_nSecureIdentPeerKeyLen,
+	        m_nSecureIdentChallengeFrom, nKind, nChallengeIp,
+	        message, sizeof(message), nMessage))
+		return FALSE;
+
+	BYTE signature[ED2K_SECUREIDENT_MAX_SIGNATURE];
+	size_t nSignature = sizeof(signature);
+	if (!Ed2kSecureIdentSign(*pKey, message, nMessage, signature, nSignature) || nSignature > 255)
+		return FALSE;
+
+	CEDPacket* pPacket = CEDPacket::New(ED2K_C2C_SIGNATURE, ED2K_PROTOCOL_EMULE);
+	if (!pPacket)
+		return FALSE;
+	pPacket->WriteByte((BYTE)nSignature);
+	pPacket->Write(signature, (DWORD)nSignature);
+	if (bUseV2)
+		pPacket->WriteByte(nKind);
+	Send(pPacket);
+
+	if (m_nSecureIdentState != ED2K_SECUREIDENT_STATE_VERIFIED)
+		m_nSecureIdentState = ED2K_SECUREIDENT_STATE_RESPONDING;
+	return TRUE;
+}
+
+BOOL CEDClient::ProcessSecureIdentPublicKey(CEDPacket* pPacket)
+{
+	if (!pPacket)
+		return FALSE;
+
+	const DWORD nRemaining = pPacket->GetRemaining();
+	if (nRemaining == 0 || nRemaining > 250)
+		return TRUE;
+
+	BYTE payload[250];
+	pPacket->Read(payload, (int)nRemaining);
+
+	const BYTE* pKey = NULL;
+	BYTE nKeyLen = 0;
+	if (!Ed2kSecureIdentParsePublicKeyPacket(payload, nRemaining, pKey, nKeyLen))
+		return TRUE;
+
+	// Keep the first accepted key for this connection.
+	if (m_nSecureIdentPeerKeyLen == 0)
+	{
+		memcpy(m_anSecureIdentPeerKey, pKey, nKeyLen);
+		m_nSecureIdentPeerKeyLen = nKeyLen;
+	}
+
+	if (m_nSecureIdentPeerState == ED2K_SECUREIDENT_STATE_SIGNATURE_NEEDED ||
+	    m_nSecureIdentChallengeFrom != 0)
+		SendSecureIdentResponse();
+	return TRUE;
 }
 
 BOOL CEDClient::ProcessSecureIdentResponse(CEDPacket* pPacket)
@@ -117,25 +276,75 @@ BOOL CEDClient::ProcessSecureIdentResponse(CEDPacket* pPacket)
 	if ( ! pPacket )
 		return FALSE;
 
-	// Consume whatever payload is present without accepting identity.
 	const DWORD nRemaining = pPacket->GetRemaining();
-	if ( nRemaining > 0 )
+	if (nRemaining == 0 || nRemaining > 250)
+		return TRUE;
+
+	BYTE payload[250];
+	pPacket->Read(payload, (int)nRemaining);
+
+	const bool bPeerV2 = (m_bEmSecureID & 2) != 0;
+	const BYTE* pSignature = NULL;
+	BYTE nSignatureLen = 0;
+	BYTE nKind = 0;
+	if (!Ed2kSecureIdentParseSignaturePacket(payload, nRemaining, bPeerV2, pSignature, nSignatureLen, nKind))
+		return TRUE;
+
+	const DWORD nPeerIp = m_pHost.sin_addr.s_addr;
+	if (m_bSecureIdentSignatureSeen && m_nSecureIdentSeenIp == nPeerIp)
+		return TRUE;
+
+	if (m_nSecureIdentPeerKeyLen == 0 || m_nSecureIdentChallengeFor == 0)
+		return TRUE;
+
+	const Ed2kSecureIdentKey* pLocal = Ed2kSecureIdentLocalKey();
+	if (!pLocal)
 	{
-		const DWORD nTake = min( nRemaining, (DWORD)512 );
-		BYTE scratch[512];
-		pPacket->Read( scratch, (int)nTake );
+		if (!Ed2kSecureIdentEnsureLocalKey(Settings.General.DataPath))
+			return TRUE;
+		pLocal = Ed2kSecureIdentLocalKey();
+		if (!pLocal)
+			return TRUE;
 	}
 
-	m_nSecureIdentState = Ed2kSecureIdentStateAfterRejectedResponse();
-	// Keep ED2K connectivity; SecureIdent failure must not drop the peer.
+	DWORD nChallengeIp = 0;
+	if (nKind == ED2K_SECUREIDENT_CIP_LOCAL)
+		nChallengeIp = nPeerIp;
+	else if (nKind == ED2K_SECUREIDENT_CIP_REMOTE)
+	{
+		nChallengeIp = m_nObservedPublicIp;
+		if (nChallengeIp == 0)
+		{
+			const DWORD nLocalId = SecureIdentLocalId();
+			nChallengeIp = (nLocalId != 0 && !CEDPacket::IsLowID(nLocalId))
+			                   ? nLocalId
+			                   : Network.m_pHost.sin_addr.s_addr;
+		}
+	}
+	else if (nKind != 0)
+		return TRUE;
+
+	BYTE message[128];
+	size_t nMessage = 0;
+	const bool bBuilt = Ed2kSecureIdentBuildSignedMessage(
+	    pLocal->publicKey, pLocal->publicKeyLen,
+	    m_nSecureIdentChallengeFor, nKind, nChallengeIp,
+	    message, sizeof(message), nMessage);
+	const bool bOk = bBuilt && Ed2kSecureIdentVerify(
+	                               m_anSecureIdentPeerKey, m_nSecureIdentPeerKeyLen,
+	                               message, nMessage, pSignature, nSignatureLen);
+
+	m_bSecureIdentSignatureSeen = TRUE;
+	m_nSecureIdentSeenIp = nPeerIp;
+	if (bOk)
+		m_nSecureIdentState = ED2K_SECUREIDENT_STATE_VERIFIED;
 	return TRUE;
 }
 
 BOOL CEDClient::VerifySecureIdentResponse(const BYTE* response) const
 {
-	// Historical MD5/non-zero acceptance removed. Real eMule SecureIdent
-	// requires verifying an RSA signature over the challenge with the peer's
-	// published public key — not implemented yet.
+	// Legacy 6-byte payloads never prove identity. RSA verification is
+	// ProcessSecureIdentResponse.
 	const DWORD nLength = response ? 6u : 0u;
 	return Ed2kSecureIdentAcceptResponse( response, nLength );
 }
@@ -422,7 +631,7 @@ CEDClient::CEDClient()
     , m_bEmUnicode(FALSE)
     , m_bEmUDPVersion(FALSE)
     , m_bEmDeflate(FALSE)
-    , m_bEmSecureID(FALSE) // Do not claim SecureIdent locally (#75); peer nibble still parsed
+    , m_bEmSecureID(FALSE) // Peer FeatureVersions nibble; local Hello stays 0
     , m_bEmSources(FALSE)
     , m_bEmRequest(FALSE)
     , m_bEmComments(FALSE)
@@ -442,6 +651,12 @@ CEDClient::CEDClient()
 
     // SecureID state
     , m_nSecureIdentState(ED2K_SECUREIDENT_STATE_NONE)
+    , m_nSecureIdentPeerKeyLen(0)
+    , m_nSecureIdentChallengeFor(0)
+    , m_nSecureIdentChallengeFrom(0)
+    , m_nSecureIdentPeerState(0)
+    , m_nSecureIdentSeenIp(0)
+    , m_bSecureIdentSignatureSeen(FALSE)
 
     // Misc stuff
     , m_pDownloadTransfer(NULL)
@@ -468,6 +683,8 @@ CEDClient::CEDClient()
 {
 	m_mInput.pLimit  = &Settings.Bandwidth.Request;
 	m_mOutput.pLimit = &Settings.Bandwidth.Request;
+
+	memset(m_anSecureIdentPeerKey, 0, sizeof(m_anSecureIdentPeerKey));
 
 	EDClients.Add( this );
 }
@@ -649,8 +866,8 @@ void CEDClient::CopyCapabilities(CEDClient* pClient)
 	if ( ! m_bEmDeflate )			m_bEmDeflate = pClient->m_bEmDeflate;
 	if ( ! m_bEmSecureID )			m_bEmSecureID = pClient->m_bEmSecureID;
 
-	// Do not start SecureIdent challenges: RSA verification is not implemented
-	// (#75). Peer capability bits are still copied for diagnostics only.
+	// Peer SecureIdent bits are copied for the RSA handlers. Challenges start
+	// only when Hello advertisement is non-zero.
 	if ( ! m_bEmSources )			m_bEmSources = pClient->m_bEmSources;
 	if ( ! m_bEmRequest )			m_bEmRequest = pClient->m_bEmRequest;
 	if ( ! m_bEmComments )			m_bEmComments = pClient->m_bEmComments;
@@ -1379,7 +1596,11 @@ BOOL CEDClient::OnPacket(CEDPacket* pPacket)
 
 		// CryptLayer handshake
 		case ED2K_C2C_PUBLICKEY:
-			return ProcessCryptLayerHandshake( pPacket );
+			// SecureIdent and the unfinished CryptLayer share this opcode.
+			// CryptLayer owns the packet only while its handshake is active.
+			if (m_nCryptLayerState != 0 || m_bCryptLayerActive)
+				return ProcessCryptLayerHandshake(pPacket);
+			return ProcessSecureIdentPublicKey(pPacket);
 		case ED2K_C2C_ANSWERCryptLayer:
 			return ProcessCryptLayerHandshake( pPacket );
 
@@ -1496,15 +1717,15 @@ void CEDClient::SendHello(BYTE nType)
 	// 4 - Feature Versions 1 (advertise only implemented capabilities — #87)
 	BYTE nExtendedRequests = (BYTE)min ( Settings.eDonkey.ExtendedRequest, (DWORD)ED2K_VERSION_EXTENDEDREQUEST );
 	DWORD nOpt1 = Ed2kPackFeatureVersions1(
-		Ed2kAichAdvertisedVersion(),			// 0: no C2C AICH handlers yet
-		TRUE,									// Unicode
-		ED2K_VERSION_UDP,
-		ED2K_VERSION_COMPRESSION,
-		Ed2kSecureIdentAdvertisedVersion(),		// 0: RSA SecureIdent not implemented
-		ED2K_VERSION_SOURCEEXCHANGE,
-		nExtendedRequests,
-		ED2K_VERSION_COMMENTS,
-		Settings.Uploads.SharePreviews ? TRUE : FALSE );
+	    Ed2kAichAdvertisedVersion(), // 0: no C2C AICH handlers yet
+	    TRUE,                        // Unicode
+	    ED2K_VERSION_UDP,
+	    ED2K_VERSION_COMPRESSION,
+	    Ed2kSecureIdentAdvertisedVersion(), // 0 until live SecureIdent interop
+	    ED2K_VERSION_SOURCEEXCHANGE,
+	    nExtendedRequests,
+	    ED2K_VERSION_COMMENTS,
+	    Settings.Uploads.SharePreviews ? TRUE : FALSE);
 	CEDTag( ED2K_CT_FEATUREVERSIONS, nOpt1 ).Write( pPacket );
 
 	// 5 - Feature Versions 2
@@ -1847,6 +2068,10 @@ BOOL CEDClient::OnEmuleInfo(CEDPacket* pPacket)
 
 	// Get client name/version
 	DetermineUserAgent();
+
+	// aMule starts SecureIdent after both info packets. Advertisement 0 makes
+	// SendSecureIdentChallenge a no-op, so this does not change the wire yet.
+	SendSecureIdentChallenge();
 
 	return TRUE;
 }

@@ -589,9 +589,8 @@ public:
 // Historical AICH version constant. Hello advertisement uses
 // Ed2kAichAdvertisedVersion() (currently 0 — no C2C AICH handlers).
 #define ED2K_VERSION_AICH			0x01
-// Advertise 0 until eMule-compatible RSA SecureIdent verification exists (#75).
-// Claiming 0x03 previously implied working SecureIdent while Envy only ran a
-// non-cryptographic MD5/non-zero check that could mark peers as verified.
+// Advertise 0 until live SecureIdent interop (#539, #160). RSA handlers exist,
+// but Hello must not claim the capability before that evidence.
 #define ED2K_VERSION_SECUREID		0x00
 
 #define ED2K_DEFAULT_MULTICAST_ADDRESS	"224.0.0.1"

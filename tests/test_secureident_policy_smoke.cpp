@@ -37,8 +37,7 @@ static void LegacyMd5SecureIdentPrefix(DWORD nClientID, const BYTE challenge[6],
 
 static bool test_secureident_null_response_rejected()
 {
-	return Ed2kSecureIdentAcceptResponse(nullptr, 0) == FALSE
-		&& Ed2kSecureIdentIsVerifiedState(ED2K_SECUREIDENT_STATE_VERIFIED) == FALSE;
+	return Ed2kSecureIdentAcceptResponse(nullptr, 0) == FALSE && Ed2kSecureIdentIsVerifiedState(ED2K_SECUREIDENT_STATE_VERIFIED) == TRUE;
 }
 
 static bool test_secureident_empty_response_rejected()
@@ -82,19 +81,13 @@ static bool test_secureident_legacy_md5_response_rejected()
 static bool test_secureident_state_after_reject_not_verified()
 {
 	const DWORD nState = Ed2kSecureIdentStateAfterRejectedResponse();
-	return nState == ED2K_SECUREIDENT_STATE_NONE
-		&& Ed2kSecureIdentIsVerifiedState(nState) == FALSE
-		&& Ed2kSecureIdentIsVerifiedState(ED2K_SECUREIDENT_STATE_VERIFIED) == FALSE
-		&& Ed2kSecureIdentIsVerifiedState(1) == FALSE
-		&& Ed2kSecureIdentIsVerifiedState(2) == FALSE
-		&& Ed2kSecureIdentIsVerifiedState(3) == FALSE;
+	return nState == ED2K_SECUREIDENT_STATE_NONE && Ed2kSecureIdentIsVerifiedState(nState) == FALSE && Ed2kSecureIdentIsVerifiedState(ED2K_SECUREIDENT_STATE_VERIFIED) == TRUE && Ed2kSecureIdentIsVerifiedState(1) == FALSE && Ed2kSecureIdentIsVerifiedState(2) == FALSE;
 }
 
 static bool test_secureident_not_advertised()
 {
 	// Must stay in sync with ED2K_VERSION_SECUREID in EDPacket.h (= 0).
-	return Ed2kSecureIdentAdvertisedVersion() == 0
-		&& Ed2kSecureIdentIsImplemented() == FALSE;
+	return Ed2kSecureIdentAdvertisedVersion() == 0 && Ed2kSecureIdentIsImplemented() == TRUE;
 }
 
 static bool test_ed2k_transfer_without_secureident()

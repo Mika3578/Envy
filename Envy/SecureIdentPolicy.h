@@ -4,9 +4,9 @@
 // Pure ED2K/eMule SecureIdent policy helpers (no network / MFC).
 // Shared by CEDClient and EnvyTests smoke tests.
 //
-// Issue #75: Envy's historical MD5/non-zero SecureIdent path was not eMule-
-// compatible RSA verification. Until real RSA SecureIdent exists, Envy must
-// not advertise SecureIdent support and must never treat a peer as verified.
+// RSA SecureIdent handlers exist (#539). Hello advertisement stays 0 until
+// live Envy ↔ eMule/aMule interop (#160). Legacy MD5/non-zero payloads are
+// never accepted as proof of identity (#75).
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
 //
@@ -16,33 +16,28 @@
 #include <windows.h>
 
 // Local SecureIdent session states used by CEDClient.
-// State 3 historically meant both "response sent" and "verified"; that
-// overload is retired. Verified is reserved for a future RSA success path.
 enum
 {
 	ED2K_SECUREIDENT_STATE_NONE = 0,
-	ED2K_SECUREIDENT_STATE_CHALLENGING = 1,	// legacy / unused until RSA
-	ED2K_SECUREIDENT_STATE_RESPONDING = 2,	// legacy / unused until RSA
-	ED2K_SECUREIDENT_STATE_VERIFIED = 3		// only after real RSA verify
+	ED2K_SECUREIDENT_STATE_CHALLENGING = 1,
+	ED2K_SECUREIDENT_STATE_RESPONDING = 2,
+	ED2K_SECUREIDENT_STATE_VERIFIED = 3
 };
 
-// Hello FeatureVersions SecureIdent nibble. Must stay 0 while RSA verification
-// is unimplemented — Envy must not claim a capability it cannot enforce.
+// Hello FeatureVersions SecureIdent nibble. Stay 0 until live interop.
 inline BYTE Ed2kSecureIdentAdvertisedVersion()
 {
 	return 0;
 }
 
-// Real eMule SecureIdent (RSA signature over challenge with peer public key)
-// is not implemented yet.
+// RSA sign/verify is implemented. Advertisement remains separate.
 inline BOOL Ed2kSecureIdentIsImplemented()
 {
-	return FALSE;
+	return TRUE;
 }
 
-// Reject every SecureIdent response until RSA verification exists.
-// Length, null, zero-fill, non-zero bytes, and legacy MD5-shaped payloads
-// are all refused — none prove peer identity.
+// Reject every non-RSA SecureIdent payload. Length, null, zero-fill,
+// non-zero bytes, and legacy MD5-shaped payloads are refused.
 inline BOOL Ed2kSecureIdentAcceptResponse(const BYTE* pResponse, DWORD nLength)
 {
 	(void)pResponse;
@@ -50,8 +45,7 @@ inline BOOL Ed2kSecureIdentAcceptResponse(const BYTE* pResponse, DWORD nLength)
 	return FALSE;
 }
 
-// A peer is never SecureIdent-verified without Ed2kSecureIdentAcceptResponse
-// succeeding under a future RSA implementation.
+// Verified only after the RSA signature path sets STATE_VERIFIED.
 inline BOOL Ed2kSecureIdentIsVerifiedState(DWORD nState)
 {
 	return Ed2kSecureIdentIsImplemented()
