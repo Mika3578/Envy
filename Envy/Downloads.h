@@ -150,6 +150,7 @@ private:
 
 	CList<DeferredVerify> m_pDeferredVerifies;
 	volatile LONG m_nDeferredVerifies = 0; // Deferral and eviction events (Interlocked)
+	volatile LONG m_nDeferredVerifyPending = 0; // Non-zero when the deferred queue may be non-empty
 	volatile LONG m_tLastDeferredLog = -1; // GetTickCount of last deferred log (Interlocked)
 
 	// Legacy Shareaza multifile torrents:
