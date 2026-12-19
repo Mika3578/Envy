@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import HARNESS_VERSION, REPORT_SCHEMA_VERSION
-from .constants import Result
+from .constants import EvidenceState, HarnessState, ProductionState, Result
 
 
 REQUIRED_REPORT_FIELDS = (
@@ -67,11 +67,28 @@ def validate_report(data: Dict[str, Any]) -> None:
     if not isinstance(scenarios, list):
         raise ReportError("scenarios must be a list")
     allowed = {item.value for item in Result}
+    allowed_evidence = {item.value for item in EvidenceState}
+    allowed_production = {item.value for item in ProductionState}
+    allowed_harness = {item.value for item in HarnessState}
     for item in scenarios:
         if not isinstance(item, dict) or "id" not in item or "result" not in item:
             raise ReportError("each scenario needs id and result")
         if item["result"] not in allowed:
             raise ReportError(f"invalid scenario result: {item['result']}")
+        # Orthogonal axis fields are optional on older fixtures; when present
+        # they must use the canonical vocabulary (fail closed).
+        evidence = item.get("evidence_state")
+        if evidence not in (None, ""):
+            if evidence not in allowed_evidence:
+                raise ReportError(f"invalid evidence_state: {evidence}")
+        production = item.get("production_state")
+        if production not in (None, ""):
+            if production not in allowed_production:
+                raise ReportError(f"invalid production_state: {production}")
+        harness = item.get("harness_state")
+        if harness not in (None, ""):
+            if harness not in allowed_harness:
+                raise ReportError(f"invalid harness_state: {harness}")
 
 
 def write_json_report(path: Path, payload: Dict[str, Any]) -> None:

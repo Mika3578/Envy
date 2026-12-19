@@ -9,6 +9,12 @@
   -Full: also Envy Release Win32 + EnvyTests Release Win32 + run EnvyTests Win32,
   and requires clang-format on PATH (ci-fast alone may only warn if missing).
 
+  ci-fast includes the interop evidence vocabulary gate
+  (`tools/interop/check_evidence_vocabulary.py`): evidence axis tokens are
+  `verified` / `unverified` / `pending_operator` / `NOT_RUN` / `not_applicable`
+  (see `tools/interop/README.md`). This does not claim live interop and does
+  not weaken GitHub-required checks.
+
   This is the Windows-native counterpart of a portable ./ci/verify.sh. It does not
   replace GitHub-required checks (CodeQL, Sonar, and secret scanning).
 
@@ -136,4 +142,6 @@ if ($Full) {
 
 Write-Host ''
 Write-Host 'ci-verify OK (local MSVC/tests). Still run GitHub PR checks before merge.' -ForegroundColor Green
+Write-Host 'Interop evidence vocabulary: verified/unverified/pending_operator/NOT_RUN/not_applicable (ci-fast).' -ForegroundColor DarkGray
+Write-Host 'Live interop remains operator-owned (#160); dry-run/self-test is not verified evidence.' -ForegroundColor DarkGray
 exit 0

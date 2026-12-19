@@ -44,12 +44,30 @@ class HarnessState(str, Enum):
 
 
 class EvidenceState(str, Enum):
-    """Live interoperability evidence status (issue #160)."""
+    """Live interoperability evidence status (issue #160).
+
+    Keep values aligned with docs/10_dev/status.md prose and the PR
+    Evidence @ SHA block. ``NOT_RUN`` means the operator campaign was not
+    executed (distinct from ``unverified`` / ``pending_operator``).
+    """
 
     VERIFIED = "verified"
     UNVERIFIED = "unverified"
     PENDING_OPERATOR = "pending_operator"
+    NOT_RUN = "NOT_RUN"
     NOT_APPLICABLE = "not_applicable"
+
+
+# Frozen allow-list for cheap CI / ci-fast vocabulary checks.
+# Intentionally NOT derived from EvidenceState so drift is detectable:
+# enum members and README must match this tuple exactly (order + set).
+CANONICAL_EVIDENCE_STATES = (
+    "verified",
+    "unverified",
+    "pending_operator",
+    "NOT_RUN",
+    "not_applicable",
+)
 
 
 # ---------------------------------------------------------------------------
