@@ -140,10 +140,10 @@ CDownloadSource::CDownloadSource(const CDownload* pDownload, const CQueryHit* pH
 // CDownloadSource construction from eDonkey source transfer
 
 CDownloadSource::CDownloadSource(const CDownload* pDownload, DWORD nClientID,
-	WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID,
-	BOOL bHighId)
-	: m_oAvailable		( pDownload->m_nSize )
-	, m_oPastFragments	( pDownload->m_nSize )
+                                 WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID,
+                                 BOOL bHighId)
+    : m_oAvailable(pDownload->m_nSize)
+    , m_oPastFragments(pDownload->m_nSize)
 {
 	Construct( pDownload );
 
