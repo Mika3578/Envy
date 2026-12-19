@@ -468,9 +468,16 @@ BOOL CUploadTransferDC::RequestFile(CLibraryFile* pFile, QWORD nOffset, QWORD nL
 	}
 	else if (QueuePositionKeepsSeatOnContention(nQueueState, m_pQueue != NULL))
 	{
-		// Keep the seated client. Ranking retries on the next pass.
+		// Queue rank is unknown while the lock is busy. $MaxedOut still
+		// reports the peer as queued; CheckRanking starts the upload at 0.
+		CString strQueued;
+		strQueued.Format(UPLOAD_QUEUE, 1);
+		m_pClient->SendCommand(strQueued);
+
 		StartSending(upsPreQueue);
+
 		m_tRankingCheck = GetTickCount();
+
 		return TRUE;
 	}
 	else

@@ -975,6 +975,10 @@ BOOL CUploadTransferHTTP::QueueRequest()
 		SendDefaultHeaders();
 		SendFileHeaders();
 
+		// A contended GetPosition returns -1; X-Queue must still report a seat.
+		if (nPosition < 1)
+			nPosition = 1;
+
 		m_nReaskMultiplier = UploadQueueHttpReaskMultiplier(nPosition);
 		DWORD nTimeScale = 1000 / m_nReaskMultiplier;
 
