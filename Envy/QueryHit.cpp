@@ -734,6 +734,11 @@ CQueryHit* CQueryHit::FromEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServe
 				if ( ! pHit->m_pVendor ) pHit->m_pVendor = VendorCache.m_pNull;
 
 				pHit->ReadEDPacket( pPacket, pServer, bUnicode );
+				// ClientID 0 is not LowID, but the nAddress == 0 branch keeps it.
+				if ( pHit->m_pAddress.S_un.S_addr != 0 &&
+					 ! CEDPacket::IsLowID( pHit->m_pAddress.S_un.S_addr ) &&
+					 Network.IsReserved( &pHit->m_pAddress ) )
+					continue;
 				pHit->Resolve();
 
 				if ( pHit->m_bPush == TRI_TRUE )
@@ -770,6 +775,10 @@ CQueryHit* CQueryHit::FromEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServe
 					pHit->m_pVendor = VendorCache.m_pNull;
 
 				pHit->ReadEDAddress( pPacket, pServer );
+				if ( pHit->m_pAddress.S_un.S_addr != 0 &&
+					 ! CEDPacket::IsLowID( pHit->m_pAddress.S_un.S_addr ) &&
+					 Network.IsReserved( &pHit->m_pAddress ) )
+					continue;
 				pHit->Resolve();
 
 				if ( pFirstHit )
@@ -1945,13 +1954,13 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 {
 	DWORD nAddress = m_pAddress.S_un.S_addr = pPacket->ReadLongLE();
-	// HighID only: LowID values are numeric client IDs, not dialable IPv4.
-	if (!CEDPacket::IsLowID(nAddress) &&
-	    (Security.IsDenied((IN_ADDR*)&nAddress) ||
-	     Network.IsReserved((IN_ADDR*)&nAddress)))
-		AfxThrowUserException();
-
 	m_nPort = pPacket->ReadShortLE();
+	// HighID only: LowID values are numeric client IDs, not dialable IPv4.
+	// Denied HighIDs still abort the packet. Reserved HighIDs are skipped by
+	// the caller after this record is consumed so later hits stay intact.
+	if (!CEDPacket::IsLowID(nAddress) &&
+	    Security.IsDenied((IN_ADDR*)&nAddress))
+		AfxThrowUserException();
 
 	// Set country code from IP address (for display in search results)
 	m_sCountry = theApp.GetCountryCode( m_pAddress );

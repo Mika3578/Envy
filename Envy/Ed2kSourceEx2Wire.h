@@ -268,10 +268,19 @@ inline DWORD Ed2kSourceEx2ClientIdFromWire(DWORD nWireClientId, BYTE nVersion)
 		return nWireClientId;
 
 	// LowID threshold matches CEDPacket::IsLowID / eMule IsLowID.
+	// Classify LowID on this wire value: after the swap, a HighID ending in
+	// .0 has s_addr inside the same numeric range (eMule PartFile SX v3+).
 	if (nWireClientId > 0 && nWireClientId < 16777216u)
 		return nWireClientId;
 
 	return Ed2kSourceEx2SwapU32(nWireClientId);
+}
+
+// TRUE when the on-wire SourceEx client-id is a LowID. Hybrid HighIDs,
+// including addresses ending in .0, are not LowID on the wire.
+inline BOOL Ed2kSourceEx2WireClientIdIsLowId(DWORD nWireClientId)
+{
+	return nWireClientId > 0 && nWireClientId < 16777216u;
 }
 
 // Legacy Envy REQUESTSOURCES2 used hash-first framing with a 32-bit or 64-bit file size

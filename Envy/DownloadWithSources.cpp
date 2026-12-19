@@ -450,9 +450,9 @@ BOOL CDownloadWithSources::AddSourceHit(const CEnvyURL& oURL, BOOL bForce, int n
 //////////////////////////////////////////////////////////////////////
 // CDownloadWithSources add miscellaneous sources
 
-BOOL CDownloadWithSources::AddSourceED2K(DWORD nClientID, WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID)
+BOOL CDownloadWithSources::AddSourceED2K(DWORD nClientID, WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID, BOOL bHighId)
 {
-	return AddSourceInternal( new CDownloadSource( (CDownload*)this, nClientID, nClientPort, nServerIP, nServerPort, oGUID ) );
+	return AddSourceInternal( new CDownloadSource( (CDownload*)this, nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId ) );
 }
 
 BOOL CDownloadWithSources::AddSourceBT(const Hashes::BtGuid& oGUID, const IN_ADDR* pAddress, WORD nPort, BOOL bIgnoreLocalIP)
@@ -578,11 +578,13 @@ BOOL CDownloadWithSources::AddSourceInternal(CDownloadSource* pSource)
 			return FALSE;
 		}
 
-		// HighID dial targets: reject multicast / IANA reserved / firewalled-local
-		// the same way URL sources do. LowID/push sources skip this branch so
-		// numeric LowIDs are not mistaken for 0/8 reserved addresses.
-		if (Network.IsReserved(&pSource->m_pAddress) ||
-		    Network.IsFirewalledAddress(&pSource->m_pAddress, TRUE))
+		// ED2K HighID dial targets only. Non-ED2K callers keep their own
+		// local-address policy (AddSourceBT bIgnoreLocalIP). LowID/push
+		// sources skip this branch so numeric LowIDs are not treated as 0/8.
+		// Self-IP stays in the block below so IgnoreOwnIP remains reachable.
+		if (pSource->m_nProtocol == PROTOCOL_ED2K &&
+		    (Network.IsReserved(&pSource->m_pAddress) ||
+		     Network.IsFirewalledAddress(&pSource->m_pAddress, FALSE)))
 		{
 			delete pSource;
 			return FALSE;

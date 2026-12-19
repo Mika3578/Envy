@@ -100,6 +100,26 @@ static bool test_map_asymmetric_host_ip_to_ed2k()
 		&& params.nClientID != kHost_203_0_113_5;
 }
 
+// Kad HighID 1.2.3.0: host-order 0x01020300 swaps to s_addr 0x00030201, which
+// matches IsLowID. Mapping still delivers it; ingest must keep the HighID class.
+static bool test_map_highid_last_octet_zero()
+{
+	KadSourceCandidate cand{};
+	cand.sawSourceType = true;
+	cand.sourceType = KAD_SOURCE_TYPE_HIGHID;
+	cand.sawSourceIp = true;
+	cand.sourceIp = 0x01020300u; // 1.2.3.0 host order
+	cand.sawTcpPort = true;
+	cand.tcpPort = 4662;
+
+	KadEd2kSourceParams params;
+	if (!KadMapSourceCandidateToEd2k(cand, params) || !params.deliverable)
+		return false;
+	return params.nClientID == 0x00030201u
+		&& Ed2kClientIdIsLowId(params.nClientID)
+		&& !Ed2kClientIdUsesLowIdCallback(params.nClientID, params.nClientPort);
+}
+
 static bool test_map_zero_port_rejected()
 {
 	KadSourceCandidate cand{};
@@ -435,6 +455,7 @@ void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_classify_mismatched_target", test_classify_mismatched_target);
 	suite.add_test("kad_map_valid_highid", test_map_valid_highid);
 	suite.add_test("kad_map_asymmetric_host_ip_to_ed2k", test_map_asymmetric_host_ip_to_ed2k);
+	suite.add_test("kad_map_highid_last_octet_zero", test_map_highid_last_octet_zero);
 	suite.add_test("kad_map_zero_port_rejected", test_map_zero_port_rejected);
 	suite.add_test("kad_map_missing_ip_rejected", test_map_missing_ip_rejected);
 	suite.add_test("kad_map_zero_octet_ip_rejected", test_map_zero_octet_ip_rejected);

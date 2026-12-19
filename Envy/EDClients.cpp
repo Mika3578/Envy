@@ -182,7 +182,7 @@ CEDClient* CEDClients::Connect(DWORD nClientID, WORD nClientPort, IN_ADDR* pServ
 		if ( IsFull() )
 			return NULL;
 
-		if ( CEDPacket::IsLowID( nClientID ) )
+		if ( CEDPacket::IsLowID( nClientID ) && nClientPort == 0 )
 		{
 			if ( pServerAddress == NULL || nServerPort == 0 )
 				return NULL;

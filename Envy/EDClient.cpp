@@ -566,7 +566,8 @@ BOOL CEDClient::Connect()
 		}
 	}
 
-	if ( CEDPacket::IsLowID( m_nClientID ) )
+	// HighID *.*.*.0 has s_addr in the LowID numeric range but a real TCP port.
+	if ( CEDPacket::IsLowID( m_nClientID ) && m_pHost.sin_port == 0 )
 	{
 		if ( ! Neighbours.PushDonkey( m_nClientID, m_pServer.sin_addr, htons( m_pServer.sin_port ) ) )
 			return FALSE;
@@ -3149,12 +3150,12 @@ BOOL CEDClient::OnSourceRequest(CEDPacket* pPacket)
 
 			if ( pSource->m_nProtocol == PROTOCOL_ED2K && pSource->m_bReadContent )
 			{
-				// SX1 answers are decoded by the requester from our advertised
-				// SX1 version. Version >= 3 uses hybrid HighIDs. Push-only
-				// sources store a LowID number, which stays unswapped.
+				// SX1 answers are encoded for the requesting peer's advertised
+				// SX1 version (eMule CreateSrcInfoPacket). Version >= 3 uses
+				// hybrid HighIDs. Push-only sources store a LowID number.
 				DWORD nClientID = pSource->m_pAddress.S_un.S_addr;
 				if (!pSource->m_bPushOnly)
-					nClientID = Ed2kSourceEx2ClientIdToWire(nClientID, (BYTE)ED2K_VERSION_SOURCEEXCHANGE);
+					nClientID = Ed2kSourceEx2ClientIdToWire(nClientID, (BYTE)m_bEmSources);
 				pReply->WriteLongLE(nClientID);
 				pReply->WriteShortLE( pSource->m_nPort );
 				pReply->WriteLongLE( pSource->m_pServerAddress.S_un.S_addr );
@@ -3219,16 +3220,20 @@ BOOL CEDClient::OnSourceAnswer(CEDPacket* pPacket)
 
 		while ( nCount-- > 0 )
 		{
-			// Peers encode SX1 answers from the requester's advertised SX1
-			// version. Version >= 3 therefore arrives as hybrid HighIDs.
-			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(pPacket->ReadLongLE(), (BYTE)ED2K_VERSION_SOURCEEXCHANGE);
+			// aMule AddClientSources decodes SX1 with the sender's advertised
+			// version. A v1/v2 peer still emits ED2K-order HighIDs.
+			// Classify LowID on the wire value before hybrid HighIDs are
+			// converted back to s_addr; a HighID ending in .0 then looks LowID.
+			const DWORD nWireClientID = pPacket->ReadLongLE();
+			const BOOL bHighId = ! Ed2kSourceEx2WireClientIdIsLowId( nWireClientID );
+			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(nWireClientID, (BYTE)m_bEmSources);
 			WORD nClientPort	= pPacket->ReadShortLE();
 			DWORD nServerIP		= pPacket->ReadLongLE();
 			WORD nServerPort	= pPacket->ReadShortLE();
 
 			Hashes::Guid oGUID;
 			if ( m_bEmSources >= 2 ) pPacket->Read( oGUID );
-			pDownload->AddSourceED2K( nClientID, nClientPort, nServerIP, nServerPort, oGUID );
+			pDownload->AddSourceED2K( nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId );
 		}
 	}
 
@@ -3380,7 +3385,9 @@ BOOL CEDClient::OnSourceAnswer2(CEDPacket* pPacket)
 
 		for (WORD i = 0; i < nCount; ++i)
 		{
-			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(pPacket->ReadLongLE(), nVersion);
+			const DWORD nWireClientID = pPacket->ReadLongLE();
+			const BOOL bHighId = ! Ed2kSourceEx2WireClientIdIsLowId( nWireClientID );
+			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(nWireClientID, nVersion);
 			WORD nClientPort = pPacket->ReadShortLE();
 			DWORD nServerIP = pPacket->ReadLongLE();
 			WORD nServerPort = pPacket->ReadShortLE();
@@ -3392,7 +3399,7 @@ BOOL CEDClient::OnSourceAnswer2(CEDPacket* pPacket)
 			if (nVersion >= 4)
 				(void)pPacket->ReadByte();
 
-			pDownload->AddSourceED2K(nClientID, nClientPort, nServerIP, nServerPort, oGUID);
+			pDownload->AddSourceED2K(nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId);
 		}
 	}
 	else

@@ -9,10 +9,13 @@
 // legitimate LAN discovery is preserved.
 //
 // Callers must not pass LowID client-id values here as dial targets: LowID is
-// push/callback only (CEDPacket::IsLowID). Production gates also call
-// Network.IsReserved on HighID endpoints before ConnectTo.
+// push/callback only (CEDPacket::IsLowID). Production ED2K ingest and
+// CEDClients::Connect call CNetwork::IsReserved, which also applies the
+// IgnoreLocalIP / LAN_Mode private-range policy. This helper is the
+// always-reserved subset for MFC-free Kad mapping and tests.
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //
 
 #pragma once
@@ -81,6 +84,14 @@ inline int Ed2kIpv4IsAlwaysReserved(std::uint32_t nSaddr)
 inline int Ed2kClientIdIsLowId(std::uint32_t nClientId)
 {
 	return nClientId > 0 && nClientId < 16777216u ? TRUE : FALSE;
+}
+
+// Envy stores HighID as in_addr.s_addr. A HighID whose IPv4 last octet is 0
+// has s_addr inside the numeric LowID range. LowID download sources keep a
+// zero client TCP port; a HighID .0 source keeps the peer port.
+inline int Ed2kClientIdUsesLowIdCallback(std::uint32_t nClientId, std::uint16_t nClientPort)
+{
+	return Ed2kClientIdIsLowId(nClientId) && nClientPort == 0 ? TRUE : FALSE;
 }
 
 // Whether an ED2K client-id DWORD in in_addr.s_addr form may be used for a

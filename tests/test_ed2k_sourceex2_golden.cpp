@@ -564,18 +564,43 @@ static bool test_client_id_lowid_unchanged_on_read()
 		&& Ed2kSourceEx2ClientIdFromWire(kLowId, 1) == kLowId;
 }
 
-// SX1 advertise 3 selects the same hybrid rule as source-exchange version 3.
-// Version 2 (the previous advertise) keeps ED2K order.
+// Production SX1 advertise is ED2K_VERSION_SOURCEEXCHANGE (3). Version 2 keeps
+// ED2K order. Inbound decode uses the sender version; outbound encode uses the
+// requester version — both are that advertised value on a current Envy peer.
 static bool test_sx1_advertised_version_selects_hybrid()
 {
-	const BYTE nSx1Advertised = 3;
+	const BYTE nSx1Advertised = 3; // ED2K_VERSION_SOURCEEXCHANGE
 	const BYTE nSx1Previous = 2;
-	return Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Advertised) == kHybridId_1_2_3_4
+	return nSx1Advertised >= 3
+		&& Ed2kSourceEx2UsesHybridClientId(nSx1Advertised) == TRUE
+		&& Ed2kSourceEx2UsesHybridClientId(nSx1Previous) == FALSE
+		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Advertised) == kHybridId_1_2_3_4
 		&& Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_4, nSx1Advertised) == kEd2kId_1_2_3_4
 		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_0, nSx1Advertised) == kHybridId_1_2_3_0
 		&& Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, nSx1Advertised) == kEd2kId_1_2_3_0
 		&& Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4
+		&& Ed2kSourceEx2ClientIdFromWire(kEd2kId_1_2_3_4, nSx1Previous) == kEd2kId_1_2_3_4
 		&& Ed2kSourceEx2ClientIdFromWire(12345u, nSx1Advertised) == 12345u;
+}
+
+// Hybrid HighID *.*.*.0 is not LowID on the wire. After FromWire the s_addr
+// value sits in the LowID numeric range, so ingest must keep the wire class.
+static bool test_hybrid_dot_zero_highid_stays_highid()
+{
+	const WORD kPeerPort = 4662;
+	if (Ed2kSourceEx2WireClientIdIsLowId(kHybridId_1_2_3_0))
+		return false;
+	if (Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, 3) != kEd2kId_1_2_3_0)
+		return false;
+	if (!Ed2kClientIdIsLowId(kEd2kId_1_2_3_0))
+		return false;
+	// A real client port keeps the converted .0 HighID off the callback path.
+	if (Ed2kClientIdUsesLowIdCallback(kEd2kId_1_2_3_0, kPeerPort))
+		return false;
+	if (!Ed2kClientIdUsesLowIdCallback(12345u, 0))
+		return false;
+	return Ed2kSourceEx2WireClientIdIsLowId(12345u) == TRUE
+		&& Ed2kSourceEx2ClientIdFromWire(12345u, 4) == 12345u;
 }
 
 static bool test_answer_record_client_id_bytes_v1_to_v4()
@@ -586,17 +611,19 @@ static bool test_answer_record_client_id_bytes_v1_to_v4()
 
 	for (BYTE v = 1; v <= 4; ++v)
 	{
+		BYTE record[12] = {};
 		const DWORD nWire = Ed2kSourceEx2ClientIdToWire(kEd2kId_1_2_3_4, v);
-		BYTE le[4] = {
-			(BYTE)(nWire & 0xFF),
-			(BYTE)((nWire >> 8) & 0xFF),
-			(BYTE)((nWire >> 16) & 0xFF),
-			(BYTE)((nWire >> 24) & 0xFF)
-		};
+		record[0] = (BYTE)(nWire & 0xFF);
+		record[1] = (BYTE)((nWire >> 8) & 0xFF);
+		record[2] = (BYTE)((nWire >> 16) & 0xFF);
+		record[3] = (BYTE)((nWire >> 24) & 0xFF);
+		record[4] = 0x36; // port 4662 LE
+		record[5] = 0x12;
 		const BYTE* pExpected = (v >= 3) ? kHybridLe : kEd2kLe;
-		if (memcmp(le, pExpected, 4) != 0)
+		if (memcmp(record, pExpected, 4) != 0)
 			return false;
-		if (Ed2kSourceEx2ClientIdFromWire(nWire, v) != kEd2kId_1_2_3_4)
+		DWORD nRead = (DWORD)record[0] | ((DWORD)record[1] << 8) | ((DWORD)record[2] << 16) | ((DWORD)record[3] << 24);
+		if (Ed2kSourceEx2ClientIdFromWire(nRead, v) != kEd2kId_1_2_3_4)
 			return false;
 	}
 	return true;
@@ -692,6 +719,7 @@ void register_ed2k_sourceex2_golden_tests(TestSuite& suite)
 	suite.add_test("ed2k_sx2_client_id_wire_v1_v4", test_client_id_wire_versions_1_to_4);
 	suite.add_test("ed2k_sx2_client_id_lowid_read", test_client_id_lowid_unchanged_on_read);
 	suite.add_test("ed2k_sx1_advertised_version_hybrid", test_sx1_advertised_version_selects_hybrid);
+	suite.add_test("ed2k_sx2_hybrid_dot_zero_stays_highid", test_hybrid_dot_zero_highid_stays_highid);
 	suite.add_test("ed2k_sx2_client_id_record_bytes_v1_v4", test_answer_record_client_id_bytes_v1_to_v4);
 	suite.add_test("ed2k_sx2_hybrid_misread_octet224_multicast", test_hybrid_misread_last_octet_224_is_multicast);
 	suite.add_test("ed2k_highid_dial_policy_synthetic", test_highid_dial_policy_synthetic_addresses);
