@@ -9,9 +9,10 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$repo_root"
 
 # Explicit list: only sources that compile without windows.h or MFC under
-# these exact flags. test_schema_icon_resources.cpp is excluded: GCC -O1 with
-# ASan reports a false maybe-uninitialized inside <functional>, which -Werror
-# turns into an error. Add it back when the toolchain is clean.
+# these exact flags. test_schema_icon_resources.cpp is excluded: with g++ -O1
+# and ASan, -Werror fails on a maybe-uninitialized warning inside <functional>.
+# The same file compiles at -O0. Not verified as a GCC false positive: it is
+# unexplained, so it stays out until the cause is known. Add it back then.
 modules=(
   tests/test_main.cpp
   tests/test_kad_nodes_dat.cpp
