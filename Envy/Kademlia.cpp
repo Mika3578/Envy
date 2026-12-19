@@ -182,6 +182,7 @@ void CKademlia::Bootstrap()
 	}
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
 	if (!m_bInitialized)
 		return;
 	const uint64_t now = KadNowMs();
@@ -199,6 +200,17 @@ void CKademlia::Bootstrap()
 		return;
 
 	CleanupExpiredRequests();
+
+	// Reclaim expired slots before taking the cache lock. Reserve one slot
+	// for other Kad traffic and rotate only through peers we can try.
+	const size_t nLimit = KadBootstrapBatchLimit(
+	    bColdStart ? KadBootstrapRotation::MaxColdStartBatch : KadBootstrapRotation::MaxBatch,
+	    m_outstandingRequests.size(), KAD2_MAX_OUTSTANDING_REQUESTS);
+	if (nLimit == 0)
+	{
+		++m_bootstrapBlocked;
+		return;
+	}
 
 	// Snapshot under the host-cache lock: callers must never retain cache
 	// pointers after releasing it, since import/pruning can remove entries.
@@ -222,19 +234,6 @@ void CKademlia::Bootstrap()
 	}
 
 	m_bootstrapCached = static_cast<uint32_t>(candidates.size());
-
-	// Bound the batch by the free budget BEFORE selecting, keeping one slot for
-	// other Kad traffic. Selecting first advanced the rotation cursor past
-	// candidates that the budget then refused to send; they stayed untried until
-	// the cursor wrapped the whole cache.
-	const size_t nLimit = KadBootstrapBatchLimit(
-	    bColdStart ? KadBootstrapRotation::MaxColdStartBatch : KadBootstrapRotation::MaxBatch,
-	    m_outstandingRequests.size(), KAD2_MAX_OUTSTANDING_REQUESTS);
-	if (nLimit == 0)
-	{
-		++m_bootstrapBlocked;
-		return;
-	}
 
 	const KadBootstrapRotation::Batch batch = m_bootstrapRotation.Select(candidates, now, nLimit);
 	m_bootstrapDeferred = static_cast<uint32_t>(batch.deferred);

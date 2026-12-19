@@ -47,6 +47,17 @@ bool TestBootstrapLocksCacheBeforeWalk()
 	return lock != std::string::npos && walk != std::string::npos && lock < walk;
 }
 
+bool TestBootstrapChecksBudgetBeforeSnapshot()
+{
+	const std::string body = BootstrapBody();
+	const auto cleanup = body.find("CleanupExpiredRequests();");
+	const auto budget = body.find("KadBootstrapBatchLimit(");
+	const auto blocked = body.find("if (nLimit == 0)");
+	const auto stop = body.find("return;", blocked);
+	const auto lock = body.find(kLock);
+	return cleanup < budget && budget < blocked && blocked < stop && stop < lock && lock != std::string::npos;
+}
+
 bool TestBootstrapReleasesCacheBeforeSending()
 {
 	const std::string body = BootstrapBody();
@@ -96,6 +107,7 @@ bool TestBootstrapReleasesCacheBeforeSending()
 void register_kad_bootstrap_hostcache_lock_tests(TestSuite& suite)
 {
 	suite.add_test("Kad bootstrap: host cache lock taken before the walk", TestBootstrapLocksCacheBeforeWalk);
+	suite.add_test("Kad bootstrap: full budget skips the cache snapshot", TestBootstrapChecksBudgetBeforeSnapshot);
 	suite.add_test("Kad bootstrap: host cache lock released before sending", TestBootstrapReleasesCacheBeforeSending);
 }
 

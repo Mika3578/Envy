@@ -1344,14 +1344,14 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="EDPacket.h" />
     <ClInclude Include="EDSourcePacketValidate.h" />
     <ClInclude Include="PacketLengthValidate.h" />
+    <ClInclude Include="KadBootstrapRotation.h" />
+    <ClInclude Include="KadOutstandingRequest.h" />
+    <ClInclude Include="KademliaBootstrap.inl" />
     <ClInclude Include="KadSearchResDelivery.h" />
     <ClInclude Include="KadLockOrder.h" />
     <ClInclude Include="KadPublishWire.h" />
     <ClInclude Include="KadFirewallCheck.h" />
     <ClInclude Include="KadHello.h" />
-    <ClInclude Include="KadBootstrapRotation.h" />
-    <ClInclude Include="KadOutstandingRequest.h" />
-    <ClInclude Include="KademliaBootstrap.inl" />
     <ClInclude Include="KadRoutingTable.h" />
     <ClInclude Include="DcPacketLengthValidate.h" />
     <ClInclude Include="DcNickList.h" />
@@ -1434,6 +1434,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="LiveListSizer.h" />
     <ClInclude Include="LocalSearch.h" />
     <ClInclude Include="ManagedSearch.h" />
+    <ClInclude Include="ManagedSearchDebugLog.h" />
     <ClInclude Include="MatchListView.h" />
     <ClInclude Include="MatchObjects.h" />
     <ClInclude Include="MetaList.h" />
