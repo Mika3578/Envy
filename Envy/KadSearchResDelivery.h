@@ -161,6 +161,17 @@ inline bool KadSourceTypeIsHighIdDirect(BYTE nType)
 	return nType == KAD_SOURCE_TYPE_HIGHID || nType == KAD_SOURCE_TYPE_HIGHID_LARGE;
 }
 
+// Kad TAG_SOURCEIP / contact IPs are host-order uint32 values. ED2K ClientID
+// and AddSourceED2K use in_addr.s_addr (dotted-quad octets in memory order).
+// aMule KademliaSearchFile applies the same swap before IsGoodIP.
+inline DWORD KadHostIpv4ToEd2kClientId(DWORD nHostIp)
+{
+	return ((nHostIp & 0x000000FFu) << 24) |
+	       ((nHostIp & 0x0000FF00u) << 8) |
+	       ((nHostIp & 0x00FF0000u) >> 8) |
+	       ((nHostIp & 0xFF000000u) >> 24);
+}
+
 // Map a parsed Kad source candidate into AddSourceED2K parameters.
 // HighID only for this slice; buddy/callback types are not deliverable.
 inline bool KadMapSourceCandidateToEd2k(
@@ -179,14 +190,16 @@ inline bool KadMapSourceCandidateToEd2k(
 	if (!cand.sawSourceIp || cand.sourceIp == 0)
 		return false;
 
+	const DWORD nEd2kClientId = KadHostIpv4ToEd2kClientId(cand.sourceIp);
+
 	// Reject 0.x.x.x and always-reserved HighIDs (multicast/Class E/…) before
-	// AddSourceED2K. Keep LowID/buddy types out via KadSourceTypeIsHighIdDirect.
-	if ((cand.sourceIp & 0xFFu) == 0)
+	// AddSourceED2K. Checks run on the ED2K s_addr form, not the host tag.
+	if ((nEd2kClientId & 0xFFu) == 0)
 		return false;
-	if (Ed2kIpv4IsAlwaysReserved(cand.sourceIp))
+	if (Ed2kIpv4IsAlwaysReserved(nEd2kClientId))
 		return false;
 
-	out.nClientID = cand.sourceIp;
+	out.nClientID = nEd2kClientId;
 	out.nClientPort = cand.tcpPort;
 	out.nServerIP = 0;
 	out.nServerPort = 0;
