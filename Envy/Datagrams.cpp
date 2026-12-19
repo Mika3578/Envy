@@ -63,6 +63,24 @@ namespace
 {
 UnknownUdpPacketLogState g_unknownUdpPacketLog;
 constexpr std::uint32_t g_nUnknownUdpPacketLogWindowMs = 60000u;
+
+// Emit a pending aggregate when the rate-limit window allows. Called after
+// Note in TryRead and from OnRun so a short burst still flushes after the
+// window without waiting for an unrelated later unknown datagram.
+void FlushUnknownUdpPacketLog(std::uint32_t tNow)
+{
+	UnknownUdpPacketLogSnapshot oSnap;
+	if (!UnknownUdpPacketLogTryEmit(
+	        g_unknownUdpPacketLog, tNow, g_nUnknownUdpPacketLogWindowMs, oSnap))
+		return;
+
+	wchar_t szLine[192] = {};
+	if (UnknownUdpPacketLogFormat(
+	        szLine, 192, oSnap.nCount, oSnap.nSizeClass, oSnap.nHint))
+	{
+		theApp.Message(MSG_DEBUG | MSG_FACILITY_INCOMING, L"%s", szLine);
+	}
+}
 } // namespace
 
 
@@ -530,6 +548,10 @@ void CDatagrams::OnRun()
 		while ( TryRead( i ) );
 	}
 
+	// Flush pending unknown-UDP aggregates after the rate-limit window even
+	// when no new unknown datagram arrived (short bursts must not stall).
+	FlushUnknownUdpPacketLog( GetTickCount() );
+
 	Measure();
 }
 
@@ -758,18 +780,7 @@ BOOL CDatagrams::TryRead(int nIndex /*0*/)
 		// Never log remote IPs or payload bytes (privacy + Debug flood).
 		const BYTE nFirst = (nLength > 0) ? m_pReadBuffer[0] : 0;
 		UnknownUdpPacketLogNote(g_unknownUdpPacketLog, nLength, nFirst);
-
-		UnknownUdpPacketLogSnapshot oSnap;
-		if (UnknownUdpPacketLogTryEmit(
-		        g_unknownUdpPacketLog, tNow, g_nUnknownUdpPacketLogWindowMs, oSnap))
-		{
-			wchar_t szLine[192] = {};
-			if (UnknownUdpPacketLogFormat(
-			        szLine, 192, oSnap.nCount, oSnap.nSizeClass, oSnap.nHint))
-			{
-				theApp.Message(MSG_DEBUG | MSG_FACILITY_INCOMING, L"%s", szLine);
-			}
-		}
+		FlushUnknownUdpPacketLog( tNow );
 		return TRUE;
 	}
 

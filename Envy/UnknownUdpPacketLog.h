@@ -156,6 +156,11 @@ inline std::size_t UnknownUdpPacketLogDominantIndex(const std::uint32_t (&counts
 // Emit at most once per nWindowMs when there is pending traffic. Uses
 // unsigned tick wrap (GetTickCount-compatible). On success, clears the
 // pending counters into outSnapshot and advances tLastEmit.
+//
+// Callers must also invoke this on a timer / OnRun after the window, not
+// only after Note: a short burst that already emitted the first packet
+// otherwise leaves the remaining counts pending until another unknown
+// datagram arrives (or forever if traffic goes quiet).
 inline bool UnknownUdpPacketLogTryEmit(
     UnknownUdpPacketLogState& state, std::uint32_t tNow, std::uint32_t nWindowMs,
     UnknownUdpPacketLogSnapshot& outSnapshot)
