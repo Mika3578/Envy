@@ -493,6 +493,9 @@
 			<title language="zhs">位速</title>
 			<title language="zht">位元率</title>
 		</member>
+		<member name="codec">
+			<title language="en">Codec</title>
+		</member>
 		<member name="sampleRate">
 			<display format="frequency" prompt="true" columnAlign="center"/>
 			<title language="en">Sample Rate</title>

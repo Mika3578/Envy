@@ -200,6 +200,7 @@
 			<attribute name="year" type="year"/>
 			<attribute name="origYear" type="year"/>
 			<attribute name="seconds" type="int"/>
+			<attribute name="codec" type="string"/>
 			<attribute name="bitrate">
 				<simpleType base="short">
 					<enumeration value="32"/>

@@ -40,6 +40,7 @@
 #include "GGEP.h"
 #include "PacketLengthValidate.h"
 #include "PreviewUrlPolicy.h"
+#include "Ed2kSearchResultMeta.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -86,6 +87,14 @@ CQueryHit::CQueryHit(PROTOCOLID nProtocol, const Hashes::Guid& oSearchID)
 	, m_bResolveURL	( TRUE )
 {
 	m_pAddress.s_addr = 0;
+	m_bCompleteSourcesKnown = FALSE;
+	m_nCompleteSources = 0;
+	m_bMediaLengthKnown = FALSE;
+	m_nMediaLength = 0;
+	m_bBitrateKnown = FALSE;
+	m_nBitrate = 0;
+	m_bLastSeenCompleteKnown = FALSE;
+	m_nLastSeenComplete = 0;
 }
 
 CQueryHit::CQueryHit(const CQueryHit& pHit)
@@ -1649,13 +1658,15 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 				m_nHitSources--;
 			break;
 		case ED2K_FT_COMPLETE_SOURCES:
-			// Assume this file is 50% complete. (Can't tell yet, but at least this will warn the user)
-			if ( ! pTag.m_nValue && m_bSize )	// If there are no complete sources
-				m_nPartial = (DWORD)m_nSize >> 2;
-				//theApp.Message( MSG_NOTICE, L"ED2K_FT_COMPLETESOURCES tag reports no complete sources." );
-			//else
-				//theApp.Message( MSG_NOTICE, L"ED2K_FT_COMPLETESOURCES tag reports complete sources present." );
-			break;
+		{
+			std::uint32_t nComplete = 0;
+			if (Ed2kSearchAcceptCompleteSources(pTag.m_nType, pTag.m_nValue, &nComplete))
+			{
+				m_bCompleteSourcesKnown = TRUE;
+				m_nCompleteSources = nComplete;
+			}
+		}
+		break;
 		case ED2K_FT_MAXSOURCES:	// Value 0x55 - also used by ED2K_CT_MODVERSION in different context
 			// Handle both ED2K_FT_MAXSOURCES (file tag) and ED2K_CT_MODVERSION (client tag)
 			// Both have value 0x55, but appear in different contexts
@@ -1670,19 +1681,43 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 			// Otherwise treat as ED2K_FT_MAXSOURCES (file tag) - no action needed
 			break;
 		case ED2K_FT_LASTSEENCOMPLETE:
-			//theApp.Message( MSG_NOTICE, L"Last seen complete");
-			break;
+		{
+			std::uint32_t nLastSeen = 0;
+			if (Ed2kSearchAcceptLastSeenComplete(pTag.m_nType, pTag.m_nValue, &nLastSeen))
+			{
+				m_bLastSeenCompleteKnown = TRUE;
+				m_nLastSeenComplete = nLastSeen;
+			}
+		}
+		break;
 		case ED2K_FT_LENGTH:
-			// New style Length (DWORD)
-			nLength = (DWORD)pTag.m_nValue;
-			break;
+		{
+			std::uint32_t nAccepted = 0;
+			if (Ed2kSearchAcceptLength(pTag.m_nType, pTag.m_nValue, &nAccepted))
+			{
+				nLength = nAccepted;
+				m_bMediaLengthKnown = TRUE;
+				m_nMediaLength = nAccepted;
+			}
+		}
+		break;
 		case ED2K_FT_BITRATE:
-			// New style Bitrate
-			strBitrate.Format( L"%I64u", pTag.m_nValue );
-			break;
+		{
+			std::uint32_t nAccepted = 0;
+			if (Ed2kSearchAcceptBitrate(pTag.m_nType, pTag.m_nValue, &nAccepted))
+			{
+				m_bBitrateKnown = TRUE;
+				m_nBitrate = nAccepted;
+				strBitrate.Format(L"%lu", nAccepted);
+			}
+		}
+		break;
 		case ED2K_FT_CODEC:
-			// New style Codec
-			strCodec = pTag.m_sValue;
+			if (Ed2kSearchAcceptCodec(pTag.m_nType, (unsigned)pTag.m_sValue.GetLength()))
+			{
+				strCodec = pTag.m_sValue;
+				m_sMediaCodec = strCodec;
+			}
 			break;
 		case ED2K_FT_TITLE:
 			strTitle = pTag.m_sValue;
@@ -1744,16 +1779,29 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 					_stscanf( pTag.m_sValue, L"%lu:%lu:%lu", &nHours, &nMins, &nSecs );
 
 				nLength = (nHours * 60 * 60) + (nMins * 60) + (nSecs);
+				if (nLength > 0)
+				{
+					m_bMediaLengthKnown = TRUE;
+					m_nMediaLength = nLength;
+				}
 			}
 			else if ( pTag.m_nType == ED2K_TAG_INT && pTag.m_sKey == L"bitrate" )
 			{
-				// Old style Bitrate
-				strBitrate.Format( L"%I64u", pTag.m_nValue );
+				std::uint32_t nAccepted = 0;
+				if (Ed2kSearchAcceptBitrate(pTag.m_nType, pTag.m_nValue, &nAccepted))
+				{
+					m_bBitrateKnown = TRUE;
+					m_nBitrate = nAccepted;
+					strBitrate.Format(L"%lu", nAccepted);
+				}
 			}
 			else if ( pTag.m_nType == ED2K_TAG_STRING && pTag.m_sKey == L"codec" )
 			{
-				// Old style Codec
-				strCodec = pTag.m_sValue;
+				if (Ed2kSearchAcceptCodec(pTag.m_nType, (unsigned)pTag.m_sValue.GetLength()))
+				{
+					strCodec = pTag.m_sValue;
+					m_sMediaCodec = strCodec;
+				}
 			}
 			else if ( pTag.m_nType == ED2K_TAG_STRING && pTag.m_sKey == L"title" )
 			{
@@ -1795,6 +1843,12 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 		m_nSize = SIZE_UNKNOWN;
 	}
 
+	// Size is known only after the tag loop. A known complete-source count of
+	// zero is distinct from a missing tag and still raises the partial warning.
+	if (Ed2kSearchWarnNoCompleteSources(m_bCompleteSourcesKnown != FALSE,
+	                                    m_nCompleteSources, m_bSize != FALSE))
+		m_nPartial = (DWORD)m_nSize >> 2;
+
 	// Verify and set metadata
 
 	// Check we have a valid name
@@ -1820,8 +1874,8 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 			if ( ! strBitrate.IsEmpty() )
 				m_pXML->AddAttribute( L"bitrate", strBitrate );
 
-			//if ( ! strCodec.IsEmpty() )
-			//	m_pXML->AddAttribute( L"codec", strCodec );
+			if (!strCodec.IsEmpty())
+				m_pXML->AddAttribute(L"codec", strCodec);
 		}
 		else if ( m_pSchema->CheckURI( CSchema::uriVideo ) )
 		{
@@ -1833,10 +1887,10 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 				m_pXML->AddAttribute( L"minutes", strLength );
 			}
 
-			//if ( ! strBitrate.IsEmpty() )
-			//	m_pXML->AddAttribute( L"bitrate", strBitrate );
+			if (!strBitrate.IsEmpty())
+				m_pXML->AddAttribute(L"bitrate", strBitrate);
 
-			if ( strCodec.GetLength() )
+			if (!strCodec.IsEmpty())
 				m_pXML->AddAttribute( L"codec", strCodec );
 		}
 		// else Detect other schemas' metadata?
@@ -2110,6 +2164,15 @@ CQueryHit& CQueryHit::operator=(const CQueryHit& pOther)
 	m_nUpSlots		= pOther.m_nUpSlots;
 	m_nUpQueue		= pOther.m_nUpQueue;
 	m_bCollection	= pOther.m_bCollection;
+	m_bCompleteSourcesKnown = pOther.m_bCompleteSourcesKnown;
+	m_nCompleteSources = pOther.m_nCompleteSources;
+	m_bMediaLengthKnown = pOther.m_bMediaLengthKnown;
+	m_nMediaLength = pOther.m_nMediaLength;
+	m_bBitrateKnown = pOther.m_bBitrateKnown;
+	m_nBitrate = pOther.m_nBitrate;
+	m_sMediaCodec = pOther.m_sMediaCodec;
+	m_bLastSeenCompleteKnown = pOther.m_bLastSeenCompleteKnown;
+	m_nLastSeenComplete = pOther.m_nLastSeenComplete;
 	if ( m_pXML ) delete m_pXML;
 	m_pXML			= pOther.m_pXML ? pOther.m_pXML->Clone() : NULL;
 	m_pSchema		= pOther.m_pSchema;
@@ -2209,6 +2272,18 @@ void CQueryHit::Serialize(CArchive& ar, int nVersion)	// MATCHLIST_SER_VERSION
 		ar << m_bPreview;
 		ar << m_sPreview;
 		ar << m_bCollection;
+		if (nVersion >= 2)
+		{
+			ar << m_bCompleteSourcesKnown;
+			ar << m_nCompleteSources;
+			ar << m_bMediaLengthKnown;
+			ar << m_nMediaLength;
+			ar << m_bBitrateKnown;
+			ar << m_nBitrate;
+			ar << m_sMediaCodec;
+			ar << m_bLastSeenCompleteKnown;
+			ar << m_nLastSeenComplete;
+		}
 
 		ar << ( ( m_pSchema && m_pXML ) ? m_pSchema->GetURI() : CString() );
 		ar << ( ( m_pSchema && m_pXML ) ? m_pSchema->m_sPlural : CString() );	// Unused
@@ -2268,6 +2343,18 @@ void CQueryHit::Serialize(CArchive& ar, int nVersion)	// MATCHLIST_SER_VERSION
 		ar >> m_bPreview;
 		ar >> m_sPreview;
 		ar >> m_bCollection;
+		if (nVersion >= 2)
+		{
+			ar >> m_bCompleteSourcesKnown;
+			ar >> m_nCompleteSources;
+			ar >> m_bMediaLengthKnown;
+			ar >> m_nMediaLength;
+			ar >> m_bBitrateKnown;
+			ar >> m_nBitrate;
+			ar >> m_sMediaCodec;
+			ar >> m_bLastSeenCompleteKnown;
+			ar >> m_nLastSeenComplete;
+		}
 
 		CString strSchemaURI, strSchemaPlural;
 		ar >> strSchemaURI;

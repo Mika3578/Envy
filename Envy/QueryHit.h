@@ -67,6 +67,15 @@ public:
 	int				m_nUpSlots;
 	int				m_nUpQueue;
 	BOOL			m_bCollection;
+	BOOL m_bCompleteSourcesKnown;
+	DWORD m_nCompleteSources;
+	BOOL m_bMediaLengthKnown;
+	DWORD m_nMediaLength;
+	BOOL m_bBitrateKnown;
+	DWORD m_nBitrate;
+	CString m_sMediaCodec;
+	BOOL m_bLastSeenCompleteKnown;
+	DWORD m_nLastSeenComplete;
 
 	CSchemaPtr		m_pSchema;
 	CXMLElement*	m_pXML;
@@ -116,6 +125,14 @@ public:
 	inline DWORD GetSources() const
 	{
 		return m_nHitSources;
+	}
+	inline BOOL HasCompleteSources() const
+	{
+		return m_bCompleteSourcesKnown;
+	}
+	inline DWORD GetCompleteSources() const
+	{
+		return m_bCompleteSourcesKnown ? m_nCompleteSources : 0;
 	}
 	inline BOOL IsRated() const
 	{

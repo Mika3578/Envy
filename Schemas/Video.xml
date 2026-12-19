@@ -547,6 +547,10 @@
 			<title language="zhs">长度</title>
 			<title language="zht">持續時間</title>
 		</member>
+		<member name="bitrate" search="indexed">
+			<display format="bitrate" prompt="true" columnAlign="center"/>
+			<title language="en">Bitrate</title>
+		</member>
 		<member name="width">
 			<display defaultColumn="true" columnAlign="center"/>
 			<title language="en">Width</title>

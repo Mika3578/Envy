@@ -19,7 +19,7 @@
 #pragma once
 
 // Set at INTERNAL_VERSION on change:
-#define MATCHLIST_SER_VERSION 1
+#define MATCHLIST_SER_VERSION 2
 
 // History:
 // 12 - Shareaza 2.2 (Rolandas)
@@ -161,6 +161,8 @@ public:
 	DWORD		m_nTotal;
 	DWORD		m_nFiltered;
 	DWORD		m_nSources;
+	BOOL m_bCompleteSourcesKnown;
+	DWORD m_nCompleteSources;
 	CMatchFile*	m_pNextSize;
 	CMatchFile*	m_pNextSHA1;
 	CMatchFile*	m_pNextTiger;
