@@ -22,6 +22,23 @@ class CBuffer;
 #define MSE_CRYPTO_RC4      0x02    // RC4 full stream encryption
 #define MSE_HASH_LEN        20      // SHA-1 hash length
 
+// crypto_provide and crypto_select are 32-bit bitfields. Like every multi-byte
+// field of the MSE handshake they travel most significant byte first ("The
+// entire handshake is in big-endian"), so RC4|plaintext is 00 00 00 03.
+inline DWORD BtMseBeDwordFromWire(const BYTE abWire[4])
+{
+	return (static_cast<DWORD>(abWire[0]) << 24) | (static_cast<DWORD>(abWire[1]) << 16) |
+	       (static_cast<DWORD>(abWire[2]) << 8) | static_cast<DWORD>(abWire[3]);
+}
+
+inline void BtMseBeDwordToWire(DWORD nValue, BYTE abWire[4])
+{
+	abWire[0] = static_cast<BYTE>((nValue >> 24) & 0xFF);
+	abWire[1] = static_cast<BYTE>((nValue >> 16) & 0xFF);
+	abWire[2] = static_cast<BYTE>((nValue >> 8) & 0xFF);
+	abWire[3] = static_cast<BYTE>(nValue & 0xFF);
+}
+
 // MSE handshake state
 enum MseState {
 	MSE_IDLE = 0,
