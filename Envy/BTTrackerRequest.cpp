@@ -21,6 +21,7 @@
 #include "Envy.h"
 #include "SecureRandom.h"
 #include "BTTrackerRequest.h"
+#include "TrackerUrlPolicy.h"
 #include "HttpRequest.h"
 #include "PacketLengthValidate.h"
 
@@ -527,6 +528,15 @@ void CBTTrackerRequest::OnTrackerEvent(bool bSuccess, LPCTSTR pszReason, LPCTSTR
 
 void CBTTrackerRequest::ProcessHTTP()
 {
+	// The tracker URL comes from the .torrent or magnet link: never announce to
+	// this machine through it.
+	if (TrackerUrlPolicy::IsLoopbackHttpTracker(std::wstring_view(m_sURL)))
+	{
+		theApp.Message(MSG_DEBUG, L"[BT] Tracker refused, local address: %s", (LPCTSTR)CString(m_sAddress, (int)BtTrackerLogLength(m_sAddress)));
+		OnTrackerEvent(false, LoadString(IDS_BT_TRACKER_DOWN)); // Report failure so the torrent moves on to the next tracker
+		return;
+	}
+
 	m_pRequest.Attach( new CHttpRequest );
 	if ( ! m_pRequest || ! m_pRequest->SetURL( m_sURL ) )
 		return;		// Bad URL or pending request (Or out of memory)
