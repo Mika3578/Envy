@@ -597,14 +597,44 @@ static bool test_hybrid_dot_zero_highid_stays_highid()
 		return false;
 	if (!Ed2kDownloadSourceIsPushOnly(FALSE, 12345u))
 		return false;
-	// 224.0.0.0 as s_addr is LowID-range and always reserved; a non-zero
-	// port keeps it off the LowID callback path so reserved checks apply.
+	// 224.0.0.0 as s_addr is LowID-range and always reserved. After ingest
+	// a LowID source is stored with port 0; a .0 HighID keeps the peer port.
 	const DWORD kMulticastDotZero = 0x000000E0u;
 	if (!Ed2kClientIdIsLowId(kMulticastDotZero) || !Ed2kIpv4IsAlwaysReserved(kMulticastDotZero))
 		return false;
 	if (Ed2kClientIdUsesLowIdCallback(kMulticastDotZero, kPeerPort))
 		return false;
 	return Ed2kSourceEx2WireClientIdIsLowId(12345u) == TRUE && Ed2kSourceEx2ClientIdFromWire(12345u, 4) == 12345u;
+}
+
+// Server search / FOUNDSOURCES carry the peer TCP port for LowID. A numeric
+// LowID with a non-zero port stays LowID. A hybrid v3 HighID ending in .0
+// is not LowID on the wire, which is the distinction the server path lacks.
+static bool test_server_lowid_nonzero_port_stays_lowid()
+{
+	const WORD kServerPeerPort = 4662;
+	const DWORD kServerLowId = 12345u;
+	if (kServerPeerPort == 0)
+		return false;
+	if (!Ed2kServerClientIdIsLowId(kServerLowId))
+		return false;
+	// The stored-source callback helper is wrong for server packets: a real
+	// LowID still has a TCP port.
+	if (Ed2kClientIdUsesLowIdCallback(kServerLowId, kServerPeerPort))
+		return false;
+	if (Ed2kSourceEx2WireClientIdIsLowId(kHybridId_1_2_3_0))
+		return false;
+	if (Ed2kSourceEx2ClientIdFromWire(kHybridId_1_2_3_0, 3) != kEd2kId_1_2_3_0)
+		return false;
+	// Same numeric range after conversion, but the hybrid wire class is HighID.
+	if (!Ed2kClientIdIsLowId(kEd2kId_1_2_3_0))
+		return false;
+	// A LowID-range value that looks like reserved 224.0.0.0 is still a
+	// server LowID; reserved IPv4 rejection is for non-LowID HighIDs.
+	const DWORD kReservedLookingLowId = 0x000000E0u;
+	if (!Ed2kServerClientIdIsLowId(kReservedLookingLowId) || !Ed2kIpv4IsAlwaysReserved(kReservedLookingLowId))
+		return false;
+	return Ed2kServerClientIdIsLowId(0) == FALSE;
 }
 
 static bool test_answer_record_client_id_bytes_v1_to_v4()
@@ -722,6 +752,7 @@ void register_ed2k_sourceex2_golden_tests(TestSuite& suite)
 	suite.add_test("ed2k_sx2_client_id_lowid_read", test_client_id_lowid_unchanged_on_read);
 	suite.add_test("ed2k_sx1_advertised_version_hybrid", test_sx1_advertised_version_selects_hybrid);
 	suite.add_test("ed2k_sx2_hybrid_dot_zero_stays_highid", test_hybrid_dot_zero_highid_stays_highid);
+	suite.add_test("ed2k_server_lowid_nonzero_port_stays_lowid", test_server_lowid_nonzero_port_stays_lowid);
 	suite.add_test("ed2k_sx2_client_id_record_bytes_v1_v4", test_answer_record_client_id_bytes_v1_to_v4);
 	suite.add_test("ed2k_sx2_hybrid_misread_octet224_multicast", test_hybrid_misread_last_octet_224_is_multicast);
 	suite.add_test("ed2k_highid_dial_policy_synthetic", test_highid_dial_policy_synthetic_addresses);

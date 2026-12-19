@@ -48,13 +48,13 @@ static char THIS_FILE[] = __FILE__;
 #define new DEBUG_NEW
 #endif	// Debug
 
-// Server ClientIDs are ED2K s_addr. A HighID ending in .0 is numerically
-// LowID, so callback classification also requires TCP port 0. ClientID 0 is
-// kept for the nAddress == 0 hit state and is not treated as reserved here.
+// Server ClientIDs are ED2K s_addr. LowID keeps the peer TCP port, so
+// reserved checks apply only to non-LowID HighIDs. ClientID 0 is kept for
+// the nAddress == 0 hit state and is not treated as reserved here.
 static BOOL Ed2kQueryHitIsReservedHighId(const CQueryHit* pHit)
 {
 	const DWORD nAddress = pHit->m_pAddress.S_un.S_addr;
-	if (nAddress == 0 || Ed2kClientIdUsesLowIdCallback(nAddress, pHit->m_nPort))
+	if (nAddress == 0 || Ed2kServerClientIdIsLowId(nAddress))
 		return FALSE;
 	return Network.IsReserved(&pHit->m_pAddress);
 }
@@ -1962,12 +1962,12 @@ void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 {
 	DWORD nAddress = m_pAddress.S_un.S_addr = pPacket->ReadLongLE();
 	m_nPort = pPacket->ReadShortLE();
-	// HighID only: LowID callback IDs are numeric, not dialable IPv4.
-	// A HighID ending in .0 is LowID-range as s_addr but keeps a TCP port.
-	// Denied HighIDs still abort the packet. Reserved HighIDs are skipped by
-	// the caller after this record is consumed so later hits stay intact.
+	// HighID only: LowID values are numeric client IDs, not dialable IPv4.
+	// Server LowID still carries the peer TCP port. Denied HighIDs still
+	// abort the packet. Reserved HighIDs are skipped by the caller after
+	// this record is consumed so later hits stay intact.
 	if (nAddress != 0 &&
-	    !Ed2kClientIdUsesLowIdCallback(nAddress, m_nPort) &&
+	    !Ed2kServerClientIdIsLowId(nAddress) &&
 	    Security.IsDenied((IN_ADDR*)&nAddress))
 		AfxThrowUserException();
 
@@ -1990,7 +1990,7 @@ void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 		m_bResolveURL = FALSE;
 		m_bPush = TRI_UNKNOWN;
 	}
-	else if (Ed2kClientIdUsesLowIdCallback(nAddress, m_nPort) ||
+	else if (Ed2kServerClientIdIsLowId(nAddress) ||
 	         Network.IsFirewalledAddress((IN_ADDR*)&nAddress) || !m_nPort)
 	{
 		m_bPush = TRI_TRUE;

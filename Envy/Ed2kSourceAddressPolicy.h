@@ -86,9 +86,19 @@ inline int Ed2kClientIdIsLowId(std::uint32_t nClientId)
 	return nClientId > 0 && nClientId < 16777216u ? TRUE : FALSE;
 }
 
-// Envy stores HighID as in_addr.s_addr. A HighID whose IPv4 last octet is 0
-// has s_addr inside the numeric LowID range. LowID download sources keep a
-// zero client TCP port; a HighID .0 source keeps the peer port.
+// Server search and FOUNDSOURCES send ED2K ClientIDs. LowID is the numeric
+// range. The port field is the peer TCP port for both LowID and HighID, so
+// port 0 is not the LowID signal on that path. A HighID ending in .0 is
+// numerically LowID here; the server wire has no separate HighID class.
+inline int Ed2kServerClientIdIsLowId(std::uint32_t nClientId)
+{
+	return Ed2kClientIdIsLowId(nClientId);
+}
+
+// After ingest, a LowID download source is stored with TCP port 0.
+// A HighID whose IPv4 last octet is 0 has s_addr in the LowID range but
+// keeps the peer port, so the port distinguishes that dial from a LowID
+// callback. Do not use this helper on server search or FOUNDSOURCES.
 inline int Ed2kClientIdUsesLowIdCallback(std::uint32_t nClientId, std::uint16_t nClientPort)
 {
 	return Ed2kClientIdIsLowId(nClientId) && nClientPort == 0 ? TRUE : FALSE;
