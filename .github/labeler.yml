@@ -1,3 +1,7 @@
+# Path-based PR labels (actions/labeler). Exact names must exist in
+# .github/labels.yml. sync-labels in the workflow only affects these
+# labeler-managed names; issue triage labels are not listed here.
+
 build:
   - changed-files:
       - any-glob-to-any-file:
@@ -30,8 +34,124 @@ bittorrent:
       - any-glob-to-any-file:
           - "Envy/BT*.*"
           - "Envy/BitTorrentDHT/**"
+          - "Envy/DownloadTransferBT.*"
+          - "Envy/UploadTransferBT.*"
+          - "Envy/DownloadWithTorrent.*"
+          - "Envy/DlgTorrentSeed.*"
           - "TorrentEnvy/**"
           - "Services/LibUTP/**"
+
+"protocol: ed2k":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/ED*.*"
+          - "Envy/Ed2k*.*"
+          - "Envy/DownloadTransferED2K.*"
+
+"protocol: kad":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/Kad*.*"
+          - "Envy/Kademlia*.*"
+
+"protocol: gnutella":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/G1*.*"
+          - "Envy/G2*.*"
+
+"protocol: nmdc":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/DC*.*"
+          - "Envy/DcNmdc*.*"
+          - "Envy/DcAdc*.*"
+          - "Envy/DownloadTransferDC.*"
+          - "Envy/UploadTransferDC.*"
+
+"area: network":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/Datagram*.*"
+          - "Envy/Handshake*.*"
+          - "Envy/Neighbour*.*"
+          - "Envy/Network*.*"
+          - "Envy/Connection*.*"
+          - "Envy/HostCache*.*"
+          - "Envy/Discovery*.*"
+
+"area: transfers":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/Download*.*"
+          - "Envy/Upload*.*"
+          - "Envy/Transfer*.*"
+          - "Envy/Queue*.*"
+
+"area: library":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/Library*.*"
+          - "Envy/Hash*.*"
+          - "Envy/Hashes/**"
+          - "Envy/SharedFile*.*"
+          - "HashLib/**"
+
+"area: search":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/Query*.*"
+          - "Envy/Search*.*"
+          - "Envy/ManagedSearch*.*"
+          - "Envy/WndSearch*.*"
+
+"area: ui":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/Wnd*.*"
+          - "Envy/Dlg*.*"
+          - "Envy/Ctrl*.*"
+          - "Envy/CoolInterface*.*"
+          - "Envy/Skin*.*"
+
+"area: settings":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/Settings*.*"
+          - "Envy/DlgSettings*.*"
+
+"area: diagnostics":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Envy/WndPacket*.*"
+          - "Envy/WndSearchMonitor*.*"
+          - "Envy/Graph*.*"
+          - "Envy/Statistics*.*"
+
+"area: tests":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "tests/**"
+          - "**/test_*.cpp"
+          - "**/*.selftest.*"
+
+"area: docs":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "docs/**"
+          - "**/*.md"
+          - "ReadMe.txt"
+
+"area: ci/cd":
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/**"
+
+"area: release":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "Installer/**"
+          - "scripts/release/**"
 
 plugins:
   - changed-files:

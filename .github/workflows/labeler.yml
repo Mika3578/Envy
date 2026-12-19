@@ -1,8 +1,12 @@
 name: Pull request labeler
 
+# Fulfills the label-pull-requests role. Uses pull_request_target so fork PRs
+# can receive labels. Only trusted-ref config is used; PR code is never checked
+# out or executed. sync-labels applies only to names listed in labeler.yml.
+
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
   contents: read
@@ -11,6 +15,10 @@ permissions:
 # actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13  # v7 has no Node 24 release yet; opt in until upstream ships one.
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+concurrency:
+  group: label-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   label:
@@ -32,4 +40,6 @@ jobs:
         if: steps.changes.outputs.count != '0'
         with:
           configuration-path: .github/labeler.yml
+          # Sync only labeler-managed path labels. Issue triage / priority /
+          # stage:live-test are not in labeler.yml and are not removed here.
           sync-labels: true

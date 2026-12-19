@@ -1,0 +1,89 @@
+name: Maintainer task
+description: Internal planned work with acceptance criteria (maintainers and agents).
+title: "[Task]: "
+labels: ["type: task", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for planned repository work. External bug and feature
+        reports should use the short public forms instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Version or environment
+      description: Required when the work depends on a specific build or OS.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Tests
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Blocking issues, PRs, or decisions.
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risks
+      description: Protocol, security, threading, memory, packaging, or governance risk.
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol / network
+      multiple: true
+      options:
+        - None / not protocol-specific
+        - ED2K / eMule
+        - Kad / Kademlia
+        - BitTorrent
+        - Gnutella / Gnutella2
+        - NMDC / Direct Connect
+        - ADC / ADCS
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - Network / connectivity
+        - Search
+        - Transfers
+        - Library / hashing
+        - UI
+        - Settings
+        - Diagnostics
+        - Build / CI
+        - Installer / release
+        - Process / governance
+        - Documentation
+        - Tests
+        - Other
