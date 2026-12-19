@@ -1736,6 +1736,9 @@
     <ClInclude Include="DiscoveryServices.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="GWebCachePeriod.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="DisplayData.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1997,6 +2000,9 @@
     <ClInclude Include="KadSearchResDelivery.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="KadLockOrder.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="KadFirewallCheck.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2100,6 +2106,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="RemoteHtmlEscape.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="RemoteCidrPrefix.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="FirewallWfasPolicy.h">

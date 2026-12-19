@@ -1316,6 +1316,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="DCNeighbour.h" />
     <ClInclude Include="DDEServer.h" />
     <ClInclude Include="DiscoveryServices.h" />
+    <ClInclude Include="GWebCachePeriod.h" />
     <ClInclude Include="DisplayData.h" />
     <ClInclude Include="Download.h" />
     <ClInclude Include="DownloadBase.h" />
@@ -1344,6 +1345,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="EDSourcePacketValidate.h" />
     <ClInclude Include="PacketLengthValidate.h" />
     <ClInclude Include="KadSearchResDelivery.h" />
+    <ClInclude Include="KadLockOrder.h" />
     <ClInclude Include="KadPublishWire.h" />
     <ClInclude Include="KadFirewallCheck.h" />
     <ClInclude Include="KadHello.h" />
@@ -1467,6 +1469,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="Registry.h" />
     <ClInclude Include="RelatedSearch.h" />
     <ClInclude Include="Remote.h" />
+    <ClInclude Include="RemoteCidrPrefix.h" />
     <ClInclude Include="RemoteSecurity.h" />
     <ClInclude Include="RemoteAccessValidate.h" />
     <ClInclude Include="Resource.h" />
