@@ -551,6 +551,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClCompile Include="QueryHit.cpp" />
     <ClCompile Include="QueryKeys.cpp" />
     <ClCompile Include="QuerySearch.cpp" />
+    <ClCompile Include="SearchMonitorDiag.cpp" />
     <ClCompile Include="RegExp.cpp" />
     <ClCompile Include="Registry.cpp" />
     <ClCompile Include="RelatedSearch.cpp" />
@@ -1373,6 +1374,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="BootstrapCatalog.h" />
     <ClInclude Include="KadNodesDat.h" />
     <ClInclude Include="KadOpcodes.h" />
+    <ClInclude Include="SearchMonitorDiag.h" />
     <ClInclude Include="KadBootstrapColdStart.h" />
     <ClInclude Include="Ed2kHelloCapabilities.h" />
     <ClInclude Include="Ed2kCompressedUpload.h" />

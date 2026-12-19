@@ -37,6 +37,7 @@ public:
 	CString m_sMaxSize;
 	BOOL m_bProtocolG2;
 	BOOL m_bProtocolG1;
+	BOOL m_bProtocolED2K;
 	BOOL m_bProtocolDC;
 	BOOL m_bFilterEnabled;
 
