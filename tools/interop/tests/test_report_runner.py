@@ -69,6 +69,17 @@ class CapabilityTruthTests(unittest.TestCase):
         self.assertEqual(row["harness"], HarnessState.EVIDENCE_HOOKS.value)
         self.assertEqual(row["evidence"], EvidenceState.UNVERIFIED.value)
 
+    def test_udp_firewall_is_registered_without_live_evidence(self) -> None:
+        key = "kad_udp_firewall"
+        self.assertIn(key, CURRENT_IDS)
+        self.assertNotIn(key, DEFERRED_IDS)
+        self.assertTrue(ENVY_IMPLEMENTED[key])
+        row = ENVY_CAPABILITY_MATRIX[key]
+        self.assertEqual(row["production"], ProductionState.IMPLEMENTED.value)
+        self.assertEqual(row["harness"], HarnessState.REGISTERED_ONLY.value)
+        self.assertEqual(row["evidence"], EvidenceState.UNVERIFIED.value)
+        self.assertEqual(row["advertised"], 0)
+
     def test_buddy_not_marked_implemented(self) -> None:
         self.assertFalse(ENVY_IMPLEMENTED["buddy"])
         self.assertEqual(
@@ -604,7 +615,12 @@ class RunnerDryRunTests(unittest.TestCase):
             self.assertEqual(by_id["kad_nodes_dat_local"]["result"], "SKIP")
             self.assertEqual(by_id["lowid_buddy"]["result"], "NOT_IMPLEMENTED")
             self.assertEqual(by_id["lowid_buddy"]["production_state"], "not_implemented")
-            self.assertEqual(by_id["kad_udp_firewall"]["result"], "NOT_IMPLEMENTED")
+            udp = by_id["kad_udp_firewall"]
+            self.assertEqual(udp["result"], "SKIP")
+            self.assertIn("Manual evidence required", udp["reason"])
+            self.assertEqual(udp["production_state"], "implemented")
+            self.assertEqual(udp["harness_state"], "registered_only")
+            self.assertEqual(udp["evidence_state"], "unverified")
             self.assertIn("pass_criteria", by_id["hello"])
             self.assertTrue(criteria_for("hello"))
             runs = list((Path(tmp) / "artifacts").glob("run-*"))

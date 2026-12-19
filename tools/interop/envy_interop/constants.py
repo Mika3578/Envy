@@ -189,7 +189,7 @@ ENVY_IMPLEMENTED = {
     "kad_search_res_delivery": True,  # #251 → AddSourceED2K
     "kad_routing": True,  # #257
     "kad_tcp_firewall": True,  # #256 baseline
-    "kad_udp_firewall": False,
+    "kad_udp_firewall": True,  # Local tester only, live evidence pending
     "buddy": False,
     "kad_callback": False,
     "lowid_server_callback": True,  # classic server push pre-existed
@@ -316,11 +316,11 @@ ENVY_CAPABILITY_MATRIX = {
         "issue": 86,
     },
     "kad_udp_firewall": {
-        "production": ProductionState.NOT_IMPLEMENTED.value,
+        "production": ProductionState.IMPLEMENTED.value,
         "harness": HarnessState.REGISTERED_ONLY.value,
-        "evidence": EvidenceState.NOT_APPLICABLE.value,
+        "evidence": EvidenceState.UNVERIFIED.value,
         "advertised": 0,
-        "cite": "FWCHECKUDPREQ / UDP tester absent",
+        "cite": "KadUdpFirewallTester.h and CKademlia::ProcessUdpFirewallTest",
         "issue": 86,
     },
     "buddy": {

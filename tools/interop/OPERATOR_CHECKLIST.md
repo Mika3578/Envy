@@ -97,7 +97,17 @@ ENVY has no complete headless/control surface. Expect to click:
 | `hello` / `hello_answer` / `muleinfo` | Parsed packet evidence |
 | `compressed_transfer_*` | Expected COMPRESSEDPART / I64 opcode + transfer correctness |
 | `kad_search_res` | SEARCH_RES delivery into ED2K sources — not “Kad thread running” |
-| Buddy / REASK / UDP firewall / Kad callback | Cannot PASS — production absent |
+| Buddy / REASK / Kad callback | Cannot PASS — production absent |
+| Kad UDP firewall | Registered only. Record a manual result separately. The harness cannot award PASS. |
+
+For a UDP firewall recheck, use an isolated profile with Kad enabled and no
+downloads. With random port selection enabled, apply unchanged settings twice
+and confirm that the port and server session stay unchanged. Then change the
+listen port during a pending check. Confirm fresh contact selection and an
+outbound `FWCHECKUDPREQ` without starting a download. Correlate any
+`FIREWALLUDP` response with the requested peer and port. Record the verdict
+and whether it was verified. A timeout alone cannot confirm reachability.
+Redact addresses and peer identifiers from shared logs.
 
 ## After the run
 
