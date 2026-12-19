@@ -101,11 +101,13 @@ ENVY has no complete headless/control surface. Expect to click:
 | Kad UDP firewall | Registered only. Record a manual result separately. The harness cannot award PASS. |
 
 For a UDP firewall recheck, use an isolated profile with Kad enabled and no
-downloads. With random port selection enabled, apply unchanged settings twice
-and confirm that the port and server session stay unchanged. Then change the
+downloads. An ED2K server is optional. With random port selection enabled,
+apply unchanged settings twice and confirm that the port stays unchanged.
+If already connected to a server, verify that the session stays up. Then change the
 listen port during a pending check. Confirm fresh contact selection and an
 outbound `FWCHECKUDPREQ` without starting a download. Correlate any
-`FIREWALLUDP` response with the requested peer and port. Record the verdict
+`KADEMLIA2_FIREWALLUDP` (0x62) response with the requested peer. A positive
+result requires error code 0 and the configured nonzero UDP port. Record the verdict
 and whether it was verified. A timeout alone cannot confirm reachability.
 Redact addresses and peer identifiers from shared logs.
 

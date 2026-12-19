@@ -638,7 +638,7 @@ def handle_capability_honesty(ctx: RunContext, spec: ScenarioSpec) -> ScenarioRe
     if not ENVY_IMPLEMENTED["kad_search_res_delivery"] or not ENVY_IMPLEMENTED["kad_search_source"]:
         return _fail(spec, "Kad SearchSource / SEARCH_RES flags drifted after #251/#261", **observations)
     if not ENVY_IMPLEMENTED["kad_udp_firewall"]:
-        return _fail(spec, "Kad UDP firewall tester missing from capability table", **observations)
+        return _fail(spec, "Kad UDP firewall tester is no longer marked implemented", **observations)
     if ENVY_IMPLEMENTED["buddy"] or ENVY_IMPLEMENTED["reaskcallbacktcp"]:
         return _fail(spec, "Buddy/REASK unexpectedly marked implemented", **observations)
     return _pass(
