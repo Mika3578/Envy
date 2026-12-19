@@ -88,7 +88,7 @@ Avoid “complete” / “fully compatible” unless live interop evidence exist
 
 - **Partial.** RSA-384 / SHA-1 / PKCS#1 handlers live in `Envy/Ed2kSecureIdent.*` and `CEDClient`. `ED2K_VERSION_SECUREID` stays `0` until live interop (`#160`).
 - Issue #75 constraints that still apply: do not advertise SecureIdent; never accept legacy MD5/non-zero payloads; keep ED2K transfer independent of SecureIdent.
-- Inbound `OP_SECIDENTSTATE`, `OP_PUBLICKEY`, and `OP_SIGNATURE` are handled. Envy does not start a challenge while advertisement is 0. A verified RSA signature sets the client state; credits (`#589`) are not updated yet.
+- Inbound `OP_SECIDENTSTATE`, `OP_PUBLICKEY`, and `OP_SIGNATURE` are handled. Envy does not start a challenge after EmuleInfo while advertisement is 0. An inbound challenge still requests the peer public key, because the RSA signature covers that key. A verified RSA signature sets the client state; credits (`#589`) are not updated yet.
 - Windows CNG rejects 384-bit RSA, so the implementation uses CryptoAPI. Signatures are big-endian on the wire.
 - Policy helpers: `Envy/SecureIdentPolicy.h`. Tests: `tests/test_secureident_policy_smoke.cpp`, `tests/modules/test_ed2k_secureident.cpp`.
 - Live Envy ↔ eMule/aMule SecureIdent remains **unverified**.

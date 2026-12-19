@@ -107,10 +107,12 @@ void CEDClient::GenerateSecureIdent()
 	m_nSecureIdentState = ED2K_SECUREIDENT_STATE_CHALLENGING;
 }
 
-BOOL CEDClient::SendSecureIdentChallenge()
+BOOL CEDClient::SendSecureIdentChallenge(BOOL bReply)
 {
-	// Do not start SecureIdent while Hello advertises 0.
-	if (Ed2kSecureIdentAdvertisedVersion() == 0 || !m_bEmSecureID)
+	// Do not start SecureIdent while Hello advertises 0. A peer that already
+	// sent OP_SECIDENTSTATE still needs our challenge before it will send the
+	// public key required to sign.
+	if (!bReply && (Ed2kSecureIdentAdvertisedVersion() == 0 || !m_bEmSecureID))
 		return FALSE;
 	if (!Ed2kSecureIdentEnsureLocalKey(Settings.General.DataPath))
 		return FALSE;
@@ -161,6 +163,9 @@ BOOL CEDClient::ProcessSecureIdentChallenge(CEDPacket* pPacket)
 
 	if (nState == ED2K_SECUREIDENT_STATE_KEY_AND_SIGNATURE_NEEDED)
 		SendSecureIdentPublicKey();
+	// Signing uses the peer public key. Ask for it if this connection has none.
+	if (Ed2kSecureIdentShouldRequestPeerKey(m_nSecureIdentPeerKeyLen, m_nSecureIdentChallengeFor))
+		SendSecureIdentChallenge(TRUE);
 	if (nState == ED2K_SECUREIDENT_STATE_SIGNATURE_NEEDED ||
 	    nState == ED2K_SECUREIDENT_STATE_KEY_AND_SIGNATURE_NEEDED)
 		SendSecureIdentResponse();

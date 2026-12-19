@@ -64,3 +64,11 @@ inline BOOL Ed2kRequiresSecureIdentForTransfer()
 {
 	return FALSE;
 }
+
+// The RSA signature covers the verifier public key. An inbound challenge
+// must request that key unless this connection already stored it or already
+// sent a challenge. Hello advertisement 0 still allows this reply.
+inline BOOL Ed2kSecureIdentShouldRequestPeerKey(BYTE nPeerKeyLen, DWORD nChallengeFor)
+{
+	return nPeerKeyLen == 0 && nChallengeFor == 0;
+}

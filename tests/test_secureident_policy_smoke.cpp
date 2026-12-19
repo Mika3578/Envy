@@ -96,6 +96,13 @@ static bool test_ed2k_transfer_without_secureident()
 	return Ed2kRequiresSecureIdentForTransfer() == FALSE;
 }
 
+static bool test_secureident_inbound_requests_missing_peer_key()
+{
+	// Signature covers the peer key. Ask only when the connection has neither
+	// that key nor an outstanding challenge. Advertisement stays 0.
+	return Ed2kSecureIdentAdvertisedVersion() == 0 && Ed2kSecureIdentShouldRequestPeerKey(0, 0) == TRUE && Ed2kSecureIdentShouldRequestPeerKey(78, 0) == FALSE && Ed2kSecureIdentShouldRequestPeerKey(0, 1) == FALSE && Ed2kSecureIdentShouldRequestPeerKey(78, 1) == FALSE;
+}
+
 static bool test_secureident_malformed_lengths_rejected()
 {
 	BYTE buf[64];
@@ -116,6 +123,7 @@ void register_secureident_policy_smoke_tests(TestSuite& suite)
 	suite.add_test("secureident_state_after_reject_not_verified", test_secureident_state_after_reject_not_verified);
 	suite.add_test("secureident_not_advertised", test_secureident_not_advertised);
 	suite.add_test("ed2k_transfer_without_secureident", test_ed2k_transfer_without_secureident);
+	suite.add_test("secureident_inbound_requests_missing_peer_key", test_secureident_inbound_requests_missing_peer_key);
 	suite.add_test("secureident_malformed_lengths_rejected", test_secureident_malformed_lengths_rejected);
 }
 

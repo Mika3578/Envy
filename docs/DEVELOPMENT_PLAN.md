@@ -511,7 +511,7 @@ to improve authentication and eMule credit-system compatibility.
 3. [x] Implement real eMule SecureIdent (not the removed MD5 stub). Handlers are in place; Hello advertisement stays 0.
 4. [x] Remote public-key handling (`ED2K_C2C_PUBLICKEY` / peer key store).
 5. [x] Local private-key generation/persistence (`secureident.key`, DPAPI).
-6. [x] Protocol-correct SecureIdent challenge (`ED2K_C2C_SECIDENTSTATE`). Envy answers inbound challenges and does not initiate while advertisement is 0.
+6. [x] Protocol-correct SecureIdent challenge (`ED2K_C2C_SECIDENTSTATE`). Envy does not start a challenge after EmuleInfo while advertisement is 0. An inbound challenge still requests the peer public key.
 7. [x] RSA signature generation (`ED2K_C2C_SIGNATURE`).
 8. [x] RSA signature verification against the peer public key.
 9. [x] Challenge and v2 ChallengeIP binding. User-hash credit binding remains `#589`.

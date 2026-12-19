@@ -191,7 +191,7 @@ protected:
 	// SecureID methods
 	void	GenerateSecureIdent();
 	void	GenerateSecureIdentResponse();
-	BOOL	SendSecureIdentChallenge();
+	BOOL SendSecureIdentChallenge(BOOL bReply = FALSE);
 	BOOL	ProcessSecureIdentChallenge(CEDPacket* pPacket);
 	BOOL	SendSecureIdentResponse();
 	BOOL	ProcessSecureIdentResponse(CEDPacket* pPacket);
