@@ -200,44 +200,11 @@ inline bool KadReadKeywordFilesize(KadByteCursor& cur, BYTE nType, uint64_t& nSi
 
 inline bool KadConsumeKeywordTag(KadByteCursor& cur, KadKeywordHit& hit)
 {
-	if (!cur.Need(1))
-		return false;
-
-	BYTE nTypeRaw = 0;
-	if (!cur.ReadByte(nTypeRaw))
-		return false;
-
-	BYTE nType = nTypeRaw;
+	BYTE nType = 0;
 	BYTE nKey = 0;
 	bool bHasNameId = false;
-
-	if (nTypeRaw & 0x80)
-	{
-		nType = static_cast<BYTE>(nTypeRaw & 0x7F);
-		if (!cur.ReadByte(nKey))
-			return false;
-		bHasNameId = true;
-	}
-	else
-	{
-		WORD nNameLen = 0;
-		if (!cur.ReadWordLE(nNameLen))
-			return false;
-		if (nNameLen == 0 || !KadSearchResTagLengthOk(nNameLen))
-			return false;
-		if (nNameLen == 1)
-		{
-			if (!cur.ReadByte(nKey))
-				return false;
-			bHasNameId = true;
-		}
-		else
-		{
-			if (!cur.Skip(nNameLen))
-				return false;
-			return KadSkipEd2kTagValue(cur, nType);
-		}
-	}
+	if (!KadReadSearchResTagHead(cur, nType, nKey, bHasNameId))
+		return false;
 
 	if (!bHasNameId)
 		return KadSkipEd2kTagValue(cur, nType);
@@ -258,9 +225,21 @@ inline bool KadConsumeKeywordTag(KadByteCursor& cur, KadKeywordHit& hit)
 		if (!KadReadKeywordFilesize(cur, nType, nValue))
 			return false;
 		if (nKey == KAD_TAG_FILESIZE_HI)
-			hit.fileSize = (hit.fileSize & 0xFFFFFFFFull) | (nValue << 32);
+		{
+			hit.fileSize = (hit.fileSize & 0xFFFFFFFFull) |
+			               ((nValue & 0xFFFFFFFFull) << 32);
+		}
+		else if (nValue > 0xFFFFFFFFull)
+		{
+			// aMule CTagVarInt and eMule CKadTagUInt publish sizes above 4 GiB
+			// as TAG_FILESIZE alone (UINT64 or 8-byte BSOB).
+			hit.fileSize = nValue;
+		}
 		else
-			hit.fileSize = (hit.fileSize & 0xFFFFFFFF00000000ull) | (nValue & 0xFFFFFFFFull);
+		{
+			hit.fileSize = (hit.fileSize & 0xFFFFFFFF00000000ull) |
+			               (nValue & 0xFFFFFFFFull);
+		}
 		hit.sawFilesize = true;
 		return true;
 	}
@@ -288,21 +267,8 @@ inline bool KadKeywordHitAcceptable(const KadKeywordHit& hit)
 inline bool KadParseKeywordSearchResEntry(KadByteCursor& cur, KadKeywordHit& hit)
 {
 	hit = KadKeywordHit{};
-	if (!cur.ReadBytes(hit.fileHash, KAD_ID_SIZE))
-		return false;
-
-	BYTE nTagCount = 0;
-	if (!cur.ReadByte(nTagCount))
-		return false;
-	if (nTagCount > 64)
-		return false;
-
-	for (BYTE i = 0; i < nTagCount; ++i)
-	{
-		if (!KadConsumeKeywordTag(cur, hit))
-			return false;
-	}
-	return true;
+	return KadParseSearchResTaggedEntry(cur, hit.fileHash, [&]()
+	                                    { return KadConsumeKeywordTag(cur, hit); });
 }
 
 // Parse keyword SEARCH_RES. Entries missing filename or filesize are
@@ -324,19 +290,8 @@ inline bool KadParseKeywordSearchResBody(
 		return false;
 
 	KadByteCursor cur{ pData, nLen, 0 };
-	BYTE sender[KAD_ID_SIZE];
-	BYTE target[KAD_ID_SIZE];
-	if (!cur.ReadBytes(sender, KAD_ID_SIZE))
+	if (!KadReadSearchResHeader(cur, pSenderOut, pTargetOut, nCountOut))
 		return false;
-	if (!cur.ReadBytes(target, KAD_ID_SIZE))
-		return false;
-	if (!cur.ReadWordLE(nCountOut))
-		return false;
-
-	if (pSenderOut)
-		memcpy(pSenderOut, sender, KAD_ID_SIZE);
-	if (pTargetOut)
-		memcpy(pTargetOut, target, KAD_ID_SIZE);
 
 	for (WORD i = 0; i < nCountOut; ++i)
 	{
@@ -351,7 +306,12 @@ inline bool KadParseKeywordSearchResBody(
 
 inline void KadAppendKeywordStringTag(std::vector<BYTE>& buf, BYTE nKey, const char* psz)
 {
-	const size_t nLen = psz ? strlen(psz) : 0;
+	size_t nLen = 0;
+	if (psz)
+	{
+		while (nLen < 0xFFFFu && psz[nLen] != '\0')
+			++nLen;
+	}
 	buf.push_back(static_cast<BYTE>(0x80 | KAD_ED2K_TAG_STRING));
 	buf.push_back(nKey);
 	buf.push_back(static_cast<BYTE>(nLen & 0xFF));

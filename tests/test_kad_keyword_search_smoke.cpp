@@ -149,6 +149,40 @@ static bool test_parse_oversized_count_rejected()
 	return !KadParseKeywordSearchResBody(buf.data(), buf.size(), nullptr, nullptr, count, &hits);
 }
 
+static bool test_parse_uint64_filesize()
+{
+	const uint64_t nSize = 0x100000001ull;
+	std::vector<BYTE> buf;
+	append_header(buf, 0x11, 0x22, 1);
+	KadAppendKeywordHitEntry(buf, 0x33, "ubuntu.iso", nSize);
+	WORD count = 0;
+	std::vector<KadKeywordHit> hits;
+	if (!KadParseKeywordSearchResBody(buf.data(), buf.size(), nullptr, nullptr, count, &hits))
+		return false;
+	return count == 1 && hits.size() == 1 && hits[0].fileSize == nSize;
+}
+
+static bool test_parse_bsob_filesize()
+{
+	const uint64_t nSize = 0x200000002ull;
+	std::vector<BYTE> buf;
+	append_header(buf, 0x11, 0x22, 1);
+	KadAppendId(buf, 0x33);
+	buf.push_back(2);
+	KadAppendKeywordStringTag(buf, KAD_TAG_FILENAME, "ubuntu.iso");
+	buf.push_back(static_cast<BYTE>(0x80 | KAD_ED2K_TAG_BSOB));
+	buf.push_back(KAD_TAG_FILESIZE);
+	buf.push_back(8);
+	for (int i = 0; i < 8; ++i)
+		buf.push_back(static_cast<BYTE>((nSize >> (8 * i)) & 0xFF));
+
+	WORD count = 0;
+	std::vector<KadKeywordHit> hits;
+	if (!KadParseKeywordSearchResBody(buf.data(), buf.size(), nullptr, nullptr, count, &hits))
+		return false;
+	return count == 1 && hits.size() == 1 && hits[0].fileSize == nSize;
+}
+
 static bool test_availability_cap()
 {
 	std::vector<BYTE> buf;
@@ -254,6 +288,8 @@ void register_kad_keyword_search_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_keyword_parse_truncated", test_parse_truncated_rejected);
 	suite.add_test("kad_keyword_parse_malformed", test_parse_malformed_tag_rejected);
 	suite.add_test("kad_keyword_parse_oversized_count", test_parse_oversized_count_rejected);
+	suite.add_test("kad_keyword_uint64_filesize", test_parse_uint64_filesize);
+	suite.add_test("kad_keyword_bsob_filesize", test_parse_bsob_filesize);
 	suite.add_test("kad_keyword_availability_cap", test_availability_cap);
 	suite.add_test("kad_keyword_duplicate_and_owner", test_duplicate_hash_budget);
 	suite.add_test("kad_keyword_budget_cap", test_keyword_budget_cap);

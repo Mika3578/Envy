@@ -422,6 +422,52 @@ struct KadByteCursor
 	}
 };
 
+// Read <Sender 16><Target 16><Count 2>. Callers parse entries afterwards.
+inline bool KadReadSearchResHeader(
+    KadByteCursor& cur,
+    BYTE* pSenderOut,
+    BYTE* pTargetOut,
+    WORD& nCountOut)
+{
+	BYTE sender[KAD_ID_SIZE];
+	BYTE target[KAD_ID_SIZE];
+	if (!cur.ReadBytes(sender, KAD_ID_SIZE))
+		return false;
+	if (!cur.ReadBytes(target, KAD_ID_SIZE))
+		return false;
+	if (!cur.ReadWordLE(nCountOut))
+		return false;
+	if (pSenderOut)
+		memcpy(pSenderOut, sender, KAD_ID_SIZE);
+	if (pTargetOut)
+		memcpy(pTargetOut, target, KAD_ID_SIZE);
+	return true;
+}
+
+// AnswerID + tag count, then one callback per tag. Hostile floods stay capped.
+template<typename TConsumeTag>
+inline bool KadParseSearchResTaggedEntry(
+    KadByteCursor& cur,
+    BYTE* pAnswerId,
+    TConsumeTag consumeTag)
+{
+	if (!cur.ReadBytes(pAnswerId, KAD_ID_SIZE))
+		return false;
+
+	BYTE nTagCount = 0;
+	if (!cur.ReadByte(nTagCount))
+		return false;
+	if (nTagCount > 64)
+		return false;
+
+	for (BYTE i = 0; i < nTagCount; ++i)
+	{
+		if (!consumeTag())
+			return false;
+	}
+	return true;
+}
+
 inline bool KadSkipEd2kTagValue(KadByteCursor& cur, BYTE nType)
 {
 	switch (nType)
@@ -518,51 +564,57 @@ inline bool KadReadEd2kIntTagValue(KadByteCursor& cur, BYTE nType, uint64_t& nVa
 	}
 }
 
-// Read one ED2K tag. Applies known Kad source ints into `cand`; skips other
-// well-framed optional tags; fails closed on truncation / impossible lengths.
-inline bool KadConsumeSearchResTag(KadByteCursor& cur, KadSourceCandidate& cand)
+// Compact name-ID, 1-byte name-ID, or named string key.
+// Named string keys skip the name; the caller skips or reads the value.
+inline bool KadReadSearchResTagHead(
+    KadByteCursor& cur,
+    BYTE& nType,
+    BYTE& nKey,
+    bool& bHasNameId)
 {
-	if (!cur.Need(1))
-		return false;
+	nType = 0;
+	nKey = 0;
+	bHasNameId = false;
 
 	BYTE nTypeRaw = 0;
 	if (!cur.ReadByte(nTypeRaw))
 		return false;
 
-	BYTE nType = nTypeRaw;
-	BYTE nKey = 0;
-	bool bHasNameId = false;
-
+	nType = nTypeRaw;
 	if (nTypeRaw & 0x80)
 	{
 		nType = static_cast<BYTE>(nTypeRaw & 0x7F);
 		if (!cur.ReadByte(nKey))
 			return false;
 		bHasNameId = true;
+		return true;
 	}
-	else
+
+	WORD nNameLen = 0;
+	if (!cur.ReadWordLE(nNameLen) || nNameLen == 0)
+		return false;
+	if (nNameLen == 1)
 	{
-		WORD nNameLen = 0;
-		if (!cur.ReadWordLE(nNameLen))
+		if (!cur.ReadByte(nKey))
 			return false;
-		if (nNameLen == 0)
-			return false;
-		if (nNameLen == 1)
-		{
-			if (!cur.ReadByte(nKey))
-				return false;
-			bHasNameId = true;
-		}
-		else
-		{
-			// Named string keys are optional metadata — skip the name then value.
-			if (!KadSearchResTagLengthOk(nNameLen))
-				return false;
-			if (!cur.Skip(nNameLen))
-				return false;
-			return KadSkipEd2kTagValue(cur, nType);
-		}
+		bHasNameId = true;
+		return true;
 	}
+
+	if (!KadSearchResTagLengthOk(nNameLen))
+		return false;
+	return cur.Skip(nNameLen);
+}
+
+// Read one ED2K tag. Applies known Kad source ints into `cand`; skips other
+// well-framed optional tags; fails closed on truncation / impossible lengths.
+inline bool KadConsumeSearchResTag(KadByteCursor& cur, KadSourceCandidate& cand)
+{
+	BYTE nType = 0;
+	BYTE nKey = 0;
+	bool bHasNameId = false;
+	if (!KadReadSearchResTagHead(cur, nType, nKey, bHasNameId))
+		return false;
 
 	const bool bIntType =
 	    nType == KAD_ED2K_TAG_INT ||
@@ -618,23 +670,8 @@ inline bool KadParseSearchResEntry(
     KadSourceCandidate& cand)
 {
 	cand = KadSourceCandidate{};
-	if (!cur.ReadBytes(cand.contactId, KAD_ID_SIZE))
-		return false;
-
-	BYTE nTagCount = 0;
-	if (!cur.ReadByte(nTagCount))
-		return false;
-
-	// Defensive cap (aMule asserts <= 0xFF; keep hostile tag floods bounded).
-	if (nTagCount > 64)
-		return false;
-
-	for (BYTE i = 0; i < nTagCount; ++i)
-	{
-		if (!KadConsumeSearchResTag(cur, cand))
-			return false;
-	}
-	return true;
+	return KadParseSearchResTaggedEntry(cur, cand.contactId, [&]()
+	                                    { return KadConsumeSearchResTag(cur, cand); });
 }
 
 // Parse a full KADEMLIA2_SEARCH_RES body (after opcode). Fails closed on
@@ -656,19 +693,8 @@ inline bool KadParseSearchResBody(
 		return false;
 
 	KadByteCursor cur{ pData, nLen, 0 };
-	BYTE sender[KAD_ID_SIZE];
-	BYTE target[KAD_ID_SIZE];
-	if (!cur.ReadBytes(sender, KAD_ID_SIZE))
+	if (!KadReadSearchResHeader(cur, pSenderOut, pTargetOut, nCountOut))
 		return false;
-	if (!cur.ReadBytes(target, KAD_ID_SIZE))
-		return false;
-	if (!cur.ReadWordLE(nCountOut))
-		return false;
-
-	if (pSenderOut)
-		memcpy(pSenderOut, sender, KAD_ID_SIZE);
-	if (pTargetOut)
-		memcpy(pTargetOut, target, KAD_ID_SIZE);
 
 	if (bStopAfterHeader)
 		return true;
@@ -710,6 +736,11 @@ inline void KadAppendCompactIntTag(
 		buf.push_back(static_cast<BYTE>((v >> 8) & 0xFF));
 		buf.push_back(static_cast<BYTE>((v >> 16) & 0xFF));
 		buf.push_back(static_cast<BYTE>((v >> 24) & 0xFF));
+	}
+	else if (nType == KAD_ED2K_TAG_UINT64)
+	{
+		for (int i = 0; i < 8; ++i)
+			buf.push_back(static_cast<BYTE>((nValue >> (8 * i)) & 0xFF));
 	}
 }
 
