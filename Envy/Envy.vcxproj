@@ -457,6 +457,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClCompile Include="DownloadWithTorrent.cpp" />
     <ClCompile Include="DownloadWithTransfers.cpp" />
     <ClCompile Include="EDClient.cpp" />
+    <ClCompile Include="Ed2kAichHash.cpp" />
     <ClCompile Include="EDClients.cpp" />
     <ClCompile Include="EDNeighbour.cpp" />
     <ClCompile Include="EDPacket.cpp" />
@@ -1379,6 +1380,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="Ed2kLowIdCallback.h" />
     <ClInclude Include="Ed2kKadSettingsPolicy.h" />
     <ClInclude Include="Ed2kHashsetPolicy.h" />
+    <ClInclude Include="Ed2kAichHash.h" />
     <ClInclude Include="DcHublistSources.h" />
     <ClInclude Include="TransferConnectionCapacity.h" />
     <ClInclude Include="TransferSettingsLimits.h" />

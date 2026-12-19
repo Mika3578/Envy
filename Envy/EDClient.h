@@ -200,6 +200,10 @@ protected:
 	BOOL	OnFileStatusRequest(CEDPacket* pPacket);
 	BOOL	OnHashsetRequest(CEDPacket* pPacket);
 	BOOL	OnHashsetRequest2(CEDPacket* pPacket);
+	BOOL	OnAichFileHashRequest(CEDPacket* pPacket);
+	BOOL	OnAichFileHashAnswer(CEDPacket* pPacket);
+	BOOL	OnAichRequest(CEDPacket* pPacket);
+	BOOL	OnAichAnswer(CEDPacket* pPacket);
 	BOOL	OnQueueRequest(CEDPacket* pPacket);
 	BOOL	OnMultiPacketExt2(CEDPacket* pPacket);
 	BOOL	OnMultiPacketAnswerExt2(CEDPacket* pPacket);
