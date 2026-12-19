@@ -25,7 +25,7 @@ LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
 
 VS_VERSION_INFO VERSIONINFO
  PRODUCTVERSION 4,0
- FILEVERSION 2,0,0,0
+ FILEVERSION 2,3,5,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -42,12 +42,12 @@ BEGIN
 		BEGIN
 			VALUE "ProductName", "Envy"
 			VALUE "ProductVersion", "4.0"
-			VALUE "FileVersion", "2.0.0.0"
+			VALUE "FileVersion", "2.3.5.0"
 			VALUE "InternalName", "MiniUPnPc"
 			VALUE "OriginalFilename", "MiniUPnPc.dll"
 			VALUE "FileDescription", "MiniUPnPc"
 			VALUE "CompanyName", "Thomas Bernard"
-			VALUE "LegalCopyright", "c Thomas Bernard, 2005-2016"
+			VALUE "LegalCopyright", "c Thomas Bernard, 2005-2026"
 		END
 	END
 	BLOCK "VarFileInfo"
