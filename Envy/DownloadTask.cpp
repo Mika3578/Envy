@@ -130,6 +130,9 @@ void CDownloadTask::PreviewRequest(LPCTSTR szURL)
 		return;		// Out of memory
 
 	m_pRequest->SetURL( szURL );
+	// Peer-supplied PVUs are host-checked, but WinINet redirects must not
+	// retarget the GET at loopback or another host.
+	m_pRequest->SetFollowRedirects(false);
 	m_pRequest->AddHeader( L"Accept", L"image/jpeg" );
 	m_pRequest->LimitContentLength( Settings.Search.MaxPreviewLength );
 

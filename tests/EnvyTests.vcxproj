@@ -77,7 +77,7 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <Optimization>Disabled</Optimization>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\HashLib;$(ProjectDir)..\Envy;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(IntDir);$(ProjectDir)..\HashLib;$(ProjectDir)..\Envy;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_DEBUG;WIN32;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
@@ -102,7 +102,7 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
       <Optimization>Disabled</Optimization>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\HashLib;$(ProjectDir)..\Envy;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(IntDir);$(ProjectDir)..\HashLib;$(ProjectDir)..\Envy;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_DEBUG;WIN64;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
@@ -128,7 +128,7 @@
     <ClCompile>
       <Optimization>Full</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\HashLib;$(ProjectDir)..\Envy;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(IntDir);$(ProjectDir)..\HashLib;$(ProjectDir)..\Envy;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NDEBUG;WIN32;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -153,7 +153,7 @@
     <ClCompile>
       <Optimization>Full</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\HashLib;$(ProjectDir)..\Envy;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(IntDir);$(ProjectDir)..\HashLib;$(ProjectDir)..\Envy;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NDEBUG;WIN64;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -264,6 +264,9 @@
   <Target Name="CheckTestModuleRegistration" BeforeTargets="ClCompile">
     <Exec WorkingDirectory="$(ProjectDir).." Command="python &quot;$(ProjectDir)check_test_registration.py&quot;" />
   </Target>
+  <Target Name="ExtractBufferAddBufferMethods" BeforeTargets="ClCompile">
+    <Exec WorkingDirectory="$(ProjectDir).." Command="python &quot;$(ProjectDir)extract_buffer_addbuffer_methods.py&quot; --output &quot;$(IntDir)buffer_addbuffer_methods.inc&quot;" />
+  </Target>
   <Target Name="RunMetaFetchReceiveRegressions" BeforeTargets="ClCompile">
     <PropertyGroup>
       <MetaFetchArch Condition="'$(Platform)'=='Win32'">x86</MetaFetchArch>
@@ -302,6 +305,13 @@
     <Error Condition="'$(VSInstallDir)'==''" Text="VSInstallDir is not set; run from a Visual Studio Developer prompt or set VSInstallDir so VsDevCmd.bat can be located." />
     <Exec WorkingDirectory="$(ProjectDir).." Command="call &quot;$(VSInstallDir)Common7\Tools\VsDevCmd.bat&quot; -no_logo -arch=$(BufferGrowthArch) &amp;&amp; set &quot;ENVY_BUFFER_GROWTH_CONFIGURATION=$(Configuration)&quot; &amp;&amp; python &quot;$(ProjectDir)run_buffer_growth_tests.py&quot;" />
   </Target>
+  <!-- Bzlib.dll for tests/modules/test_bzlib_dll_smoke.cpp (#400). -->
+  <ItemGroup>
+    <ProjectReference Include="..\Services\Bzlib\Bzlib.vcxproj">
+      <Project>{A14F5E46-C04C-4F32-9985-2E15819A722A}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

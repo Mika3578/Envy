@@ -462,7 +462,7 @@ class CPacketPool
 public:
 	// Make a new packet pool, and delete one
 	CPacketPool();
-	virtual ~CPacketPool(); 	// Virtual lets inheriting classes override this with their own custom destructor
+	virtual ~CPacketPool(); // Derived destructors must Clear() first; this destructor must not virtual-dispatch (CERT OOP50-CPP)
 
 protected:
 	// Free packets ready to be used

@@ -1,25 +1,22 @@
-/* $Id: miniwget.c,v 1.75 2016/01/24 17:24:36 nanard Exp $ */
+/* $Id: miniwget.c,v 1.88 2025/05/25 21:56:49 nanard Exp $ */
 /* Project : miniupnp
- * Website : http://miniupnp.free.fr/
+ * Website : http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
  * Author : Thomas Bernard
- * Copyright (c) 2005-2016 Thomas Bernard
+ * Copyright (c) 2005-2026 Thomas Bernard
  * This software is subject to the conditions detailed in the
  * LICENCE file provided in this distribution. */
-
-#ifdef WIN64
-#pragma warning( disable : 4244 )	// conversion from '__int64' to 'int', possible loss of data
-#endif
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <io.h>
 #define MAXHOSTNAMELEN 64
-#define snprintf _snprintf
+#include "win32_snprintf.h"
 #define socklen_t int
 #ifndef strncasecmp
 #if defined(_MSC_VER) && (_MSC_VER >= 1400)
@@ -31,11 +28,11 @@
 #else /* #ifdef _WIN32 */
 #include <unistd.h>
 #include <sys/param.h>
-//#if defined(__amigaos__) && !defined(__amigaos4__)
-//#define socklen_t int
-//#else
+#if defined(__amigaos__) && !defined(__amigaos4__)
+#define socklen_t int
+#else /* #if defined(__amigaos__) && !defined(__amigaos4__) */
 #include <sys/select.h>
-//#endif /* #else defined(__amigaos__) && !defined(__amigaos4__) */
+#endif /* #else defined(__amigaos__) && !defined(__amigaos4__) */
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -44,9 +41,9 @@
 #define closesocket close
 #include <strings.h>
 #endif /* #else _WIN32 */
-//#ifdef __GNU__
-//#define MAXHOSTNAMELEN 64
-//#endif /* __GNU__ */
+#ifdef __GNU__
+#define MAXHOSTNAMELEN 64
+#endif /* __GNU__ */
 
 #ifndef MIN
 #define MIN(x,y) (((x)<(y))?(x):(y))
@@ -62,6 +59,25 @@
 #define MAXHOSTNAMELEN 64
 #endif
 
+/*\ brief convert decimal string to unsigned integer
+ *
+ * It reads decimal digits ('0' to '9') and stops as soon as it reaches
+ * the end pointer or a non-digit character
+ *
+ * \param start pointer to the 1st digit
+ * \param end pointer to the 1st character after the string
+ */
+static unsigned int
+my_strtoui(const char * start, const char * end)
+{
+	unsigned int i = 0;
+	while ((start < end) && (*start >= '0') && (*start <= '9')) {
+		i = (i * 10) + (*start - '0');
+		start++;
+	}
+	return i;
+}
+
 /*
  * Read a HTTP response from a socket.
  * Process Content-Length and Transfer-encoding headers.
@@ -69,7 +85,7 @@
  * to the length parameter.
  */
 void *
-getHTTPResponse(int s, int * size, int * status_code)
+getHTTPResponse(SOCKET s, int * size, int * status_code)
 {
 	char buf[2048];
 	int n;
@@ -87,8 +103,10 @@ getHTTPResponse(int s, int * size, int * status_code)
 	unsigned int content_buf_used = 0;
 	char chunksize_buf[32];
 	unsigned int chunksize_buf_index;
+#ifdef DEBUG
 	char * reason_phrase = NULL;
 	int reason_phrase_len = 0;
+#endif
 
 	if(status_code) *status_code = -1;
 	header_buf = malloc(header_buf_len);
@@ -113,7 +131,7 @@ getHTTPResponse(int s, int * size, int * status_code)
 	chunksize_buf[0] = '\0';
 	chunksize_buf_index = 0;
 
-	while((n = receivedata(s, buf, 2048, 5000, NULL)) > 0)
+	while((n = receivedata(s, buf, sizeof(buf), 5000, NULL)) > 0)
 	{
 		if(endofheaders == 0)
 		{
@@ -137,8 +155,7 @@ getHTTPResponse(int s, int * size, int * status_code)
 			header_buf_used += n;
 			/* search for CR LF CR LF (end of headers)
 			 * recognize also LF LF */
-			i = 0;
-			while(i < ((int)header_buf_used-1) && (endofheaders == 0)) {
+			for(i = 0; i < ((int)header_buf_used-1) && (endofheaders == 0); i++) {
 				if(header_buf[i] == '\r') {
 					i++;
 					if(header_buf[i] == '\n') {
@@ -156,7 +173,6 @@ getHTTPResponse(int s, int * size, int * status_code)
 						endofheaders = i+1;
 					}
 				}
-				i++;
 			}
 			if(endofheaders == 0)
 				continue;
@@ -166,7 +182,7 @@ getHTTPResponse(int s, int * size, int * status_code)
 				{
 					colon = i;
 					while(i < (endofheaders-1)
-						  && (header_buf[i+1] == ' ' || header_buf[i+1] == '\t'))
+					      && (header_buf[i+1] == ' ' || header_buf[i+1] == '\t'))
 						i++;
 					valuestart = i + 1;
 				}
@@ -178,15 +194,20 @@ getHTTPResponse(int s, int * size, int * status_code)
 						/* Status line
 						 * HTTP-Version SP Status-Code SP Reason-Phrase CRLF */
 						int sp;
-						for(sp = 0; sp < i; sp++)
+						for(sp = 0; sp < i - 1; sp++)
 							if(header_buf[sp] == ' ')
 							{
 								if(*status_code < 0)
-									*status_code = atoi(header_buf + sp + 1);
+								{
+									if (header_buf[sp+1] >= '1' && header_buf[sp+1] <= '9')
+										*status_code = (int)my_strtoui(header_buf + sp + 1, header_buf + i);
+								}
 								else
 								{
+#ifdef DEBUG
 									reason_phrase = header_buf + sp + 1;
 									reason_phrase_len = i - sp - 1;
+#endif
 									break;
 								}
 							}
@@ -199,12 +220,12 @@ getHTTPResponse(int s, int * size, int * status_code)
 					{
 #ifdef DEBUG
 						printf("header='%.*s', value='%.*s'\n",
-							   colon-linestart, header_buf+linestart,
-							   i-valuestart, header_buf+valuestart);
+						       colon-linestart, header_buf+linestart,
+						       i-valuestart, header_buf+valuestart);
 #endif
 						if(0==strncasecmp(header_buf+linestart, "content-length", colon-linestart))
 						{
-							content_length = atoi(header_buf+valuestart);
+							content_length = (int)my_strtoui(header_buf + valuestart, header_buf + i);
 #ifdef DEBUG
 							printf("Content-Length: %d\n", content_length);
 #endif
@@ -230,100 +251,69 @@ getHTTPResponse(int s, int * size, int * status_code)
 			memcpy(buf, header_buf + endofheaders, n);
 			/* if(headers) */
 		}
-		if(endofheaders)
+		/* if we get there, endofheaders != 0.
+		 * In the other case, there was a continue above */
+		/* content */
+		if(chunked)
 		{
-			/* content */
-			if(chunked)
+			int i = 0;
+			while(i < n)
 			{
-				int i = 0;
-				while(i < n)
+				if(chunksize == 0)
 				{
+					/* reading chunk size */
+					if(chunksize_buf_index == 0) {
+						/* skipping any leading CR LF */
+						if(buf[i] == '\r') i++;
+						if(i<n && buf[i] == '\n') i++;
+					}
+					while(i<n && isxdigit(buf[i])
+					     && chunksize_buf_index < (sizeof(chunksize_buf)-1))
+					{
+						chunksize_buf[chunksize_buf_index++] = buf[i];
+						chunksize_buf[chunksize_buf_index] = '\0';
+						i++;
+					}
+					while(i<n && buf[i] != '\r' && buf[i] != '\n')
+						i++; /* discarding chunk-extension */
+					if(i<n && buf[i] == '\r') i++;
+					if(i<n && buf[i] == '\n') {
+						unsigned int j;
+						for(j = 0; j < chunksize_buf_index; j++) {
+						if(chunksize_buf[j] >= '0'
+						   && chunksize_buf[j] <= '9')
+							chunksize = (chunksize << 4) + (chunksize_buf[j] - '0');
+						else
+							chunksize = (chunksize << 4) + ((chunksize_buf[j] | 32) - 'a' + 10);
+						}
+						chunksize_buf[0] = '\0';
+						chunksize_buf_index = 0;
+						i++;
+					} else {
+						/* not finished to get chunksize */
+						continue;
+					}
+#ifdef DEBUG
+					printf("chunksize = %u (%x)\n", chunksize, chunksize);
+#endif
 					if(chunksize == 0)
 					{
-						/* reading chunk size */
-						if(chunksize_buf_index == 0) {
-							/* skipping any leading CR LF */
-							if(i<n && buf[i] == '\r') i++;
-							if(i<n && buf[i] == '\n') i++;
-						}
-						while(i<n && isxdigit(buf[i])
-							 && chunksize_buf_index < (sizeof(chunksize_buf)-1))
-						{
-							chunksize_buf[chunksize_buf_index++] = buf[i];
-							chunksize_buf[chunksize_buf_index] = '\0';
-							i++;
-						}
-						while(i<n && buf[i] != '\r' && buf[i] != '\n')
-							i++; /* discarding chunk-extension */
-						if(i<n && buf[i] == '\r') i++;
-						if(i<n && buf[i] == '\n') {
-							unsigned int j;
-							for(j = 0; j < chunksize_buf_index; j++) {
-							if(chunksize_buf[j] >= '0'
-							   && chunksize_buf[j] <= '9')
-								chunksize = (chunksize << 4) + (chunksize_buf[j] - '0');
-							else
-								chunksize = (chunksize << 4) + ((chunksize_buf[j] | 32) - 'a' + 10);
-							}
-							chunksize_buf[0] = '\0';
-							chunksize_buf_index = 0;
-							i++;
-						} else {
-							/* not finished to get chunksize */
-							continue;
-						}
 #ifdef DEBUG
-						printf("chunksize = %u (%x)\n", chunksize, chunksize);
+						printf("end of HTTP content - %d %d\n", i, n);
+						/*printf("'%.*s'\n", n-i, buf+i);*/
 #endif
-						if(chunksize == 0)
-						{
-#ifdef DEBUG
-							printf("end of HTTP content - %d %d\n", i, n);
-							/*printf("'%.*s'\n", n-i, buf+i);*/
-#endif
-							goto end_of_stream;
-						}
+						goto end_of_stream;
 					}
-					bytestocopy = ((int)chunksize < (n - i))?chunksize:(unsigned int)(n - i);
-					if((content_buf_used + bytestocopy) > content_buf_len)
-					{
-						char * tmp;
-						if(content_length >= (int)(content_buf_used + bytestocopy)) {
-							content_buf_len = content_length;
-						} else {
-							content_buf_len = content_buf_used + bytestocopy;
-						}
-						tmp = realloc(content_buf, content_buf_len);
-						if(tmp == NULL) {
-							/* memory allocation error */
-							free(content_buf);
-							free(header_buf);
-							*size = -1;
-							return NULL;
-						}
-						content_buf = tmp;
-					}
-					memcpy(content_buf + content_buf_used, buf + i, bytestocopy);
-					content_buf_used += bytestocopy;
-					i += bytestocopy;
-					chunksize -= bytestocopy;
 				}
-			}
-			else
-			{
-				/* not chunked */
-				if(content_length > 0
-				   && (int)(content_buf_used + n) > content_length) {
-					/* skipping additional bytes */
-					n = content_length - content_buf_used;
-				}
-				if(content_buf_used + n > content_buf_len)
+				/* it is guaranteed that (n >= i) */
+				bytestocopy = (chunksize < (unsigned int)(n - i))?chunksize:(unsigned int)(n - i);
+				if((content_buf_used + bytestocopy) > content_buf_len)
 				{
 					char * tmp;
-					if(content_length >= (int)(content_buf_used + n)) {
+					if((content_length >= 0) && ((unsigned int)content_length >= (content_buf_used + bytestocopy))) {
 						content_buf_len = content_length;
 					} else {
-						content_buf_len = content_buf_used + n;
+						content_buf_len = content_buf_used + bytestocopy;
 					}
 					tmp = realloc(content_buf, content_buf_len);
 					if(tmp == NULL) {
@@ -335,12 +325,44 @@ getHTTPResponse(int s, int * size, int * status_code)
 					}
 					content_buf = tmp;
 				}
-				memcpy(content_buf + content_buf_used, buf, n);
-				content_buf_used += n;
+				memcpy(content_buf + content_buf_used, buf + i, bytestocopy);
+				content_buf_used += bytestocopy;
+				i += bytestocopy;
+				chunksize -= bytestocopy;
 			}
 		}
+		else
+		{
+			/* not chunked */
+			if(content_length > 0
+			   && (content_buf_used + n) > (unsigned int)content_length) {
+				/* skipping additional bytes */
+				n = content_length - content_buf_used;
+			}
+			if(content_buf_used + n > content_buf_len)
+			{
+				char * tmp;
+				if(content_length >= 0
+				   && (unsigned int)content_length >= (content_buf_used + n)) {
+					content_buf_len = content_length;
+				} else {
+					content_buf_len = content_buf_used + n;
+				}
+				tmp = realloc(content_buf, content_buf_len);
+				if(tmp == NULL) {
+					/* memory allocation error */
+					free(content_buf);
+					free(header_buf);
+					*size = -1;
+					return NULL;
+				}
+				content_buf = tmp;
+			}
+			memcpy(content_buf + content_buf_used, buf, n);
+			content_buf_used += n;
+		}
 		/* use the Content-Length header value if available */
-		if(content_length > 0 && (int)content_buf_used >= content_length)
+		if(content_length > 0 && content_buf_used >= (unsigned int)content_length)
 		{
 #ifdef DEBUG
 			printf("End of HTTP content\n");
@@ -349,7 +371,7 @@ getHTTPResponse(int s, int * size, int * status_code)
 		}
 	}
 end_of_stream:
-	free(header_buf); header_buf = NULL;
+	free(header_buf);
 	*size = content_buf_used;
 	if(content_buf_used == 0)
 	{
@@ -364,13 +386,13 @@ end_of_stream:
  * Return NULL if something failed. */
 static void *
 miniwget3(const char * host,
-		  unsigned short port, const char * path,
-		  int * size, char * addr_str, int addr_str_len,
-		  const char * httpversion, unsigned int scope_id,
-		  int * status_code)
+          unsigned short port, const char * path,
+          int * size, char * addr_str, int addr_str_len,
+          const char * httpversion, unsigned int scope_id,
+          int * status_code)
 {
 	char buf[2048];
-	int s;
+	SOCKET s;
 	int n;
 	int len;
 	int sent;
@@ -378,7 +400,7 @@ miniwget3(const char * host,
 
 	*size = 0;
 	s = connecthostport(host, port, scope_id);
-	if(s < 0)
+	if(ISINVALID(s))
 		return NULL;
 
 	/* get address for caller ! */
@@ -395,33 +417,33 @@ miniwget3(const char * host,
 		else
 		{
 #if defined(__amigaos__) && !defined(__amigaos4__)
-//	/* using INT WINAPI WSAAddressToStringA(LPSOCKADDR, DWORD, LPWSAPROTOCOL_INFOA, LPSTR, LPDWORD);
-//	 * But his function make a string with the port :  nn.nn.nn.nn:port */
-//	/*	if(WSAAddressToStringA((SOCKADDR *)&saddr, sizeof(saddr),
-//							NULL, addr_str, (DWORD *)&addr_str_len))
-//		{
-//			printf("WSAAddressToStringA() failed : %d\n", WSAGetLastError());
-//		}*/
-//			/* the following code is only compatible with ip v4 addresses */
-//			strncpy(addr_str, inet_ntoa(((struct sockaddr_in *)&saddr)->sin_addr), addr_str_len);
+	/* using INT WINAPI WSAAddressToStringA(LPSOCKADDR, DWORD, LPWSAPROTOCOL_INFOA, LPSTR, LPDWORD);
+     * But his function make a string with the port :  nn.nn.nn.nn:port */
+/*		if(WSAAddressToStringA((SOCKADDR *)&saddr, sizeof(saddr),
+                            NULL, addr_str, (DWORD *)&addr_str_len))
+		{
+		    printf("WSAAddressToStringA() failed : %d\n", WSAGetLastError());
+		}*/
+			/* the following code is only compatible with ip v4 addresses */
+			strncpy(addr_str, inet_ntoa(((struct sockaddr_in *)&saddr)->sin_addr), addr_str_len);
 #else
-//#if 0
-//			if(saddr.sa_family == AF_INET6) {
-//				inet_ntop(AF_INET6,
-//						  &(((struct sockaddr_in6 *)&saddr)->sin6_addr),
-//						  addr_str, addr_str_len);
-//			} else {
-//				inet_ntop(AF_INET,
-//						  &(((struct sockaddr_in *)&saddr)->sin_addr),
-//						  addr_str, addr_str_len);
-//			}
-//#endif
+#if 0
+			if(saddr.sa_family == AF_INET6) {
+				inet_ntop(AF_INET6,
+				          &(((struct sockaddr_in6 *)&saddr)->sin6_addr),
+				          addr_str, addr_str_len);
+			} else {
+				inet_ntop(AF_INET,
+				          &(((struct sockaddr_in *)&saddr)->sin_addr),
+				          addr_str, addr_str_len);
+			}
+#endif
 			/* getnameinfo return ip v6 address with the scope identifier
 			 * such as : 2a01:e35:8b2b:7330::%4281128194 */
 			n = getnameinfo((const struct sockaddr *)&saddr, saddrlen,
-							addr_str, addr_str_len,
-							NULL, 0,
-							NI_NUMERICHOST | NI_NUMERICSERV);
+			                addr_str, addr_str_len,
+			                NULL, 0,
+			                NI_NUMERICHOST | NI_NUMERICSERV);
 			if(n != 0) {
 #ifdef _WIN32
 				fprintf(stderr, "getnameinfo() failed : %d\n", n);
@@ -437,11 +459,10 @@ miniwget3(const char * host,
 	}
 
 	len = snprintf(buf, sizeof(buf),
-				 "GET %s HTTP/%s\r\n"
-				 "Host: %s:%d\r\n"
-				 "Connection: Close\r\n"
-				 "User-Agent: " OS_STRING ", " UPNP_VERSION_STRING ", MiniUPnPc/" MINIUPNPC_VERSION_STRING "\r\n"
-
+                 "GET %s HTTP/%s\r\n"
+			     "Host: %s:%d\r\n"
+				 "Connection: close\r\n"
+				 "User-Agent: " OS_STRING " " UPNP_VERSION_STRING " MiniUPnPc/" MINIUPNPC_VERSION_STRING "\r\n"
 				 "\r\n",
 			   path, httpversion, host, port);
 	if ((unsigned int)len >= sizeof(buf))
@@ -470,38 +491,6 @@ miniwget3(const char * host,
 	return content;
 }
 
-/* miniwget2() :
- * Call miniwget3(); retry with HTTP/1.1 if 1.0 fails. */
-static void *
-miniwget2(const char * host,
-		  unsigned short port, const char * path,
-		  int * size, char * addr_str, int addr_str_len,
-		  unsigned int scope_id, int * status_code)
-{
-	char * respbuffer;
-
-#if 1
-	respbuffer = miniwget3(host, port, path, size,
-						   addr_str, addr_str_len, "1.1", scope_id, status_code);
-#else
-	respbuffer = miniwget3(host, port, path, size,
-						   addr_str, addr_str_len, "1.0", scope_id, status_code);
-	if (*size == 0)
-	{
-#ifdef DEBUG
-		printf("Retrying with HTTP/1.1\n");
-#endif
-		free(respbuffer);
-		respbuffer = miniwget3(host, port, path, size,
-							   addr_str, addr_str_len, "1.1", scope_id, status_code);
-	}
-#endif
-	return respbuffer;
-}
-
-
-
-
 /* parseURL()
  * arguments :
  *   url :		source string not modified
@@ -514,10 +503,10 @@ miniwget2(const char * host,
  *    1 - Success         */
 int
 parseURL(const char * url,
-		 char * hostname, unsigned short * port,
-		 char * * path, unsigned int * scope_id)
+         char * hostname, unsigned short * port,
+         const char * * path, unsigned int * scope_id)
 {
-	char * p1, *p2, *p3;
+	const char * p1, *p2, *p3;
 	if(!url)
 		return 0;
 	p1 = strstr(url, "://");
@@ -531,7 +520,7 @@ parseURL(const char * url,
 	if(*p1 == '[')
 	{
 		/* IP v6 : http://[2a00:1450:8002::6a]/path/abc */
-		char * scope;
+		const char * scope;
 		scope = strchr(p1, '%');
 		p2 = strchr(p1, ']');
 		if(p2 && scope && scope < p2 && scope_id) {
@@ -555,7 +544,7 @@ parseURL(const char * url,
 #else
 			/* under windows, scope is numerical */
 			char tmp[8];
-			int l;
+			size_t l;
 			scope++;
 			/* "%25" is just '%' in URL encoding */
 			if(scope[0] == '2' && scope[1] == '5')
@@ -618,10 +607,11 @@ parseURL(const char * url,
 }
 
 void *
-miniwget(const char * url, int * size, unsigned int scope_id, int * status_code)
+miniwget(const char * url, int * size,
+         unsigned int scope_id, int * status_code)
 {
 	unsigned short port;
-	char * path;
+	const char * path;
 	/* protocol://host:port/chemin */
 	char hostname[MAXHOSTNAMELEN+1];
 	*size = 0;
@@ -629,17 +619,18 @@ miniwget(const char * url, int * size, unsigned int scope_id, int * status_code)
 		return NULL;
 #ifdef DEBUG
 	printf("parsed url : hostname='%s' port=%hu path='%s' scope_id=%u\n",
-		   hostname, port, path, scope_id);
+	       hostname, port, path, scope_id);
 #endif
-	return miniwget2(hostname, port, path, size, 0, 0, scope_id, status_code);
+	return miniwget3(hostname, port, path, size, 0, 0, "1.1", scope_id, status_code);
 }
 
 void *
 miniwget_getaddr(const char * url, int * size,
-				 char * addr, int addrlen, unsigned int scope_id, int * status_code)
+                 char * addr, int addrlen, unsigned int scope_id,
+                 int * status_code)
 {
 	unsigned short port;
-	char * path;
+	const char * path;
 	/* protocol://host:port/path */
 	char hostname[MAXHOSTNAMELEN+1];
 	*size = 0;
@@ -649,7 +640,7 @@ miniwget_getaddr(const char * url, int * size,
 		return NULL;
 #ifdef DEBUG
 	printf("parsed url : hostname='%s' port=%hu path='%s' scope_id=%u\n",
-		   hostname, port, path, scope_id);
+	       hostname, port, path, scope_id);
 #endif
-	return miniwget2(hostname, port, path, size, addr, addrlen, scope_id, status_code);
+	return miniwget3(hostname, port, path, size, addr, addrlen, "1.1", scope_id, status_code);
 }

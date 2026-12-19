@@ -36,6 +36,9 @@
 	<ClCompile Include="Randtable.c">
 		<Filter>Source Files</Filter>
 	</ClCompile>
+	<ClCompile Include="bz_internal_error.c">
+		<Filter>Source Files</Filter>
+	</ClCompile>
   </ItemGroup>
   <ItemGroup>
 	<None Include="Bzlib.def">

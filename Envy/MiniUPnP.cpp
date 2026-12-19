@@ -38,6 +38,7 @@ static char THIS_FILE[] = __FILE__;
 #define new DEBUG_NEW
 #endif	// Debug
 
+// clang-format off
 namespace
 {
 	CString MiniUPnPErrorText( int nResult )
@@ -154,7 +155,8 @@ namespace
 	}
 
 	// Consume pRootList (always freed). Sets *pnResult to GetValidIGD code,
-	// or 3 for non-IGD / 0 when no candidate remained after filtering.
+	// or UPNP_UNKNOWN_DEVICE for non-IGD / 0 when no candidate remained
+	// after filtering.
 	bool MiniUPnPValidateGatewayRootDevice(
 		UPNPDev* pRootList,
 		UPNPUrls* pUrls,
@@ -184,7 +186,7 @@ namespace
 
 		const bool bLooksWps = MiniUPnPSsdpLooksLikeNonIgd( pRootList->descURL, pRootList->st );
 		*pnResult = UPNP_GetValidIGD(
-			pRootList, pUrls, pData, pszInternalIP, static_cast< int >( nInternalIPChars ) );
+			pRootList, pUrls, pData, pszInternalIP, static_cast< int >( nInternalIPChars ), nullptr, 0 );
 		freeUPNPDevlist( pRootList );
 
 		if ( MiniUPnPIgdResultAllowsWanCommands( *pnResult ) )
@@ -197,10 +199,11 @@ namespace
 			bLooksWps
 				? L"UPnP gateway root device exposes WFA/WPS only; no usable IGD WAN service."
 				: L"UPnP gateway root device does not expose a usable IGD WAN service." );
-		*pnResult = 3;
+		*pnResult = UPNP_UNKNOWN_DEVICE;
 		return false;
 	}
 }
+// clang-format on
 
 
 CMiniUPnP::CMiniUPnP()
@@ -469,7 +472,7 @@ void CMiniUPnP::OnRun()
 
 	if ( pDevList )
 	{
-		result = UPNP_GetValidIGD( pDevList, &urls, &data, internalIPAddress, sizeof( internalIPAddress ) );
+		result = UPNP_GetValidIGD(pDevList, &urls, &data, internalIPAddress, sizeof(internalIPAddress), nullptr, 0);
 		freeUPNPDevlist( pDevList );
 		pDevList = nullptr;
 
@@ -559,10 +562,16 @@ void CMiniUPnP::OnRun()
 		FreeUPNPUrls( &urls );
 		urls = {};
 
-		if ( result == 1 )
+		if (result == UPNP_CONNECTED_IGD)
 		{
 			theApp.Message( MSG_DEBUG, L"UPnP IGD valid and connected: %s",
 				(LPCTSTR)CA2T( m_sControlURL ) );
+		}
+		else if (result == UPNP_PRIVATEIP_IGD)
+		{
+			// The mapping still works on this router, but its WAN address is
+			// reserved (double NAT / CGNAT), so peers may not reach it.
+			theApp.Message(MSG_INFO, L"UPnP IGD connected with a reserved WAN address (double NAT or CGNAT); attempting mapping: %s", (LPCTSTR)CA2T(m_sControlURL));
 		}
 		else
 		{
@@ -590,7 +599,7 @@ void CMiniUPnP::OnRun()
 		if ( MiniUPnPIgdResultOwnsUrls( result ) )
 			FreeUPNPUrls( &urls );
 
-		if ( result == 3 )
+		if (result == UPNP_UNKNOWN_DEVICE)
 		{
 			theApp.Message( MSG_ERROR,
 				L"UPnP MiniUPnPc found no usable Internet Gateway Device." );
