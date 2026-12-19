@@ -1,11 +1,11 @@
 # Envy implementation status
 
 Status: active
-Last updated: 2026-12-16
+Last updated: 2026-12-19
 Scope: Evidence-based protocol and architecture status for Envy on `develop`.
 Source of truth: Envy source under `Envy/`, tests under `tests/`, and the documents linked below. External projects are references only.
 
-This is the canonical **status matrix**. Roadmap sequencing lives in `docs/DEVELOPMENT_PLAN.md` and `docs/10_dev/roadmap.md` (near-term P0 order: Hello honesty → Buddy/`REASKCALLBACKTCP` → `#160` evidence → SecureIdent/AICH). External references live in `docs/30_protocols/REFERENCE_IMPLEMENTATIONS.md`. Portability plan: `docs/20_arch/PORTABILITY_PLAN.md`. Desktop MFC UI modernization (planned, progressive): `docs/20_arch/UI_MODERNIZATION.md` (#295).
+This is the canonical **status matrix**. Roadmap sequencing lives in `docs/DEVELOPMENT_PLAN.md` (milestones M0–M5) and `docs/10_dev/roadmap.md` (near-term P0 order: Hello honesty → Buddy/`REASKCALLBACKTCP` → `#160` evidence → SecureIdent/AICH). An open PR listed in this file is **not** merged work: the row keeps the `develop` state until it lands. External references live in `docs/30_protocols/REFERENCE_IMPLEMENTATIONS.md`. Portability plan: `docs/20_arch/PORTABILITY_PLAN.md`. Desktop MFC UI modernization (planned, progressive): `docs/20_arch/UI_MODERNIZATION.md` (#295).
 
 Envy is a **Windows-native multi-network** client today (BitTorrent, Gnutella, Gnutella2, ED2K, Kad, Direct Connect, Remote/Web, library and multi-network search). ED2K/Kad interop work must not turn Envy into an eMule-only client. Linux and macOS are **planned**, not supported.
 
@@ -37,19 +37,30 @@ Avoid “complete” / “fully compatible” unless live interop evidence exist
 | Portable platform abstraction | not implemented | aMule, aria2-next | planned |
 | ED2K basic interop | partial / unverified live | eMule Community, aMule | implemented (full baseline) |
 | Kad2 | partial / unverified live | eMule Community, aMule | interoperable |
-| SecureIdent RSA | not implemented | eMule Community (secondary: aMule) | implemented |
-| IPv6 | partial | eMule AI, eMule Qt, eMule eSE | dual-stack |
+| SecureIdent RSA | not implemented (#539; draft PR #742 handles packets without advertising) | eMule Community (secondary: aMule) | implemented |
+| ED2K TCP obfuscation (eMule CryptLayer) | not implemented (#540); legacy Envy packet RC4 disabled | eMule Community, aMule | implemented |
+| Kad / ED2K UDP obfuscation | not implemented (#431; inbound Kad2 deobfuscation in PR #583) | eMule Community, aMule | implemented |
+| AICH C2C | not implemented (local AICH tree only; #578, draft PR #737) | eMule Community, aMule | implemented |
+| Kad publish / store | not implemented (#585, #428) | eMule Community, aMule | implemented |
+| Kad Buddy / callback | not implemented (#516, PR #590) | eMule Community, aMule | implemented |
+| IPv6 | partial (#89) | eMule AI, eMule Qt, eMule eSE, aMule | dual-stack |
+| NAT-PMP / PCP | not implemented (#536) | Transmission, libtorrent | implemented |
+| UPnP IGD | implemented (MiniUPnPc 2.3.5, #706) | Transmission, libtorrent | preserve |
 | Headless daemon | not implemented | aMule, eMule Qt, aria2-next | planned |
 | REST / JSON-RPC | not implemented (HTML Remote is not this API) | eMule Qt, aria2-next | planned (`/api/v1`, D-017) |
 | qBittorrent Web API subset (*arr) | not implemented | Radarr QBittorrentProxyV2 | planned (D-018; subset only) |
 | Torznab client | not implemented | Prowlarr, Jackett | planned |
 | BitTorrent v1 | implemented | BEPs, aria2-next, libtorrent | preserve / extend |
-| BitTorrent v2 | partial | BEP 52, aria2-next | implemented |
+| BitTorrent MSE/PE | partial (known handshake defects; fixes in PRs #653, #656; live unverified) | MSE spec, libtorrent | implemented |
+| BitTorrent BEP 6 / BEP 55 | not implemented (#577, #576) | libtorrent, Transmission | implemented |
+| BitTorrent v2 | partial (library only; #538) | BEP 52, aria2-next, libtorrent | implemented |
 | Gnutella (G1) | implemented | Envy / Shareaza lineage | preserve |
 | Gnutella2 (G2) | implemented | Envy / Shareaza lineage | preserve |
 | Direct Connect (NMDC) | implemented (hub chat + file-list browse wired; live hub interop unverified) | NMDC, Shareaza, DC++ | preserve |
 | Direct Connect (ADC/ADCS) | not implemented | ADC / ADC-EXT, EiskaltDC++ | planned (separate layer) |
-| uTP (BEP 29) | not implemented | BEP 29, aria2-next | planned |
+| uTP (BEP 29) | not implemented (#537) | BEP 29, aria2-next | planned |
+| Cross-network multi-source download | partial / unverified (see *Multi-network downloads*) | Shareaza lineage | verified hash binding |
+| Parser fuzzing / sanitizers in CI | not implemented on `develop` (PRs #718, #713) | libtorrent (OSS-Fuzz), Transmission, aMule | implemented |
 | Kad6 / next overlay | not implemented | eMule eSE (R&D only) | experimental (P3) |
 
 ## Evidence notes
@@ -61,7 +72,7 @@ Avoid “complete” / “fully compatible” unless live interop evidence exist
 - Handshake, transfer, Source Exchange v1/v2, large-file I64 packets, and many eMule opcodes are present in `Envy/EDClient.cpp` / `Envy/EDPacket.h`.
 - Source Exchange remains **IPv4-only on-wire** (`docs/30_protocols/ed2k/SOURCE_EXCHANGE_INTEROP_NOTES.md`).
 - Capability advertisement rule: Envy must advertise an eMule capability only when it is implemented and tested (`docs/DEVELOPMENT_PLAN.md`). Helpers live in `Envy/Ed2kHelloCapabilities.h` / `Envy/SecureIdentPolicy.h`.
-- Honest-by-default Hello bits (advertise 0 until wired): AICH, SecureIdent, CryptLayer MiscOptions2 (TCP obfuscation unimplemented — `#121`; Hello bits must not start PUBLICKEY packet crypto), and Ext Multipacket (MiscOptions2 bit 5, `#129`, `Ed2kExtMultipacketAdvertised()`). Legacy MultiPacket (`0x92`/`0x93`) and Ext Multipacket (`0xA4`) C2C handlers are absent; Ext2 handlers are stubs that never `Send`. Compression Hello nibble remains advertised (`ED2K_VERSION_COMPRESSION`); send-side `COMPRESSEDPART` / `COMPRESSEDPART_I64` is implemented in `CUploadTransferED2K::DispatchNextChunk()` (`Ed2kCompressedUpload.h`) with peer-capability gating and eMule/aMule benefit fallback — live Envy ↔ eMule/aMule compressed transfer remains **unverified** until `#160`. Envy self-golden Hello/HelloAnswer TCP vectors live in `tests/test_ed2k_hello_golden.cpp` (`Ed2kHelloWire.h`) and `tools/interop/fixtures/golden/envy-self-*.json`; eMule/aMule capture slots are still empty.
+- Honest-by-default Hello bits (advertise 0 until wired): AICH, SecureIdent, CryptLayer MiscOptions2 (eMule TCP obfuscation is not implemented — #540; the legacy Envy RSA+RC4 packet handshake over `ED2K_C2C_PUBLICKEY` 0x85 / Envy-only 0xB3 is not eMule CryptLayer and stays off because `Ed2kCryptLayerHelloBitsMayStartPacketCrypto()` returns `FALSE`), and Ext Multipacket (MiscOptions2 bit 5, `#129`, `Ed2kExtMultipacketAdvertised()`). Legacy MultiPacket (`0x92`/`0x93`) and Ext Multipacket (`0xA4`) C2C handlers are absent; Ext2 handlers are stubs that never `Send`. Compression Hello nibble remains advertised (`ED2K_VERSION_COMPRESSION`); send-side `COMPRESSEDPART` / `COMPRESSEDPART_I64` is implemented in `CUploadTransferED2K::DispatchNextChunk()` (`Ed2kCompressedUpload.h`) with peer-capability gating and eMule/aMule benefit fallback — live Envy ↔ eMule/aMule compressed transfer remains **unverified** until `#160`. Envy self-golden Hello/HelloAnswer TCP vectors live in `tests/test_ed2k_hello_golden.cpp` (`Ed2kHelloWire.h`) and `tools/interop/fixtures/golden/envy-self-*.json`; eMule/aMule capture slots are still empty.
 - **LowID / callback (partial):** Classic ED2K server push remains (`ED2K_C2S_CALLBACKREQUEST` / `S2C_CALLBACKREQUESTED` → `Neighbours.PushDonkey` / `CEDNeighbour::OnCallbackRequested` / `EDClients.PushTo`). Phase-1 eMule C2C baseline (#87): `PUBLICIP_REQ`/`PUBLICIP_ANSWER` (0x97/0x98) and Buddy-delivered `CALLBACK` (0x99, 38-byte layout) are handled with bounded state in `Ed2kLowIdCallback.h` / `CEDClient`. This is **not** complete firewalled support — `REASKCALLBACKTCP`, Buddy selection, `BUDDYPING`/`BUDDYPONG`, and direct UDP callback remain phase 2; the UDP firewall-check request path (0xA7) landed with #515. Live LowID interop is still expected via #160.
 - Live Envy ↔ eMule Community / aMule transfers remain **unverified**. Opt-in harness (`tools/interop/`, issue #160, harness v1.1) records production vs harness vs evidence states and prepares Windows live runs; Cursor Cloud validates Python dry-run/self-test only. The harness is evidence infrastructure, not an interoperability claim. Public P2P availability is never required PR CI.
 - P0 baseline before new ED2K extensions: Hello/HelloAnswer, MuleInfo, userhash, ClientID, HighID/LowID, callbacks, capability negotiation, compression, multipacket (only if implemented), search, Source Exchange, publish-as-source, upload/download, large files, and clean handling of unsupported extensions.
@@ -126,10 +137,15 @@ Older documents that say SecureIdent is “active” or “complete” are **wro
 
 ### BitTorrent
 
-- v1: DHT, magnet, PEX, LTEP, web seeds, trackers, MSE/PE (`Envy/BTCrypto.*`) are present per `docs/10_dev/roadmap.md` / CHANGELOG. DHT catalogue routers live in `DefaultServers.dat`; `CDHT::Connect` sends BEP 5 `find_node` to HostCache BitTorrent hosts when no node IDs are cached; known node IDs persist in `HostCache.dat`.
+- v1: DHT, magnet, PEX, LTEP, web seeds, trackers, MSE/PE (`Envy/BTCrypto.*`) are present per `docs/10_dev/roadmap.md` / CHANGELOG. MSE/PE has known defects (DH reduction, `crypto_provide` byte order, responder double read, PadB resync) with `BitTorrent.Encryption` on by default and no plaintext retry; fixes are in open PRs #653 and #656. DHT catalogue routers live in `DefaultServers.dat`; `CDHT::Connect` sends BEP 5 `find_node` to HostCache BitTorrent hosts when no node IDs are cached; known node IDs persist in `HostCache.dat`.
 - v2 / BEP 52: HashLib SHA-256 exists; `CBTInfo::IsBitTorrentV2()` currently returns false and `m_oBTHv2` remains commented (`Envy/BTInfo.h`). Magnet `btmh:` parsing is not a complete v2 download path (`docs/30_protocols/bittorrent/BITTORRENT_V2_PLAN.md`).
 - uTP: `Services/LibUTP` is vendored; Envy code does not call it. Status: **not implemented**.
 - Do not sacrifice BitTorrent work to make Envy an eMule-only client.
+
+### Multi-network downloads
+
+- One `CDownload` carries several content hashes (SHA-1, Tiger tree, ED2K, MD5, BTIH) and accepts sources from several networks (`CDownloadWithSources::AddSource*`, `Envy/DownloadWithSources.cpp`). A hit is rejected when one of its hashes disagrees with a known hash of the download (`AddSource`, around line 294).
+- Not audited: which hash binds which network's data, how BitTorrent pieces and ED2K parts are verified when sources from both feed one file, and how a hash learned from one network is trusted for another. Status: **partial / unverified**. Never merge sources on name or size alone.
 
 ### G1 / G2 / Direct Connect
 

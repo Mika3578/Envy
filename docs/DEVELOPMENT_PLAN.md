@@ -1,6 +1,8 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-12-16
+- **Last Updated:** 2026-12-19
+
+- **Changelog Entry:** 2026-12-19 — Docs-only cleanup: dated milestones M0–M5 (parity, evidence, connectivity, architecture, multi-network differentiators) mapped to open PRs and issues; corrected the CryptLayer contradiction (legacy Envy packet RC4 is not eMule TCP obfuscation, #540) and the BitTorrent MSE "done" claim (fixes in #653/#656); status matrix gains obfuscation, AICH C2C, Kad publish/Buddy, NAT-PMP/PCP, MSE, fuzzing and multi-network rows; Kad threading-model ADR step added. No production code.
 
 - **Changelog Entry:** 2026-12-16 — Docs-only roadmap consolidation: record near-term P0 work order (Hello honesty → Buddy/`REASKCALLBACKTCP` → `#160` evidence → SecureIdent/AICH) in this plan and dedupe/align `docs/10_dev/roadmap.md` Priority Summary. No production code; no ADC scope expansion; no capability advertisement change.
 
@@ -373,6 +375,21 @@ Policy: specification first, interoperability implementation second. See D-008 i
 Protocol and architecture work uses the sequence below. Engineering phases (tests, CI, CMake, performance) remain in parallel and must not be dropped for ED2K-only work.
 
 Priorities must match `docs/10_dev/status.md` and `docs/10_dev/roadmap.md`.
+
+### Milestones (targets, set 2026-12-19)
+
+Dates are planning targets, not commitments; move them when evidence says so. A milestone is reached when its exit criteria hold on `develop`, not when PRs are open. Effort: S (days), M (1–3 weeks), L (1–2 months), XL (quarter or more).
+
+| Milestone | Target | Scope (existing PRs / issues) | Exit criteria | Effort |
+| --- | --- | --- | --- | --- |
+| **M0 — Merge train and input safety (P0)** | 2027-01-31 | Security drafts #712, #714, #711, #731; Kad bootstrap lock #716 (with #462), #741; crash capture #717; merge-train hygiene (changelog fragments, stacked #656 / #696) | Listed PRs merged or explicitly closed by the maintainer; required checks green on `develop` | M |
+| **M1 — Quality and evidence infrastructure (P0/P2)** | 2027-03-31 | Sanitizers #713; fuzz targets #718 then bencode, G2, ED2K tags, DC lists; live harnesses #160 (ED2K/Kad), #507 (BitTorrent), #508 (DC); test seam #91 | Fuzz and sanitizer jobs green on 3 consecutive runs; first live ED2K and BitTorrent runs recorded with client versions, SHAs and captures | L |
+| **M2 — Protocol parity (P1)** | 2027-06-30 | ED2K: #710, #654, #709, #608, #604, #540 (TCP obfuscation), #578/#737 (AICH C2C), #539/#742 (SecureIdent). Kad: #583/#431 (UDP obfuscation, keys), #590/#516 (Buddy, callback), #585/#428 (publish), #738 (keyword search). BitTorrent: #653 → #656 (MSE), #577 (BEP 6) | Each capability advertised only after a passing live test from M1; `status.md` rows move to *implemented* with evidence links | XL |
+| **M3 — Connectivity (P3)** | 2027-09-30 | IPv6 dual-stack #89 (`docs/ipv6/PLAN.md`); NAT-PMP/PCP #536; uTP #537; BEP 55 #576; BEP 14 send #587; ipfilter #586; bind-to-interface / VPN leak guard (no issue yet) | Dual-stack listen/connect with tests; NAT manager covers UPnP + NAT-PMP/PCP; no traffic outside the bound interface in a scripted test | XL |
+| **M4 — Core architecture (P2/P4)** | 2027-12-31 | Kad threading-model ADR (roadmap Phase 7); EnvyCore boundary #161 with CMake slice #728; `/api/v1` #239 and events #542; BitTorrent v2/hybrid #538 | ADR accepted; one protocol engine (Kad first) runs and is tested without MFC; headless start/stop and `/api/v1` read endpoints served | XL |
+| **M5 — Multi-network differentiators (P3/P4)** | 2028 | Verified cross-network multi-source (hash-binding rule, then #627); unified search #434/#435; automation #352, RSS, categories/tags; WebUI | Hash-binding rule documented and tested with mixed-network sources; no merge on name or size alone | XL |
+
+Ideas without an issue (bind-to-interface, RSS, tags, hash-binding rule, Kad threading ADR) get one only when their milestone starts, with problem, evidence, scope, acceptance criteria and tests.
 
 ### P0 — ED2K / Kad interoperability baseline
 
