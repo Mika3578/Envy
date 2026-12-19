@@ -193,22 +193,22 @@ The Downloads tab shows:
 
 ### Search Monitor
 
-The **Search Monitor** provides real-time visibility into search activity across all connected P2P networks:
+The **Search Monitor** shows inbound Gnutella (G1), Gnutella2 (G2), and Direct Connect (DC++) search queries that reach this client. Other users' classic ED2K server search terms and Kad keyword identifiers are not observable here.
 
 #### Accessing Search Monitor
 - Go to **View → Search Monitor** or press `Ctrl+F2`
 - Right-click in the main window and select **Search Monitor**
 
 #### Features
-- **Real-time Search Tracking**: See all search queries happening on the network
-- **Protocol Identification**: Distinguish between Gnutella2, Gnutella1, eDonkey, and BitTorrent searches
+- **Real-time inbound queries**: Show inbound G1, G2, and DC++ queries
+- **Protocol Identification**: Distinguish between Gnutella2, Gnutella1, and Direct Connect queries
 - **Endpoint Information**: View IP addresses and ports of searching clients
 
 #### Advanced Filtering
 The Search Monitor includes powerful filtering capabilities:
 
 1. **Text Filter**: Search for specific keywords within search queries
-2. **Protocol Filter**: Show only searches from specific networks (G2, G1, ED2K, DC++)
+2. **Protocol Filter**: Show only inbound queries from specific networks (G2, G1, DC++)
 3. **Size Filter**: Filter by minimum/maximum file size ranges
 4. **IP Filter**: Filter searches from specific IP addresses or ranges (supports wildcards)
 5. **Schema Filter**: Filter by metadata schema types

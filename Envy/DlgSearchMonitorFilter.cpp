@@ -41,7 +41,6 @@ CDlgSearchMonitorFilter::CDlgSearchMonitorFilter(CWnd* pParent, SearchFilterCrit
 	, m_pCriteria(pCriteria)
 	, m_bProtocolG2(FALSE)
 	, m_bProtocolG1(FALSE)
-	, m_bProtocolED2K(FALSE)
 	, m_bProtocolDC(FALSE)
 	, m_bFilterEnabled(FALSE)
 {
@@ -61,8 +60,6 @@ CDlgSearchMonitorFilter::CDlgSearchMonitorFilter(CWnd* pParent, SearchFilterCrit
 				m_bProtocolG2 = TRUE;
 			else if (m_pCriteria->aProtocols[i] == L"G1")
 				m_bProtocolG1 = TRUE;
-			else if (m_pCriteria->aProtocols[i] == L"ED2K")
-				m_bProtocolED2K = TRUE;
 			else if (m_pCriteria->aProtocols[i] == L"DC++")
 				m_bProtocolDC = TRUE;
 		}
@@ -79,7 +76,6 @@ void CDlgSearchMonitorFilter::DoDataExchange(CDataExchange* pDX)
 	DDX_Text(pDX, IDC_FILTER_MAX_SIZE, m_sMaxSize);
 	DDX_Check(pDX, IDC_FILTER_PROTOCOL_G2, m_bProtocolG2);
 	DDX_Check(pDX, IDC_FILTER_PROTOCOL_G1, m_bProtocolG1);
-	DDX_Check(pDX, IDC_FILTER_PROTOCOL_ED2K, m_bProtocolED2K);
 	DDX_Check(pDX, IDC_FILTER_PROTOCOL_DC, m_bProtocolDC);
 	DDX_Check(pDX, IDC_FILTER_ENABLED, m_bFilterEnabled);
 }
@@ -117,8 +113,6 @@ void CDlgSearchMonitorFilter::OnOK()
 			m_pCriteria->aProtocols.Add(L"G2");
 		if (m_bProtocolG1)
 			m_pCriteria->aProtocols.Add(L"G1");
-		if (m_bProtocolED2K)
-			m_pCriteria->aProtocols.Add(L"ED2K");
 		if (m_bProtocolDC)
 			m_pCriteria->aProtocols.Add(L"DC++");
 	}
