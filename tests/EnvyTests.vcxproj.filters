@@ -63,6 +63,8 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="test_ed2k_file_request_outcome_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="test_envy_thread_policy_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
