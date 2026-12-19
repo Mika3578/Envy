@@ -33,6 +33,7 @@
 #include "G2Packet.h"
 #include "G1Packet.h"
 #include "EDPacket.h"
+#include "SearchMonitorDiag.h"
 #include "DCPacket.h"
 #include "EDClients.h"
 
@@ -382,6 +383,19 @@ BOOL CManagedSearch::ExecuteNeighbours(const DWORD tTicks, const DWORD tSecs)
 					// Set the "last ED2K search" value if we sent a text search (to find the search later).
 					if ( ! m_pSearch->m_oED2K )
 						SearchManager.m_oLastSearch = m_pSearch->m_oGUID;
+
+					if (CEDPacket* pEDPacket = static_cast<CEDPacket*>(pPacket))
+					{
+						const char* pszType = SearchMonitorDiagEd2kTypeName(pEDPacket->m_nType);
+						if (pszType)
+						{
+							SearchMonitorDiagPost(
+							    PROTOCOL_ED2K, SMD_DIR_OUT, CString(pszType),
+							    m_pSearch->m_oED2K ? NULL : (LPCTSTR)m_pSearch->m_sSearch,
+							    m_pSearch->m_oED2K ? &m_pSearch->m_oED2K[0] : NULL,
+							    &pNeighbour->m_pHost, L"sent");
+						}
+					}
 				}
 				else if ( pNeighbour->m_nProtocol == PROTOCOL_DC )
 				{
@@ -663,6 +677,23 @@ BOOL CManagedSearch::ExecuteDonkeyMesh(const DWORD /*tTicks*/, const DWORD tSecs
 			if ( Datagrams.Send( &pHost->m_pAddress, pHost->m_nPort + 4, pPacket, TRUE ) )
 			{
 				theApp.Message( MSG_DEBUG | MSG_FACILITY_SEARCH, L"Sending UDP query to %s", (LPCTSTR)CString( inet_ntoa( pHost->m_pAddress ) ) );
+
+				if (CEDPacket* pEDPacket = static_cast<CEDPacket*>(pPacket))
+				{
+					const char* pszType = SearchMonitorDiagEd2kTypeName(pEDPacket->m_nType);
+					if (pszType)
+					{
+						SOCKADDR_IN pEndpoint = {};
+						pEndpoint.sin_family = AF_INET;
+						pEndpoint.sin_addr = pHost->m_pAddress;
+						pEndpoint.sin_port = htons(pHost->m_nPort + 4);
+						SearchMonitorDiagPost(
+						    PROTOCOL_ED2K, SMD_DIR_OUT, CString(pszType),
+						    m_pSearch->m_oED2K ? NULL : (LPCTSTR)m_pSearch->m_sSearch,
+						    m_pSearch->m_oED2K ? &m_pSearch->m_oED2K[0] : NULL,
+						    &pEndpoint, L"sent");
+					}
+				}
 
 				// Record search GUID for UDP query tracking
 				// Determine opcode from packet type

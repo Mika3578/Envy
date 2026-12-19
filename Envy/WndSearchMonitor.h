@@ -58,6 +58,7 @@ protected:
 
 protected:
 	virtual void OnQuerySearch(const CQuerySearch* pSearch);
+	void OnDiagnosticEvent(int nProtocol, int nDirection, LPCTSTR pszType, LPCTSTR pszLocalText, const BYTE* pHash, const SOCKADDR_IN* pEndpoint, LPCTSTR pszStatus);
 	virtual void OnSkinChange();
 
 	// Advanced filtering methods

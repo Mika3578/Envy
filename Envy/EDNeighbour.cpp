@@ -37,6 +37,7 @@
 #include "Download.h"
 #include "QuerySearch.h"
 #include "QueryHit.h"
+#include "SearchMonitorDiag.h"
 
 #include "UploadQueues.h"
 #include "Schema.h"
@@ -652,6 +653,13 @@ BOOL CEDNeighbour::OnSearchResults(CEDPacket* pPacket)
 
 	Network.OnQueryHits( pHits );
 
+	if (bHasValidGUID)
+	{
+		SearchMonitorDiagPost(
+		    PROTOCOL_ED2K, SMD_DIR_IN, L"SearchResults",
+		    NULL, NULL, &m_pHost, L"correlated");
+	}
+
 	return TRUE;
 }
 
@@ -673,6 +681,10 @@ BOOL CEDNeighbour::OnFoundSources(CEDPacket* pPacket)
 	}
 
 	Network.OnQueryHits( pHits );
+
+	SearchMonitorDiagPost(
+	    PROTOCOL_ED2K, SMD_DIR_IN, L"FoundSources",
+	    NULL, NULL, &m_pHost, L"parsed");
 
 	return TRUE;
 }

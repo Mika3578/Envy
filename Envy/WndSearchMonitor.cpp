@@ -30,6 +30,7 @@
 #include "Skin.h"
 #include "XML.h"
 #include "DlgSearchMonitorFilter.h"
+#include "SearchMonitorDiag.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -193,8 +194,23 @@ void CSearchMonitorWnd::OnSearchMonitorSearch()
 
 	if ( nItem >= 0 )
 	{
+		CString strSelected = m_wndList.GetItemText(nItem, 0);
+		if (!SearchMonitorDiagAllowsRequery(CT2CA((LPCTSTR)strSelected)))
+			return;
+
 		CQuerySearchPtr pSearch = new CQuerySearch();
-		pSearch->m_sSearch = m_wndList.GetItemText( nItem, 0 );
+		pSearch->m_sSearch = strSelected;
+		if (strSelected.Left(6) == L"[OUT] " || strSelected.Left(5) == L"[IN] ")
+		{
+			const int nColon = strSelected.Find(L": ");
+			if (nColon >= 0)
+			{
+				pSearch->m_sSearch = strSelected.Mid(nColon + 2);
+				const int nStatus = pSearch->m_sSearch.ReverseFind(L'(');
+				if (nStatus > 0 && pSearch->m_sSearch[nStatus - 1] == L' ')
+					pSearch->m_sSearch = pSearch->m_sSearch.Left(nStatus - 1);
+			}
+		}
 
 		if ( pSearch->m_sSearch.IsEmpty() ||
 			 _tcscmp( pSearch->m_sSearch, L"\\" ) == 0 )
@@ -368,6 +384,88 @@ void CSearchMonitorWnd::OnQuerySearch(const CQuerySearch* pSearch)
 	m_pQueue.AddTail( pItem );
 }
 
+void CSearchMonitorWnd::OnDiagnosticEvent(int nProtocol, int nDirection, LPCTSTR pszType, LPCTSTR pszLocalText, const BYTE* pHash, const SOCKADDR_IN* pEndpoint, LPCTSTR pszStatus)
+{
+	if (m_bPaused || m_hWnd == NULL || pszType == NULL)
+		return;
+
+	CString strSearch;
+	strSearch.Format(L"%s %s", nDirection == SMD_DIR_OUT ? L"[OUT]" : L"[IN]", pszType);
+	if (pszLocalText && *pszLocalText)
+	{
+		strSearch += L": ";
+		strSearch += pszLocalText;
+	}
+	else if (pHash)
+	{
+		char szHash[SMD_HASH_SIZE * 2 + 1] = {};
+		SearchMonitorDiagFormatHash(pHash, szHash, sizeof(szHash));
+		strSearch += L": id=";
+		strSearch += CString(szHash);
+	}
+	if (pszStatus && *pszStatus)
+	{
+		strSearch += L" (";
+		strSearch += pszStatus;
+		strSearch += L")";
+	}
+
+	if (m_FilterCriteria.bFilterEnabled)
+	{
+		if (!m_FilterCriteria.sTextFilter.IsEmpty())
+		{
+			CString strHay = strSearch;
+			CString strNeedle = m_FilterCriteria.sTextFilter;
+			strHay.MakeUpper();
+			strNeedle.MakeUpper();
+			if (strHay.Find(strNeedle) < 0)
+				return;
+		}
+		if (m_FilterCriteria.aProtocols.GetSize() > 0)
+		{
+			bool bMatch = false;
+			for (int i = 0; i < m_FilterCriteria.aProtocols.GetSize(); ++i)
+			{
+				const CString& sProtocol = m_FilterCriteria.aProtocols[i];
+				if (nProtocol == PROTOCOL_ED2K && sProtocol == L"ED2K")
+					bMatch = true;
+				if (nProtocol == PROTOCOL_KAD && sProtocol == L"ED2K")
+					bMatch = true;
+			}
+			if (!bMatch)
+				return;
+		}
+		if (!m_FilterCriteria.sIPFilter.IsEmpty())
+		{
+			CString strIP;
+			if (pEndpoint && pEndpoint->sin_addr.s_addr)
+				strIP = inet_ntoa(pEndpoint->sin_addr);
+			if (!MatchesWildcard(strIP, m_FilterCriteria.sIPFilter))
+				return;
+		}
+	}
+
+	CSingleLock pLock(&m_pSection);
+	if (!pLock.Lock(250))
+		return;
+	if (m_bPaused)
+		return;
+
+	CLiveItem* pItem = new CLiveItem(COL_LAST, NULL);
+	pItem->Set(COL_SEARCH, strSearch);
+	pItem->Set(COL_SCHEMA, nProtocol == PROTOCOL_KAD ? L"Kad telemetry" : L"ED2K telemetry");
+
+	CString strNode;
+	if (pEndpoint && pEndpoint->sin_addr.s_addr)
+		strNode.Format(L"%hs:%u", inet_ntoa(pEndpoint->sin_addr), ntohs(pEndpoint->sin_port));
+	if (nProtocol == PROTOCOL_KAD)
+		strNode += L"  Kad";
+	else
+		strNode += L"  ED2K";
+	pItem->Set(COL_ENDPOINT, strNode);
+	m_pQueue.AddTail(pItem);
+}
+
 void CSearchMonitorWnd::OnTimer(UINT_PTR nIDEvent)
 {
 	if ( nIDEvent != 2 ) return;
@@ -519,6 +617,7 @@ bool CSearchMonitorWnd::MatchesProtocolFilter(const CQuerySearch* pSearch) const
 	case PROTOCOL_G2: strProtocol = L"G2"; break;
 	case PROTOCOL_G1: strProtocol = L"G1"; break;
 	case PROTOCOL_ED2K: strProtocol = L"ED2K"; break;
+	case PROTOCOL_KAD: strProtocol = L"ED2K"; break;
 	case PROTOCOL_DC: strProtocol = L"DC++"; break;
 	default: strProtocol = L"OTHER"; break;
 	}
