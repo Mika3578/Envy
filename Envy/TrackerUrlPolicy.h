@@ -195,6 +195,15 @@ inline bool IsLoopbackHttpTracker(std::wstring_view url) noexcept
 	if (host.empty())
 		return false;
 
+	// A single trailing dot names the same host ("localhost.", "127.0.0.1.").
+	// Any further dot is refused rather than guessed.
+	if (host.back() == L'.')
+	{
+		host.remove_suffix(1);
+		if (host.empty() || host.back() == L'.')
+			return true;
+	}
+
 	if (host.size() == 9)
 	{
 		const wchar_t* pszLocal = L"localhost";
@@ -214,9 +223,32 @@ inline bool IsLoopbackHttpTracker(std::wstring_view url) noexcept
 	// "127.example.org" is not a loopback address.
 	// Digits and dots only but not four valid octets ("127.1", "0"): inet_aton()
 	// reads these as IPv4 too, so refuse them rather than guess.
+	// Hex labels ("0x7f.0.0.1", "0x7f000001") are IPv4 for inet_aton() too:
+	// a host made only of decimal or 0x-hex labels is refused unless it is a
+	// plain dotted quad.
 	unsigned int nOctet[4] = {};
 	if (!ParseIPv4Octets(host, nOctet))
-		return host.find_first_not_of(L"0123456789.") == host.npos;
+	{
+		bool bAllNumeric = true;
+		for (size_t nStart = 0; nStart <= host.size() && bAllNumeric;)
+		{
+			size_t nEnd = host.find(L'.', nStart);
+			if (nEnd == host.npos)
+				nEnd = host.size();
+			std::wstring_view label = host.substr(nStart, nEnd - nStart);
+			const bool bHexPrefix = label.size() >= 2 && label[0] == L'0' && (label[1] == L'x' || label[1] == L'X');
+			if (bHexPrefix)
+				label.remove_prefix(2);
+			for (const wchar_t ch : label)
+			{
+				const bool bDigit = ch >= L'0' && ch <= L'9';
+				const bool bHex = (ch >= L'a' && ch <= L'f') || (ch >= L'A' && ch <= L'F');
+				bAllNumeric = bAllNumeric && (bDigit || (bHexPrefix && bHex));
+			}
+			nStart = nEnd + 1;
+		}
+		return bAllNumeric;
+	}
 	return nOctet[0] == 0 || nOctet[0] == 127;
 }
 } // namespace TrackerUrlPolicy

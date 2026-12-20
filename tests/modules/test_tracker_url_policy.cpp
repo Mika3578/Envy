@@ -47,12 +47,30 @@ static bool test_local_ipv6_trackers_rejected()
 	       IsLoopbackHttpTracker(L"http://[fe80::1%25eth0]/announce"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 }
 
+static bool test_malformed_and_alias_trackers_rejected()
+{
+	using TrackerUrlPolicy::IsLoopbackHttpTracker;
+	return IsLoopbackHttpTracker(L"http://localhost./announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLoopbackHttpTracker(L"http://127.0.0.1./announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLoopbackHttpTracker(L"http://tracker.example.org../announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLoopbackHttpTracker(L"http://0x7f.0.0.1/announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLoopbackHttpTracker(L"http://0x7f000001:6969/announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLoopbackHttpTracker(L"http://127.0.0.0x1/announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLoopbackHttpTracker(L"http://[::1/announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLoopbackHttpTracker(L"http://[1:2:3:4:5:6:7:8:9]/announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLoopbackHttpTracker(L"http://[1::2::3]/announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLoopbackHttpTracker(L"http://tracker.example.org./announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLoopbackHttpTracker(L"http://0x.example.org/announce") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLoopbackHttpTracker(L"http://deadbeef.example.org/announce"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+}
+
 void register_tracker_url_policy_tests(TestSuite& suite)
 {
 	suite.add_test("tracker_lan_and_public_allowed", test_lan_and_public_trackers_allowed);
 	suite.add_test("tracker_loopback_rejected", test_loopback_trackers_rejected);
 	suite.add_test("tracker_public_ipv6_allowed", test_public_ipv6_trackers_allowed);
 	suite.add_test("tracker_local_ipv6_rejected", test_local_ipv6_trackers_rejected);
+	suite.add_test("tracker_malformed_and_alias_rejected", test_malformed_and_alias_trackers_rejected);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_tracker_url_policy_tests);
