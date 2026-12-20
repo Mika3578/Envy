@@ -433,7 +433,7 @@ printf 'const char* leak = "%s";\n' "$(fx leak.test gmail com)" >Envy/leak_b.cpp
 git add Envy/leak_a.cpp Envy/leak_b.cpp
 git commit -q -m "fix: exemption must not leak across files in one commit"
 LEAK=$(git rev-parse HEAD)
-expect_fail "personal email after fake selftest header line" --from "$CLEAN2" --to "$LEAK" --diff
+expect_fail "personal email after fake selftest header line" --from "$TRAP_FAKE" --to "$LEAK" --diff
 
 printf 'Contact alice@example.com for the upstream notice.\n' >"$TMP/pr-example.md"
 expect_pass "example.com address in PR body" --pr-body "$TMP/pr-example.md"
