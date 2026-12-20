@@ -159,8 +159,8 @@ hold (enforced by the live GitHub ruleset, not by CI alone):
 6. All **required status checks** are green and the branch is **up to date**
    with `develop` (strict checks).
 7. Merge method on `develop` is **squash** only; history stays **linear**;
-   force pushes are blocked. Signed commits are not required by the live
-   ruleset.
+   force pushes are blocked. Protect develop requires verified signatures.
+   Sign every incoming commit, including commits intended for a squash merge.
 8. **No bypass actors** — do not use admin merge, `--admin`, or a PAT to
    override the ruleset.
 

@@ -1,6 +1,6 @@
 # Envy Development Agents & Automation
 
-**Last Updated:** 2026-10-03
+**Last Updated:** 2026-12-20
 
 ## What exists today
 
@@ -79,7 +79,8 @@ SonarCloud `12526`, GHAS/gitleaks `57789`).
 
 The target native contexts are `Build x64 Release`, `Build Win32 Release`,
 `Lint build files`, `Vcpkg manifest sanity`, `Format Check`, `secret-scan`,
-`Analyze (c-cpp)`, `Dependency review`, and `SonarCloud Code Analysis`. Documentation Check and
+`Analyze (c-cpp)`, `Dependency review`, `authorship-hygiene-head`, and
+`SonarCloud Code Analysis`. Documentation Check and
 the GHAS gitleaks status remain visible but are advisory duplicates; the live
 Protect develop ruleset no longer requires them as status contexts.
 
@@ -320,10 +321,30 @@ The existing authorship workflow is retained: read-only permissions, scanner
 loaded from the base SHA via the Contents API (no `actions/checkout` of the PR
 workspace), PR commits/text inspected as data in a throwaway git mirror. Loading
 the scanner fails closed on every API, permission, transient, or 404 error;
-the scanner is on `develop`, so there is no bootstrap pass. Its
-`pull_request_target` path does not run PR code and it runs only on PR
-lifecycle/content changes; review/comment events do not retrigger it. This is not a universal
-trusted-policy guarantee. No new privileged trigger is introduced. Build errors use summaries/artifacts rather
+the scanner is on `develop`, so there is no bootstrap pass. Both event paths
+run on PR lifecycle/content changes. Review/comment events do not retrigger them.
+
+The `pull_request` job publishes `authorship-hygiene-head` independently of
+the base-controlled `pull_request_target` job. The former uses PR-controlled
+YAML, even though it loads the base scanner. Maintainers must inspect workflow
+changes. Keep the base check independent and read-only. Never execute PR code
+in that context.
+
+Protect develop requires `authorship-hygiene-head` from GitHub Actions
+(15368). This catches accidental disclosures but cannot establish that the
+PR workflow itself is trustworthy. The December 2026 audit found that the
+base job failed before runner allocation. Verify independent enforcement
+and inspect privileged changes manually. Never grant a repository-wide exception.
+When the base job cannot start, the maintainer must independently run the
+trusted base scanner against the exact head, title and body before merging.
+Use a clean checkout of the base, fetch the PR as data only, and compare the
+reviewed head and base again before merging. Treat a missing independent
+result as a blocker. A successful head job alone cannot establish trust.
+
+The verified squash defaults are `PR_TITLE` and `BLANK`. Recheck them before
+merging and clear generated text before pasting the curated summary. Inspect
+both fields for private addresses before confirming. PR CI cannot inspect
+edits made in the final merge dialog. Build errors use summaries/artifacts rather
 than PR comments, removing the build token's PR write permission and extra
 subscription events. Approval tools disabled in Cursor are a product control;
 GitHub `pull-requests: write` itself does not distinguish comment from approval.
@@ -362,9 +383,9 @@ Git author/committer strings are forgeable. The scanner therefore:
    mismatch against a claimed trusted bot or runner is **FAIL**.
 4. Never rewrites or reassigns commit authorship.
 
-This repository does **not** require DCO. Optional commit signatures remain
-optional under the live Protect develop ruleset; missing signatures are WARN,
-not FAIL.
+This repository does **not** require DCO. Protect develop independently
+requires verified signatures on incoming commits. A passing authorship scan
+does not satisfy that rule.
 
 ### Trusted automation allowlist
 
