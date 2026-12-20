@@ -2,8 +2,9 @@
 // MiniUPnPIgdPolicy.h
 //
 // Pure MiniUPnPc IGD/SSDP policy helpers shared by MiniUPnP.cpp and EnvyTests.
-// GetValidIGD return codes (MiniUPnPc 2.0):
-//   0 = no IGD, 1 = valid connected, 2 = valid not connected, 3 = UPnP but not IGD
+// GetValidIGD return codes (set introduced in MiniUPnPc API 18; vendored tree is API 21, miniupnpc.h UPNP_*_IGD):
+//   0 = no IGD, 1 = valid connected, 2 = valid connected with a reserved
+//   (non-routable) WAN address, 3 = valid not connected, 4 = UPnP but not IGD
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
 //
@@ -26,12 +27,12 @@
 
 inline bool MiniUPnPIgdResultAllowsWanCommands( int nGetValidIgdResult )
 {
-	return nGetValidIgdResult == 1 || nGetValidIgdResult == 2;
+	return nGetValidIgdResult >= 1 && nGetValidIgdResult <= 3;
 }
 
 inline bool MiniUPnPIgdResultMeansNoUsableIgd( int nGetValidIgdResult )
 {
-	return nGetValidIgdResult == 0 || nGetValidIgdResult == 3;
+	return nGetValidIgdResult == 0 || nGetValidIgdResult == 4;
 }
 
 inline bool MiniUPnPIgdResultOwnsUrls( int nGetValidIgdResult )
