@@ -160,22 +160,28 @@ void CKademlia::Bootstrap()
 	std::vector<KadContact> bootstrapContacts;
 	int contactsFound = 0;
 
-	// Import from host cache
-	for (CHostCacheIterator it = HostCache.Kademlia.Begin(); it != HostCache.Kademlia.End() && contactsFound < 20; ++it)
+	// Import from host cache. Bootstrap runs on the main window timer, while
+	// the network thread prunes and updates this cache: hold the cache lock
+	// for the whole walk, as the other runtime host cache readers do, and copy
+	// the contacts out before sending anything.
 	{
-		CHostCacheHostPtr pHost = *it;
-		if (pHost && pHost->m_pAddress.s_addr != INADDR_ANY)
+		CQuickLock oCacheLock(HostCache.Kademlia.m_pSection);
+		for (CHostCacheIterator it = HostCache.Kademlia.Begin(); it != HostCache.Kademlia.End() && contactsFound < 20; ++it)
 		{
-			KadContact contact;
-			memcpy(contact.id, &pHost->m_oGUID, KAD_ID_SIZE);
-			contact.ip = ntohl(pHost->m_pAddress.s_addr); // Convert network order to host order
-			contact.udpPort = pHost->m_nUDPPort ? pHost->m_nUDPPort : pHost->m_nPort;
-			contact.tcpPort = pHost->m_nPort;
-			contact.verified = FALSE;
-			contact.version = pHost->m_nKADVersion;
+			CHostCacheHostPtr pHost = *it;
+			if (pHost && pHost->m_pAddress.s_addr != INADDR_ANY)
+			{
+				KadContact contact;
+				memcpy(contact.id, &pHost->m_oGUID, KAD_ID_SIZE);
+				contact.ip = ntohl(pHost->m_pAddress.s_addr); // Convert network order to host order
+				contact.udpPort = pHost->m_nUDPPort ? pHost->m_nUDPPort : pHost->m_nPort;
+				contact.tcpPort = pHost->m_nPort;
+				contact.verified = FALSE;
+				contact.version = pHost->m_nKADVersion;
 
-			bootstrapContacts.push_back(contact);
-			contactsFound++;
+				bootstrapContacts.push_back(contact);
+				contactsFound++;
+			}
 		}
 	}
 
