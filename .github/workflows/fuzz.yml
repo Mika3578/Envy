@@ -1,0 +1,57 @@
+name: fuzz (advisory)
+
+on:
+  pull_request:
+    paths:
+      - tests/fuzz/**
+      - tests/shim/**
+      - Envy/KadHello.h
+      - Envy/Ed2kSourceEx2Wire.h
+      - .github/workflows/fuzz.yml
+  schedule:
+    - cron: 43 3 * * *
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per target
+        required: false
+        default: "300"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  libfuzzer:
+    name: libFuzzer wire parsers (ASan + UBSan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install clang and the sanitizer runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libclang-rt-18-dev
+
+      - name: Build and run fuzzers
+        env:
+          SECONDS_PER_TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.seconds || '120' }}
+        run: tests/fuzz/run-fuzzers.sh "$SECONDS_PER_TARGET" "$RUNNER_TEMP/fuzz"
+
+      - name: Upload crash inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: fuzz-crash-inputs
+          path: |
+            ${{ runner.temp }}/fuzz/corpus-*/crash-*
+            ${{ runner.temp }}/fuzz/corpus-*/timeout-*
+            ${{ runner.temp }}/fuzz/corpus-*/oom-*
+            ${{ runner.temp }}/fuzz/corpus-*/leak-*
+            ${{ runner.temp }}/fuzz/corpus-*/slow-unit-*
+          if-no-files-found: ignore
