@@ -34,7 +34,23 @@ inline bool IsLocalOrPrivateTarget(std::wstring_view url) noexcept
 
 	std::wstring_view host = authority;
 	if (const size_t nColon = authority.find(L':'); nColon != authority.npos)
+	{
+		// Exactly one decimal port, 1-65535. Anything else ("h:80:x", "h:")
+		// is refused instead of being left to the HTTP layer.
+		const std::wstring_view port = authority.substr(nColon + 1);
+		if (port.empty() || port.size() > 5)
+			return true;
+		std::uint32_t nPort = 0;
+		for (const wchar_t ch : port)
+		{
+			if (ch < L'0' || ch > L'9')
+				return true;
+			nPort = nPort * 10 + static_cast<std::uint32_t>(ch - L'0');
+		}
+		if (nPort == 0 || nPort > 65535)
+			return true;
 		host = authority.substr(0, nColon);
+	}
 
 	if (host.empty())
 		return true;
@@ -68,56 +84,63 @@ inline bool IsLocalOrPrivateTarget(std::wstring_view url) noexcept
 			return true;
 	}
 
-	// A host made only of digits and dots must be a complete dotted quad.
-	// Short forms such as "192.168.1" are accepted by inet_addr(), so they
-	// are rejected here rather than passed to the resolver.
-	bool bNumeric = host[0] >= L'0' && host[0] <= L'9';
-	for (const wchar_t ch : host)
+	// A host whose labels all look numeric (decimal, or 0x hex) is read as
+	// an IPv4 address by inet_addr(), which also accepts short forms, hex and
+	// octal (leading zero). Only a strict dotted quad of plain decimal octets
+	// is checked; every other numeric form is refused rather than guessed.
+	bool bAllNumeric = true;
+	for (size_t nStart = 0; nStart <= host.size() && bAllNumeric;)
 	{
-		if (!((ch >= L'0' && ch <= L'9') || ch == L'.'))
+		size_t nEnd = host.find(L'.', nStart);
+		if (nEnd == host.npos)
+			nEnd = host.size();
+		std::wstring_view label = host.substr(nStart, nEnd - nStart);
+		if (label.size() >= 2 && label[0] == L'0' && (label[1] == L'x' || label[1] == L'X'))
 		{
-			bNumeric = false;
-			break;
+			for (const wchar_t ch : label.substr(2))
+			{
+				const bool bHex = (ch >= L'0' && ch <= L'9') || (ch >= L'a' && ch <= L'f') ||
+				                  (ch >= L'A' && ch <= L'F');
+				bAllNumeric = bAllNumeric && bHex;
+			}
 		}
+		else
+		{
+			for (const wchar_t ch : label)
+				bAllNumeric = bAllNumeric && ch >= L'0' && ch <= L'9';
+		}
+		nStart = nEnd + 1;
 	}
-	if (bNumeric)
-	{
-		unsigned int nParts = 1;
-		for (const wchar_t ch : host)
-			nParts += ch == L'.' ? 1u : 0u;
-		if (nParts != 4)
-			return true;
-	}
+	if (!bAllNumeric)
+		return false; // A DNS name: left to the resolver
 
-	// Any other name is left to the resolver.
 	std::uint32_t octets[4] = {};
 	size_t nPart = 0;
 	size_t i = 0;
 	while (nPart < 4)
 	{
-		size_t nDigits = 0;
+		const size_t nStart = i;
 		std::uint32_t nValue = 0;
 		while (i < host.size() && host[i] >= L'0' && host[i] <= L'9')
 		{
-			if (++nDigits > 3)
-				return false;
 			nValue = nValue * 10 + static_cast<std::uint32_t>(host[i] - L'0');
 			++i;
 		}
-		if (nDigits == 0)
-			return false;
-		if (nValue > 255)
+		const size_t nDigits = i - nStart;
+		if (nDigits == 0 || nDigits > 3 || nValue > 255)
 			return true;
+		if (nDigits > 1 && host[nStart] == L'0')
+			return true; // Leading zero: octal for inet_addr()
 		octets[nPart++] = nValue;
 		if (nPart < 4)
 		{
 			if (i >= host.size() || host[i] != L'.')
-				return false;
+				return true;
 			++i;
 		}
 	}
 	if (i != host.size())
-		return false;
+		return true;
 	return IsPrivateOrLocalIpv4(octets[0], octets[1]);
 }
 } // namespace WebCacheUrlPolicy

@@ -54,12 +54,29 @@ static bool test_trailing_dot_and_non_ascii_hosts_rejected()
 	       !IsLocalOrPrivateTarget(L"http://cache.example.org./x"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 }
 
+static bool test_ambiguous_numeric_hosts_and_ports_rejected()
+{
+	using WebCacheUrlPolicy::IsLocalOrPrivateTarget;
+	return IsLocalOrPrivateTarget(L"http://203.0.113.9:80:127.0.0.1/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://203.0.113.9:/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://203.0.113.9:0/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://203.0.113.9:65536/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://0127.0.0.1/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://012.0.0.1/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://0x7f.0.0.1/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://0x7f000001/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       IsLocalOrPrivateTarget(L"http://1..2.3/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLocalOrPrivateTarget(L"http://203.0.113.9:8080/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLocalOrPrivateTarget(L"http://0x.example.org/gwc.php"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+}
+
 void register_webcache_url_policy_tests(TestSuite& suite)
 {
 	suite.add_test("webcache_public_urls_allowed", test_public_cache_urls_allowed);
 	suite.add_test("webcache_local_private_urls_rejected", test_local_and_private_cache_urls_rejected);
 	suite.add_test("webcache_malformed_urls_rejected", test_malformed_cache_urls_rejected);
 	suite.add_test("webcache_trailing_dot_non_ascii_rejected", test_trailing_dot_and_non_ascii_hosts_rejected);
+	suite.add_test("webcache_ambiguous_numeric_and_port_rejected", test_ambiguous_numeric_hosts_and_ports_rejected);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_webcache_url_policy_tests);
