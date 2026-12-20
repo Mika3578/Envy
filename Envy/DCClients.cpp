@@ -32,6 +32,7 @@
 #include "Transfers.h"
 #include "EnvyURL.h"
 #include "GProfile.h"
+#include "ProfileNickPolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -117,6 +118,7 @@ void CDCClients::OnRun()
 CString CDCClients::CreateNick(LPCTSTR szNick)
 {
 	CString strNick = ( szNick && *szNick )? szNick : MyProfile.GetNick();
+	strNick = NmdcNickBase((LPCTSTR)strNick).c_str();
 
 	// Replace bad symbols
 	strNick.Replace( L' ', L'_' );
