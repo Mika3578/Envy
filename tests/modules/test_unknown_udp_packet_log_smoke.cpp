@@ -2,15 +2,19 @@
 // test_unknown_udp_packet_log_smoke.cpp
 //
 // Deterministic smoke tests for unknown-UDP DEBUG aggregation: the
-// formatted helper never contains an endpoint or payload, and the
-// rate limit uses a simulated clock.
+// formatted helper never contains an endpoint or payload, the rate
+// limit uses a simulated clock, and a synthetic mixed trace reports
+// classified, unknown and logged counts separately on the #583
+// classification base. Line count is not a TryRead-duration claim.
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
 //
 
 #include "../test_framework.h"
 #include "../../Envy/UnknownUdpPacketLog.h"
+#include "../../Envy/KadUdpObfuscation.h"
 
+#include <cstdint>
 #include <cwchar>
 
 namespace
@@ -179,6 +183,135 @@ static bool test_dominant_size_class_and_hint()
 	       snap.nHint == UnknownUdpHint::Unclassified;
 }
 
+namespace
+{
+
+// Synthetic NodeID used by the #583 golden Kad2 HELLO_RES vectors.
+const std::uint8_t kTraceKadId[16] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+
+// Golden obfuscated HELLO_RES, 38-byte NodeID-key path. Same classification
+// base as #583: KadUdpTryDeobfuscateForDispatch, no live payloads.
+const std::uint8_t kGoldenHelloRes38[] = {
+	0x40, 0x34, 0x12, 0xF1, 0xFC, 0xEE, 0x5E, 0xD4, 0x1D, 0xC0, 0x05, 0xC4, 0xF7, 0x5D, 0x66, 0xE0,
+	0x8A, 0x9E, 0x38, 0xDB, 0x59, 0x8F, 0x66, 0xEE, 0xF6, 0xFC, 0x4D, 0x05, 0xED, 0x65, 0x75, 0xAD,
+	0xCA, 0x83, 0xC5, 0xD4, 0x0B, 0xD8
+};
+
+struct SyntheticDatagram
+{
+	const std::uint8_t* pBytes;
+	std::uint32_t nLength;
+};
+
+struct TraceCounts
+{
+	std::uint32_t nClassified = 0;
+	std::uint32_t nUnknown = 0;
+	std::uint32_t nLoggedDatagrams = 0;
+	std::uint32_t nLoggedLines = 0;
+};
+
+bool IsClearEd2kKadMarker(std::uint8_t nFirst)
+{
+	return nFirst == 0xE3 || nFirst == 0xE4 || nFirst == 0xE5 || nFirst == 0xD4 || nFirst == 0xC5;
+}
+
+// Classification used on #583 after other families fall through: a clear
+// ED2K/Kad marker, or a Kad deobfuscation that yields E4/E5. Anything else
+// is unknown. This PR must not change these two counts.
+bool ClassifyOnKadDeobfuscationBase(const std::uint8_t* pBytes, std::uint32_t nLength)
+{
+	if (pBytes == nullptr || nLength == 0u)
+		return false;
+	if (IsClearEd2kKadMarker(pBytes[0]))
+		return true;
+
+	std::uint8_t plain[96] = {};
+	std::size_t nPlain = 0;
+	return KadUdpTryDeobfuscateForDispatch(
+	    pBytes, nLength, kTraceKadId, 0, plain, sizeof(plain), nPlain);
+}
+
+void ReplaySyntheticTrace(
+    const SyntheticDatagram* pTrace, unsigned nFrames, std::uint32_t tNow,
+    std::uint32_t nWindowMs, TraceCounts& counts)
+{
+	UnknownUdpPacketLogState state;
+	UnknownUdpPacketLogSnapshot snap;
+
+	for (unsigned i = 0; i < nFrames; ++i)
+	{
+		const SyntheticDatagram& frame = pTrace[i];
+		if (ClassifyOnKadDeobfuscationBase(frame.pBytes, frame.nLength))
+		{
+			++counts.nClassified;
+			continue;
+		}
+
+		++counts.nUnknown;
+		const std::uint8_t nFirst = (frame.nLength > 0u) ? frame.pBytes[0] : 0;
+		UnknownUdpPacketLogNote(state, frame.nLength, nFirst);
+		if (UnknownUdpPacketLogTryEmit(state, tNow, nWindowMs, snap))
+		{
+			++counts.nLoggedLines;
+			counts.nLoggedDatagrams += snap.nCount;
+		}
+	}
+
+	if (UnknownUdpPacketLogTryEmit(state, tNow + nWindowMs, nWindowMs, snap))
+	{
+		++counts.nLoggedLines;
+		counts.nLoggedDatagrams += snap.nCount;
+	}
+}
+
+} // namespace
+
+// Identical synthetic trace on the #583 classification base. Classified and
+// unknown counts stay independent of logging. Logged datagrams must equal
+// unknown; emitted lines are a separate diagnostic counter. Line count is
+// not a TryRead-duration measurement (#747 owns receive-scheduling work).
+static bool test_synthetic_trace_classified_unknown_logged_counts()
+{
+	const std::uint8_t clearKad[] = { 0xE4, 0x19, 0x01, 0x02 };
+	const std::uint8_t unknown19[19] = {
+		0xFF, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09,
+		0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12
+	};
+	std::uint8_t unknown44[44];
+	for (unsigned i = 0; i < 44; ++i)
+		unknown44[i] = static_cast<std::uint8_t>(0xF0u + (i & 0x0Fu));
+	unknown44[0] = 0xFF;
+
+	const SyntheticDatagram trace[] = {
+		{ clearKad, sizeof(clearKad) },
+		{ kGoldenHelloRes38, sizeof(kGoldenHelloRes38) },
+		{ unknown19, sizeof(unknown19) },
+		{ unknown19, sizeof(unknown19) },
+		{ unknown44, sizeof(unknown44) },
+		{ clearKad, sizeof(clearKad) },
+		{ unknown19, sizeof(unknown19) },
+	};
+
+	TraceCounts counts;
+	ReplaySyntheticTrace(trace, 7u, 1000u, 60000u, counts);
+
+	if (counts.nClassified != 3u || counts.nUnknown != 4u)
+		return false;
+	if (counts.nLoggedDatagrams != counts.nUnknown)
+		return false;
+	// First unknown emits immediately; the rest flush after the window.
+	if (counts.nLoggedLines != 2u)
+		return false;
+
+	wchar_t sz[192] = {};
+	if (!UnknownUdpPacketLogFormat(
+	        sz, 192, counts.nLoggedDatagrams, UnknownUdpSizeClass::Bytes17To32,
+	        UnknownUdpHint::Unclassified))
+		return false;
+	return FormatLooksSafe(sz) && ContainsAscii(sz, L"count=4");
+}
+
 void register_unknown_udp_packet_log_smoke_tests(TestSuite& suite)
 {
 	suite.add_test(
@@ -192,6 +325,9 @@ void register_unknown_udp_packet_log_smoke_tests(TestSuite& suite)
 	    "unknown_udp_log_flush_pending_after_window_without_new_note",
 	    test_flush_pending_after_window_without_new_note);
 	suite.add_test("unknown_udp_log_dominant_size_class_and_hint", test_dominant_size_class_and_hint);
+	suite.add_test(
+	    "unknown_udp_log_synthetic_trace_classified_unknown_logged_counts",
+	    test_synthetic_trace_classified_unknown_logged_counts);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_unknown_udp_packet_log_smoke_tests);
