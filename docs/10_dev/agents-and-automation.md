@@ -320,10 +320,27 @@ The existing authorship workflow is retained: read-only permissions, scanner
 loaded from the base SHA via the Contents API (no `actions/checkout` of the PR
 workspace), PR commits/text inspected as data in a throwaway git mirror. Loading
 the scanner fails closed on every API, permission, transient, or 404 error;
-the scanner is on `develop`, so there is no bootstrap pass. Its
-`pull_request_target` path does not run PR code and it runs only on PR
-lifecycle/content changes; review/comment events do not retrigger it. This is not a universal
-trusted-policy guarantee. No new privileged trigger is introduced. Build errors use summaries/artifacts rather
+the scanner is on `develop`, so there is no bootstrap pass. Both event paths
+run on PR lifecycle/content changes. Review/comment events do not retrigger them.
+
+The `pull_request` job publishes `authorship-hygiene-head` independently of
+the base-controlled `pull_request_target` job. The former uses PR-controlled
+YAML, even though it loads the base scanner. Maintainers must inspect workflow
+changes. Keep the base check independent and read-only. Never execute PR code
+in that context.
+
+At the December 2026 audit, the base job failed before runner allocation and
+Protect develop did not require authorship. Confirm the new head check runs
+on a draft and verify a clean and a failing fixture before applying the
+desired ruleset. Require the exact head context from GitHub Actions (15368)
+alongside all existing checks. Verify the base workflow event policy in
+Actions Insights separately. Do not grant a repository-wide exception.
+
+Live squash settings were `COMMIT_OR_PR_TITLE` and `COMMIT_MESSAGES`.
+Restore `PR_TITLE` and `BLANK` in repository settings, then verify via API.
+Until then clear generated text before pasting the curated summary. Inspect
+both fields for private addresses before confirming. PR CI cannot inspect
+edits made in the final merge dialog. Build errors use summaries/artifacts rather
 than PR comments, removing the build token's PR write permission and extra
 subscription events. Approval tools disabled in Cursor are a product control;
 GitHub `pull-requests: write` itself does not distinguish comment from approval.

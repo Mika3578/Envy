@@ -30,7 +30,7 @@ repository:
   allow_squash_merge: true
   allow_merge_commit: false
   # Global repo default. Protect develop still enforces squash-only via ruleset.
-  # Live GitHub squash defaults (verify in Settings → General → Pull Requests):
+  # Desired GitHub squash defaults (verify in Settings → General → Pull Requests):
   #   squash_merge_commit_title: PR_TITLE
   #   squash_merge_commit_message: BLANK  (no auto PR-body dump; maintainer
   #   still supplies a concise squash body at merge — see AGENTS.md rule 16)
