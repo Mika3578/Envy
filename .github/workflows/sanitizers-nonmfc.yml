@@ -1,0 +1,38 @@
+name: Sanitizers (non-MFC tests, advisory)
+
+# Advisory Linux job: runs the MFC-free EnvyTests modules under
+# AddressSanitizer and UndefinedBehaviorSanitizer. Not a required
+# Protect develop check. It runs on drafts too, because it does not need
+# the Windows build. It does not validate the Windows/MFC build.
+# See tests/sanitize/run-nonmfc-sanitized.sh for the explicit module list.
+
+on:
+  pull_request:
+    paths:
+      - "tests/**"
+      - "Envy/**"
+      - "HashLib/**"
+      - "tests/sanitize/**"
+      - ".github/workflows/sanitizers-nonmfc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sanitizers-nonmfc-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  sanitized-tests:
+    name: Non-MFC tests under ASan and UBSan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Build and run sanitized tests
+        run: bash tests/sanitize/run-nonmfc-sanitized.sh

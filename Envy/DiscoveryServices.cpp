@@ -21,6 +21,7 @@
 #include "Envy.h"
 #include "DiscoveryServices.h"
 #include "GWebCachePeriod.h"
+#include "WebCacheUrlPolicy.h"
 #include "BootstrapCatalog.h"
 #include "KadBootstrapColdStart.h"
 #include "KadNodesDat.h"
@@ -1523,7 +1524,7 @@ BOOL CDiscoveryServices::RunWebCacheGet(BOOL bCaches)
 		return FALSE;
 
 	CString strOutput = m_pRequest.GetResponseString();
-	theApp.Message( MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response:\n%s", (LPCTSTR)strOutput );
+	theApp.Message(MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response: %d characters (body not logged)", strOutput.GetLength());
 
 	const DWORD tNow = static_cast< DWORD >( time( NULL ) );
 
@@ -1661,6 +1662,9 @@ BOOL CDiscoveryServices::RunWebCacheGet(BOOL bCaches)
 
 			if ( _tcsnicmp( oParts[ 1 ], L"http://", 7 ) == 0 )
 			{
+				// A cache server must not send us to this machine or a LAN host.
+				if (WebCacheUrlPolicy::IsLocalOrPrivateTarget(std::wstring_view(oParts[1])))
+					continue;
 				if ( Add( oParts[ 1 ], CDiscoveryService::dsWebCache, m_nLastQueryProtocol ) )
 				{
 					m_pWebCache->OnURLAdd();
@@ -1938,7 +1942,7 @@ BOOL CDiscoveryServices::RunWebCacheUpdate()
 		return FALSE;
 
 	CString strOutput = m_pRequest.GetResponseString();
-	theApp.Message( MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response:\n%s", (LPCTSTR)strOutput );
+	theApp.Message(MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response: %d characters (body not logged)", strOutput.GetLength());
 
 	if ( ! pLock.Lock( 250 ) )
 		return FALSE;
