@@ -1,7 +1,7 @@
 //
 // CrashReporter.cpp
 //
-// Next-launch crash recovery UI (#90). Capture is Crashpad out-of-process.
+// Crash capture and next-launch recovery for local reports.
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
 //
@@ -10,6 +10,9 @@
 #include "CrashReportPolicy.h"
 #ifdef _WIN64
 #include "BugSplatHost.h"
+#include <dbghelp.h>
+#include <csignal>
+#include <crtdbg.h>
 #else
 #include "CrashPadHost.h"
 #endif
@@ -66,6 +69,86 @@ _invalid_parameter_handler s_pPreviousInvalid = nullptr;
 _purecall_handler s_pPreviousPurecall = nullptr;
 BOOL s_bInstalled = FALSE;
 wchar_t s_directory[MAX_PATH];
+
+#ifdef _WIN64
+wchar_t s_dumpPath[MAX_PATH];
+LPTOP_LEVEL_EXCEPTION_FILTER s_previousFilter = nullptr;
+using AbortHandler = void(__cdecl*)(int);
+AbortHandler s_previousAbort = SIG_ERR;
+bool s_localInstalled = false;
+volatile LONG s_writing = 0;
+
+void PrepareLocalDump()
+{
+	InterlockedExchange(&s_writing, 0);
+	FILETIME time;
+	GetSystemTimeAsFileTime(&time);
+	wchar_t name[80];
+	swprintf_s(name, L"Envy-local-x64-%08lx%08lx-p%lu.dmp",
+	           time.dwHighDateTime, time.dwLowDateTime, GetCurrentProcessId());
+	if (!s_directory[0] || !CrashReportJoinPath(s_directory, name, s_dumpPath, _countof(s_dumpPath)))
+		s_dumpPath[0] = 0;
+}
+
+void CaptureLocalDump(EXCEPTION_POINTERS* pointers)
+{
+	// DbgHelp is single-threaded. Never wait for another faulting thread.
+	if (!s_dumpPath[0] || InterlockedCompareExchange(&s_writing, 1, 0))
+		return;
+
+	const HANDLE file = CreateFileW(s_dumpPath, GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
+	                                FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (file != INVALID_HANDLE_VALUE)
+	{
+		MINIDUMP_EXCEPTION_INFORMATION info = { GetCurrentThreadId(), pointers, FALSE };
+		const BOOL saved = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
+		                                     MiniDumpNormal, &info, nullptr, nullptr);
+		if (!saved)
+		{
+			FILE_DISPOSITION_INFO discard = { TRUE };
+			SetFileInformationByHandle(file, FileDispositionInfo, &discard, sizeof(discard));
+		}
+		CloseHandle(file);
+		// Keep the first successful context, even if the assertion subsequently aborts.
+		if (saved)
+			return;
+	}
+	InterlockedExchange(&s_writing, 0);
+}
+
+LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* pointers)
+{
+	CaptureLocalDump(pointers);
+	return s_previousFilter ? s_previousFilter(pointers) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+void CaptureCrtContext(DWORD code)
+{
+	CONTEXT context = {};
+	RtlCaptureContext(&context);
+	EXCEPTION_RECORD record = {};
+	record.ExceptionCode = code;
+	record.ExceptionAddress = reinterpret_cast<void*>(context.Rip);
+	EXCEPTION_POINTERS pointers = { &record, &context };
+	CaptureLocalDump(&pointers);
+}
+
+void __cdecl OnAbort(int)
+{
+	CaptureCrtContext(0x40000015u); // STATUS_FATAL_APP_EXIT
+}
+
+#ifdef _DEBUG
+int __cdecl OnDebugReport(int type, char*, int*)
+{
+	// The CRT dialog can terminate the process before SIGABRT reaches the SDK.
+	if (type == _CRT_ASSERT)
+		CaptureCrtContext(0xC0000420u); // STATUS_ASSERTION_FAILURE
+	return FALSE;
+}
+#endif
+#endif
+
 
 void __cdecl OnTerminate()
 {
@@ -415,6 +498,14 @@ BOOL FindPendingReports(PendingReport* pOut, size_t nMax, size_t* pnCount)
 
 	for (size_t i = 0; i < nCount; ++i)
 	{
+#ifdef _WIN64
+		if (wcsncmp(pOut[i].baseName, L"Envy-local-x64-", 15) == 0)
+		{
+			// A legacy identity file describes a different run.
+			CrashReportCopyTrunc(pOut[i].meta.dumpFile, _countof(pOut[i].meta.dumpFile), pOut[i].dumpName);
+			continue;
+		}
+#endif
 		if (pOut[i].hasTxt)
 		{
 			wchar_t szTxtPath[MAX_PATH];
@@ -584,9 +675,9 @@ void ShowPendingDialog(PendingReport* pItem)
 
 	wchar_t szInstruction[512];
 	swprintf_s(szInstruction, _countof(szInstruction),
-	           L"ENVY found a crash report from a previous run.\n\n"
+	           L"ENVY found a diagnostic report from a previous run.\n\n"
 	           L"Reports are stored locally in:\n%s\n\n"
-	           L"Crashpad minidumps can contain fragments of process memory and are not anonymous. "
+	           L"Local minidumps can contain fragments of process memory and are not anonymous. "
 	           L"Nothing is uploaded. Attach the minidump only if you choose to share it.",
 	           s_directory);
 
@@ -597,7 +688,7 @@ void ShowPendingDialog(PendingReport* pItem)
 	tdc.dwCommonButtons = TDCBF_CLOSE_BUTTON;
 	tdc.pszWindowTitle = L"ENVY crash report";
 	tdc.pszMainIcon = TD_WARNING_ICON;
-	tdc.pszMainInstruction = L"ENVY recovered from a previous crash";
+	tdc.pszMainInstruction = L"ENVY found a diagnostic report";
 	tdc.pszContent = szInstruction;
 	tdc.pszExpandedInformation = szBody;
 	tdc.pszExpandedControlText = L"Hide report details";
@@ -607,7 +698,7 @@ void ShowPendingDialog(PendingReport* pItem)
 	buttons[0].nButtonID = CRASH_BTN_COPY;
 	buttons[0].pszButtonText = L"Copy sanitized report\nCopies text you can paste into a GitHub issue. The dump is not copied.";
 	buttons[1].nButtonID = CRASH_BTN_FOLDER;
-	buttons[1].pszButtonText = L"Open crash-report folder\nInspect or attach the Crashpad minidump yourself.";
+	buttons[1].pszButtonText = L"Open crash-report folder\nInspect or attach the minidump yourself.";
 	buttons[2].nButtonID = CRASH_BTN_GITHUB;
 	buttons[2].pszButtonText = L"Open GitHub issue page\nOpens a blank issue with a short crash title. Paste the copied text. Do not put dumps in the URL.";
 	tdc.cButtons = 3;
@@ -648,14 +739,19 @@ void ShowPendingDialog(PendingReport* pItem)
 
 void CrashReporter::Initialize()
 {
+	if (s_bInstalled)
+		return;
+
 	s_directory[0] = 0;
 	ResolveCrashDirectory(s_directory, _countof(s_directory));
 #ifndef _WIN64
 	CrashPadHost::Start(s_directory);
+#else
+	PrepareLocalDump();
+#ifdef _DEBUG
+	_CrtSetReportHook2(_CRT_RPTHOOK_INSTALL, OnDebugReport);
 #endif
-
-	if (s_bInstalled)
-		return;
+#endif
 
 	// Win32: capture via Crashpad before abort. x64: same CRT hooks when BugSplat is
 	// misconfigured so terminate/invalid-parameter/purecall still fail fast.
@@ -669,6 +765,15 @@ void CrashReporter::SetIdentity(const wchar_t* pszVersion, const wchar_t* pszRev
 {
 #ifdef _WIN64
 	BugSplatHost::SetIdentity(pszVersion, pszRevision, pszBuildType);
+	if (BugSplatHost::IsActive())
+		OutputDebugStringW(L"Envy: BugSplat initialized.\n");
+	else if (!s_localInstalled)
+	{
+		s_previousFilter = SetUnhandledExceptionFilter(OnUnhandledException);
+		s_previousAbort = signal(SIGABRT, OnAbort);
+		s_localInstalled = true;
+		OutputDebugStringW(L"Envy: BugSplat inactive, using local crash capture.\n");
+	}
 #else
 	CrashPadHost::SetIdentity(pszVersion, pszRevision, pszBuildType);
 #endif
@@ -681,15 +786,13 @@ void CrashReporter::ShowStartupPromptIfNeeded()
 	if (!FindPendingReports(reports, 32, &nCount) || nCount == 0)
 		return;
 
-#ifdef _WIN64
-	// Legacy Crashpad dumps from pre-BugSplat x64 builds: prune only, no startup UI.
-	FindPendingReports(reports, 32, &nCount);
-	PruneOldReports(reports, nCount);
-	return;
-#else
 	PendingReport* pNewestUnseen = nullptr;
 	for (size_t i = 0; i < nCount; ++i)
 	{
+#ifdef _WIN64
+		if (!reports[i].hasDump || wcsncmp(reports[i].baseName, L"Envy-local-x64-", 15) != 0)
+			continue;
+#endif
 		if (!reports[i].hasSeen && (reports[i].hasDump || reports[i].hasTxt))
 		{
 			pNewestUnseen = &reports[i];
@@ -704,7 +807,6 @@ void CrashReporter::ShowStartupPromptIfNeeded()
 
 	FindPendingReports(reports, 32, &nCount);
 	PruneOldReports(reports, nCount);
-#endif
 }
 
 void CrashReporter::Shutdown()
@@ -712,6 +814,16 @@ void CrashReporter::Shutdown()
 	if (!s_bInstalled)
 		return;
 #ifdef _WIN64
+#ifdef _DEBUG
+	_CrtSetReportHook2(_CRT_RPTHOOK_REMOVE, OnDebugReport);
+#endif
+	if (s_localInstalled)
+	{
+		SetUnhandledExceptionFilter(s_previousFilter);
+		if (s_previousAbort != SIG_ERR)
+			signal(SIGABRT, s_previousAbort);
+		s_localInstalled = false;
+	}
 	BugSplatHost::Shutdown();
 #endif
 	if (s_pPreviousTerminate != nullptr)

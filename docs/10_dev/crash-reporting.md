@@ -1,7 +1,7 @@
 # Crash reporting (maintainers)
 
 Status: #353 / D-020 (hybrid migration)
-Last updated: 2026-10-20
+Last updated: 2026-12-16
 
 ENVY uses **two crash backends** during the BugSplat migration:
 
@@ -30,7 +30,9 @@ Envy.exe (x64)
 - BugSplat is constructed in `SetIdentity` with `BugSplat(database, L"Envy", productVersion)` where `productVersion` is the same `major.minor` string as `m_sVersion` / `Envy.exe` file version. CI symbol upload uses that file version, not `github.sha` (revision stays in `envy_revision`).
 - `CrashReporter::ShowStartupPromptIfNeeded` on x64 never shows the legacy Crashpad TaskDialog; it may still prune old local Crashpad dumps from pre-BugSplat builds.
 - When BugSplat is active, `BugSplatHost` installs global and per-thread CRT exception behavior (`CEnvyThread::InitInstance` on worker threads).
-- When BugSplat is inactive (no database), x64 still installs CRT terminate / invalid-parameter / purecall handlers for fail-fast behavior.
+- When BugSplat is inactive, x64 installs a local unhandled exception filter and a SIGABRT handler after identity initialization. Debug builds also capture CRT assertions before the dialog, even with BugSplat active. The original dialog and SDK consent flow remain enabled.
+- The first successful local capture per process goes to %LOCALAPPDATA%\\Envy\\CrashReports\\Envy-local-x64-*.dmp. The next launch offers local recovery and applies existing retention. No automatic upload occurs. An ignored assertion can therefore produce a report. In-process capture is best effort and may fail on fast-fail, stack exhaustion, lock contention or storage errors.
+- Run `python tools/bugsplat-mt-probe/test_local_capture.py` in an x64 Visual Studio developer shell. The isolated Debug children use no database. They verify the exception and thread streams for an invalid map iterator, abort and an unhandled Windows exception. This does not test server delivery.
 
 ### Privacy (x64)
 
