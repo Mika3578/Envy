@@ -1523,7 +1523,7 @@ BOOL CDiscoveryServices::RunWebCacheGet(BOOL bCaches)
 		return FALSE;
 
 	CString strOutput = m_pRequest.GetResponseString();
-	theApp.Message( MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response:\n%s", (LPCTSTR)strOutput );
+	theApp.Message(MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response: %d characters (body not logged)", strOutput.GetLength());
 
 	const DWORD tNow = static_cast< DWORD >( time( NULL ) );
 
@@ -1938,7 +1938,7 @@ BOOL CDiscoveryServices::RunWebCacheUpdate()
 		return FALSE;
 
 	CString strOutput = m_pRequest.GetResponseString();
-	theApp.Message( MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response:\n%s", (LPCTSTR)strOutput );
+	theApp.Message(MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response: %d characters (body not logged)", strOutput.GetLength());
 
 	if ( ! pLock.Lock( 250 ) )
 		return FALSE;
