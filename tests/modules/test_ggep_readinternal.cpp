@@ -48,8 +48,13 @@ typedef const void* LPCVOID;
 #define GGEP_LEN_MORE 0x80
 #define GGEP_LEN_LAST 0x40
 #define GGEP_LEN_MASK 0x3F
-// Mirrors GGEP_ITEM_COUNT_MAX in PacketLengthValidate.h.
-#define GGEP_ITEM_COUNT_MAX 255u
+#ifdef _WIN32
+// The production limit is used directly so the test cannot drift from it.
+#include "../../Envy/PacketLengthValidate.h"
+#else
+// Local host compile only: mirrors GGEP_ITEM_COUNT_MAX in PacketLengthValidate.h.
+static const DWORD GGEP_ITEM_COUNT_MAX = 255u;
+#endif
 
 #ifndef ASSERT
 #define ASSERT(expr) ((void)0)
