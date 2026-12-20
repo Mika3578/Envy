@@ -59,6 +59,8 @@ inline bool EDPartGapIndicesPaired(const int* pStarts, size_t nStarts,
 {
 	if (nStarts != nStops || (nStarts > 0 && (pStarts == nullptr || pStops == nullptr)))
 		return false;
+	if (nStarts == 0)
+		return true;
 
 	std::vector<int> oStarts(pStarts, pStarts + nStarts);
 	std::vector<int> oStops(pStops, pStops + nStops);
