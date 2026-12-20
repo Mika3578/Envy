@@ -2,6 +2,7 @@
 
 > Status: **Incomplete baseline**. This is a starting register, not a full audited SBOM.
 > Portability lens added 2026-09-18 (`docs/20_arch/PORTABILITY_PLAN.md`). No dependency replacements in that foundations work.
+> Committed binaries (DLL/EXE/LIB/ZIP) with SHA-256 and provenance: [`40_quality/security/third-party-binaries.md`](40_quality/security/third-party-binaries.md).
 
 | Dependency / Component | Location | Purpose | Portability | Owner / Status | Risk | Update Strategy | Notes |
 |---|---|---|---|---|---|---|---|
