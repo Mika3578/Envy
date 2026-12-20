@@ -10,6 +10,7 @@
 //
 
 #include "../test_framework.h"
+#include "../test_source_scan.h"
 #include "../../Envy/KadLockOrder.h"
 #include "../../Envy/KadSearchResDelivery.h"
 
@@ -468,11 +469,22 @@ static bool test_firewall_probe_skips_shared_outstanding_map()
 	const std::string send = region_between(kad, "void CKademlia::SendFirewalledRequest", "void CKademlia::CollectFirewallCheckCandidates");
 	if (send.empty())
 		return false;
-	if (send.find("AddOutstandingRequest") != std::string::npos)
-		return false;
-	if (send.find("KAD_REQUEST_FIREWALL_CHECK") != std::string::npos)
-		return false;
-	return send.find("KadFwTryBeginOutboundAfterPacketAlloc") != std::string::npos;
+	// Scan code only: the explanatory comment names m_outstandingRequests.
+	const std::string code = test_source_scan::StripCommentsAndStrings(send);
+	static const char* const kForbidden[] = {
+		"m_outstandingRequests",
+		"AddOutstandingRequest",
+		"IsRequestOutstanding",
+		"MatchOutstandingRequest",
+		"RemoveOutstandingRequest",
+		"KAD_REQUEST_FIREWALL_CHECK",
+	};
+	for (const char* token : kForbidden)
+	{
+		if (code.find(token) != std::string::npos)
+			return false;
+	}
+	return code.find("KadFwTryBeginOutboundAfterPacketAlloc") != std::string::npos;
 }
 
 // TCP 0xA8 arrives on the ED2K transfers path and must take the Kad
@@ -485,9 +497,22 @@ static bool test_tcp_firewall_ack_takes_kad_lock()
 	const std::string ack = region_between(kad, "void CKademlia::OnTcpFirewallCheckAck", "void CKademlia::OnFirewalledRequest");
 	if (ack.empty())
 		return false;
-	const size_t lock = ack.find("CSingleLock oLock(&m_pKadSection, TRUE);");
-	const size_t touch = ack.find("m_firewall.OnTcpFirewallCheckAck");
-	return lock != std::string::npos && touch != std::string::npos && lock < touch;
+	const std::string code = test_source_scan::StripCommentsAndStrings(ack);
+	const size_t lock = code.find("CSingleLock oLock(&m_pKadSection, TRUE);");
+	if (lock == std::string::npos)
+		return false;
+	// The lock must stay held for the whole handler: no early release.
+	if (code.find("Unlock(", lock) != std::string::npos)
+		return false;
+	if (code.find("m_firewall.OnTcpFirewallCheckAck") == std::string::npos)
+		return false;
+	// Every m_firewall access, not just the first, must follow the lock.
+	for (size_t pos = code.find("m_firewall"); pos != std::string::npos; pos = code.find("m_firewall", pos + 1))
+	{
+		if (pos < lock)
+			return false;
+	}
+	return true;
 }
 
 void register_kad_transfers_lock_order_smoke_tests(TestSuite& suite)
