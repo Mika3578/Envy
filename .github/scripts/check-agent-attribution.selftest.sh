@@ -67,6 +67,23 @@ expect_fail() {
 		exit 1
 	fi
 }
+# The head check must remain independently schedulable if base events are blocked.
+"${PYTHON:-python3}" - "$ROOT" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1]) / ".github"
+workflow = (root / "workflows/authorship-hygiene.yml").read_text(encoding="utf-8")
+rules = json.loads((root / "rulesets/protect-develop.desired.json").read_text(encoding="utf-8"))
+required = next(r for r in rules["rules"] if r["type"] == "required_status_checks")
+assert {"context": "authorship-hygiene-head", "integration_id": 15368} in required["parameters"]["required_status_checks"]
+assert "\n  pull_request:\n" in workflow and "\n  pull_request_target:\n" in workflow
+assert "group: authorship-hygiene-${{ github.event_name }}" in workflow
+assert "github.event_name == 'pull_request' && 'authorship-hygiene-head' || 'authorship-hygiene'" in workflow
+assert '--from "$BASE_SHA" --to "$HEAD_SHA" --diff' in workflow
+PY
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 fx() { printf '%s@%s.%s' "$1" "$2" "$3"; }
@@ -385,6 +402,16 @@ git add Envy/clean.cpp
 git commit -q -m "fix: clean multi-commit step two"
 CLEAN2=$(git rev-parse HEAD)
 expect_pass "clean multi-commit PR range" --from "$CLEAN1" --to "$CLEAN2" --diff
+
+# A clean tip and an empty net diff must not hide an earlier squash trailer.
+mail=$(fx contributor example invalid)
+git commit -q --allow-empty -m "fix: intermediate change" -m "Co-authored-by: Contributor <$mail>"
+git commit -q --allow-empty -m "fix: clean tip"
+expect_fail "intermediate private trailer" --from "$CLEAN2" --to "$(git rev-parse HEAD)" --diff
+if [[ "$SCAN_OUT" == *"$mail"* ]]; then
+    echo "FAIL: scanner disclosed a rejected address"
+    exit 1
+fi
 
 printf 'void trap() {}\n' >Envy/trap.cpp
 git add Envy/trap.cpp

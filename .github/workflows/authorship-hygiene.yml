@@ -3,8 +3,9 @@ name: Authorship hygiene
 # Isolated from security.yml so secret scanning remains independently visible.
 #
 # Security model (keep in sync with docs/10_dev/agents-and-automation.md):
-# - Trigger is pull_request_target so the workflow YAML and GITHUB_TOKEN come
-#   from the base repository, not from fork PR heads.
+# - The head check uses pull_request and is PR-controlled. The independent
+#   pull_request_target check uses base YAML where event policy permits it.
+#   Keep their check names and concurrency groups distinct.
 # - No actions/checkout of the PR workspace. A throwaway git repo fetches the
 #   base SHA and PR head refs as data only; nothing from the PR is executed.
 # - The scanner script is always loaded from the base SHA (GitHub Contents API)
@@ -13,6 +14,9 @@ name: Authorship hygiene
 # See: https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
 
 on:
+  pull_request:
+    branches: [main, master, develop]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   pull_request_target:
     branches: [main, master, develop]
     types: [opened, synchronize, reopened, ready_for_review, edited]
@@ -21,11 +25,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: authorship-hygiene-${{ github.event.pull_request.number || github.run_id }}
+  group: authorship-hygiene-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   authorship-hygiene:
+    name: ${{ github.event_name == 'pull_request' && 'authorship-hygiene-head' || 'authorship-hygiene' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -95,7 +100,7 @@ jobs:
           PY
           if [[ ! -s "$work/title.txt" ]]; then
             gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq .title >"$work/title.txt"
-            gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq -r '.body // ""' >"$work/body.md"
+            gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.body // ""' >"$work/body.md"
           fi
           cmd=(
             python3 "${trusted}/check-agent-attribution.py"
