@@ -226,6 +226,22 @@ static bool test_server_callback_eligibility()
 	       !Ed2kServerCallbackMayProceed(nHighId, nHighId, TRUE, nPort, nPort);
 }
 
+// Sources found through a UDP server search carry the server's UDP port
+// (TCP port + 4) as their server port, as in legacy, while the connected
+// server is identified by its TCP port. Both must reach the callback gate.
+static bool test_server_callback_accepts_udp_search_server_port()
+{
+	constexpr DWORD nLowId = 12345u;
+	constexpr DWORD nHighId = 0x04030201u;
+	constexpr WORD nTcp = 4661;
+	return Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, nTcp, nTcp) &&
+	       Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, nTcp + 4, nTcp) &&
+	       !Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, nTcp + 5, nTcp) &&
+	       !Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, nTcp - 4, nTcp) &&
+	       !Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, 4, 0) &&
+	       !Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, 0, 0);
+}
+
 static bool test_lowid_same_id_different_server_no_collide()
 {
 	const DWORD nId = 100u;
@@ -245,6 +261,7 @@ static bool test_reask_min_bytes_documented()
 
 void register_ed2k_lowid_callback_smoke_tests(TestSuite& suite)
 {
+	suite.add_test("ed2k_server_callback_udp_search_port", test_server_callback_accepts_udp_search_server_port);
 	suite.add_test("ed2k_publicip_req_empty", test_publicip_req_empty_ok);
 	suite.add_test("ed2k_publicip_answer_exact_4", test_publicip_answer_exact_4);
 	suite.add_test("ed2k_publicip_answer_byte_order", test_publicip_answer_byte_order);
