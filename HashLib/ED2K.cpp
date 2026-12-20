@@ -16,7 +16,7 @@
 // (http://www.gnu.org/licenses/gpl.html)
 //
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "HashLib.h"
 
 //////////////////////////////////////////////////////////////////////
