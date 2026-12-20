@@ -1313,6 +1313,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="DCClient.h" />
     <ClInclude Include="DCClients.h" />
     <ClInclude Include="DCPacket.h" />
+    <ClInclude Include="DCSearchResultCap.h" />
     <ClInclude Include="DCNeighbour.h" />
     <ClInclude Include="DDEServer.h" />
     <ClInclude Include="DiscoveryServices.h" />
