@@ -33,7 +33,8 @@ public:
 		GlobalFree(p);
 	}
 	void SetHashset(const BYTE*, DWORD) {}
-	bool NeedTigerTree() const { return false; }
+	bool needTiger = false;
+	bool NeedTigerTree() const { return needTiger; }
 	bool GetFragment(void*) const { return true; }
 	CString GetDisplayName() const { return CString(); }
 };
@@ -41,6 +42,7 @@ using TestDownload = CDownloadWithTiger;
 struct TestSource
 {
 	BOOL m_bMetaIgnore = FALSE;
+	BOOL m_bThexRefused = FALSE;
 	void SetAvailableRanges(void*) {}
 };
 struct TestSettings
@@ -80,6 +82,8 @@ public:
 	DWORD m_nTigerDepth = 0;
 	BOOL m_bWantBackwards = FALSE, m_bRecvBackwards = FALSE;
 	BOOL m_bTigerFetch = FALSE, m_bMetaFetch = FALSE, m_bTigerIgnore = FALSE;
+	BOOL m_bTigerFault = FALSE;
+	DWORD m_nPeerHttpHeaderBytes = 0;
 	DWORD m_tContent = 0;
 	struct
 	{
@@ -466,6 +470,45 @@ static bool test_thex_production_record_order_and_framing()
 	return RunTree(noEnd, false, 0);
 }
 
+// Production StartNextFragment: THEX only for a peer-advertised path, never a
+// synthesized /gnutella/thex/v1 URI, and never after an optional refusal.
+static bool test_thex_production_start_next_fragment_policy()
+{
+	TestSource source;
+	CDownloadTransferHTTP noUri;
+	noUri.m_pSource = &source;
+	noUri.download.needTiger = true;
+	noUri.download.m_oTiger.fromString(TEST_ROOT);
+	noUri.Begin(1024);
+	if (!noUri.StartNextFragment() || noUri.m_bTigerFetch || noUri.closes ||
+	    noUri.requests != 1 || !noUri.m_sTigerTree.IsEmpty())
+		return false;
+	if (noUri.m_sTigerTree.Find(L"/gnutella/thex/v1") >= 0)
+		return false;
+
+	CDownloadTransferHTTP advertised;
+	advertised.m_pSource = &source;
+	advertised.download.needTiger = true;
+	advertised.download.m_oTiger.fromString(TEST_ROOT);
+	advertised.m_sTigerTree = L"/uri-res/N2X?urn:sha1:TEST";
+	advertised.Begin(1024);
+	if (!advertised.StartNextFragment() || !advertised.m_bTigerFetch ||
+	    !advertised.m_bTigerIgnore || advertised.closes || advertised.requests != 1)
+		return false;
+
+	source.m_bThexRefused = TRUE;
+	CDownloadTransferHTTP refused;
+	refused.m_pSource = &source;
+	refused.download.needTiger = true;
+	refused.download.m_oTiger.fromString(TEST_ROOT);
+	refused.m_sTigerTree = L"/uri-res/N2X?urn:sha1:TEST";
+	refused.Begin(1024);
+	if (!refused.StartNextFragment() || refused.m_bTigerFetch || refused.closes ||
+	    refused.requests != 1)
+		return false;
+	return true;
+}
+
 void RegisterThexProductionTests(TestSuite& suite)
 {
 	suite.add_test("thex_production_bare_tree_and_incremental_reuse", test_thex_production_bare_tree_and_incremental_reuse);
@@ -478,4 +521,5 @@ void RegisterThexProductionTests(TestSuite& suite)
 	suite.add_test("thex_production_truncation_and_malformed", test_thex_production_truncation_and_malformed);
 	suite.add_test("thex_production_rejects_oversize_header_before_body", test_thex_production_rejects_oversize_header_before_body);
 	suite.add_test("thex_production_invalid_descriptor_drains_remaining_response", test_thex_production_invalid_descriptor_drains_remaining_response);
+	suite.add_test("thex_production_start_next_fragment_policy", test_thex_production_start_next_fragment_policy);
 }

@@ -263,6 +263,7 @@ void CDownloadSource::Construct(const CDownload* pDownload)
 	m_bPreview				= FALSE;
 	m_bPreviewRequestSent	= FALSE;
 	m_bMetaIgnore			= FALSE;
+	m_bThexRefused = FALSE;
 }
 
 CDownloadSource::~CDownloadSource()
