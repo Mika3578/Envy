@@ -67,6 +67,8 @@ static bool test_ambiguous_numeric_hosts_and_ports_rejected()
 	       IsLocalOrPrivateTarget(L"http://0x7f000001/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       IsLocalOrPrivateTarget(L"http://1..2.3/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       !IsLocalOrPrivateTarget(L"http://203.0.113.9:8080/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLocalOrPrivateTarget(L"http://203.0.113.9:1/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
+	       !IsLocalOrPrivateTarget(L"http://203.0.113.9:65535/gwc.php") && // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 	       !IsLocalOrPrivateTarget(L"http://0x.example.org/gwc.php"); // NOSONAR cpp:S5332 cpp:S1313 - test input, no request is made
 }
 
