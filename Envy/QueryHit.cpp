@@ -39,6 +39,7 @@
 #include "XmlParseValidate.h"
 #include "GGEP.h"
 #include "PacketLengthValidate.h"
+#include "PreviewUrlPolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -1819,8 +1820,7 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 			if ( ! strBitrate.IsEmpty() )
 				m_pXML->AddAttribute( L"bitrate", strBitrate );
 
-			//if ( ! strCodec.IsEmpty() )
-			//	m_pXML->AddAttribute( L"codec", strCodec );
+			// Audio.xsd has no codec attribute, so ED2K_FT_CODEC is not kept here.
 		}
 		else if ( m_pSchema->CheckURI( CSchema::uriVideo ) )
 		{
@@ -1832,8 +1832,8 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 				m_pXML->AddAttribute( L"minutes", strLength );
 			}
 
-			//if ( ! strBitrate.IsEmpty() )
-			//	m_pXML->AddAttribute( L"bitrate", strBitrate );
+			// Video.xsd has no bitrate attribute, so ED2K_FT_BITRATE is
+			// not kept here.
 
 			if ( strCodec.GetLength() )
 				m_pXML->AddAttribute( L"codec", strCodec );
@@ -1841,7 +1841,7 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 		// else Detect other schemas' metadata?
 
 		if ( ! strTitle.IsEmpty() )
-			m_pXML->AddAttribute( L"title", strArtist );
+			m_pXML->AddAttribute(L"title", strTitle);
 
 		if ( ! strArtist.IsEmpty() )
 			m_pXML->AddAttribute( L"artist", strArtist );
@@ -1984,6 +1984,12 @@ void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 
 void CQueryHit::Resolve()
 {
+	// A peer-supplied preview URL may only point back at the hit's own host.
+	m_sPreview = PreviewUrlPolicy::KeepMatchingPreview(
+	                 std::wstring_view((LPCTSTR)m_sPreview, m_sPreview.GetLength()),
+	                 m_pAddress.s_addr)
+	                 .c_str();
+
 	if ( m_bPreview && m_oSHA1 && m_sPreview.IsEmpty() )
 	{
 		m_sPreview.Format( L"http://%s:%u/gnutella/preview/v1?%s",

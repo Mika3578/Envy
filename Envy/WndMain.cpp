@@ -416,7 +416,7 @@ void CMainWnd::SaveState()
 
 BOOL CMainWnd::PreCreateWindow(CREATESTRUCT& cs)
 {
-	cs.lpszClass = CLIENT_HWND;		// L"EnvyMainWnd"
+	cs.lpszClass = theApp.m_bIsolatedProfile ? CLIENT_HWND_ISOLATED : CLIENT_HWND;
 	if ( ! ( cs.hInstance ) )
 		return FALSE;
 

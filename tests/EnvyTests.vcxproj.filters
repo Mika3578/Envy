@@ -98,6 +98,12 @@
     <ClCompile Include="test_transfer_settings_limits_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test_download_failure_delay_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test_ed2k_request_pipe_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="test_transfer_state_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

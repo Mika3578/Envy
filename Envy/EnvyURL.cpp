@@ -853,7 +853,7 @@ BOOL CEnvyURL::ParseMagnet(LPCTSTR pszURL)
 #ifdef _DEBUG
 		else	// Unknown key
 		{
-			theApp.Message( MSG_INFO, strKey + L": Unknown Magnet Key" );
+			theApp.Message(MSG_INFO, L"%s: Unknown Magnet Key", (LPCTSTR)strKey); // link key is data, never a format
 		}
 #endif // Debug
 	}
@@ -1397,6 +1397,10 @@ CQuerySearchPtr CEnvyURL::ToQuery() const
 
 void CEnvyURL::Register(BOOL bRegister, BOOL bOnStartup)
 {
+	// `/profile` sessions must not touch Software\Classes or Magnet handlers.
+	if (theApp.m_bIsolatedProfile)
+		return;
+
 	if ( bRegister )
 	{
 		RegisterShellType( NULL, L"envy", L"URL:Envy P2P", NULL, L"Envy", L"URL", IDR_MAINFRAME );

@@ -20,6 +20,8 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "DiscoveryServices.h"
+#include "GWebCachePeriod.h"
+#include "WebCacheUrlPolicy.h"
 #include "BootstrapCatalog.h"
 #include "KadBootstrapColdStart.h"
 #include "KadNodesDat.h"
@@ -1522,7 +1524,7 @@ BOOL CDiscoveryServices::RunWebCacheGet(BOOL bCaches)
 		return FALSE;
 
 	CString strOutput = m_pRequest.GetResponseString();
-	theApp.Message( MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response:\n%s", (LPCTSTR)strOutput );
+	theApp.Message(MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response: %d characters (body not logged)", strOutput.GetLength());
 
 	const DWORD tNow = static_cast< DWORD >( time( NULL ) );
 
@@ -1660,6 +1662,9 @@ BOOL CDiscoveryServices::RunWebCacheGet(BOOL bCaches)
 
 			if ( _tcsnicmp( oParts[ 1 ], L"http://", 7 ) == 0 )
 			{
+				// A cache server must not send us to this machine or a LAN host.
+				if (WebCacheUrlPolicy::IsLocalOrPrivateTarget(std::wstring_view(oParts[1])))
+					continue;
 				if ( Add( oParts[ 1 ], CDiscoveryService::dsWebCache, m_nLastQueryProtocol ) )
 				{
 					m_pWebCache->OnURLAdd();
@@ -1752,8 +1757,8 @@ BOOL CDiscoveryServices::RunWebCacheGet(BOOL bCaches)
 						 oParts[ 2 ].CompareNoCase( L"period" ) == 0 )
 					{
 						// "i|access|period|access period"
-						DWORD nAccessPeriod;
-						if ( _stscanf( oParts[ 3 ], L"%lu", &nAccessPeriod ) == 1 )
+						unsigned long nAccessPeriod = 0;
+						if (GWebCacheParsePeriodValue(oParts[3], &nAccessPeriod))
 							m_pWebCache->m_nAccessPeriod = nAccessPeriod;
 					}
 				}
@@ -1937,7 +1942,7 @@ BOOL CDiscoveryServices::RunWebCacheUpdate()
 		return FALSE;
 
 	CString strOutput = m_pRequest.GetResponseString();
-	theApp.Message( MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response:\n%s", (LPCTSTR)strOutput );
+	theApp.Message(MSG_DEBUG | MSG_FACILITY_INCOMING, L"[DiscoveryServices] Response: %d characters (body not logged)", strOutput.GetLength());
 
 	if ( ! pLock.Lock( 250 ) )
 		return FALSE;
@@ -1996,16 +2001,16 @@ BOOL CDiscoveryServices::RunWebCacheUpdate()
 				 //_tcsistr( strLine, L"WARNING: You came back too early" ) != NULL )
 				return FALSE;	// Old Beacon Cache type flood warning (404s for 0.4.1+)
 
-			if ( _tcsnicmp( strLine, L"i|access|period|", 16 ) == 0 )
+			if (_tcsnicmp(strLine, GWebCacheAccessPeriodPrefix, GWebCachePeriodPrefixLen) == 0)
 			{
-				DWORD nAccessPeriod;
-				if ( _stscanf( (LPCTSTR)strLine + 16, L"%lu", &nAccessPeriod ) )
+				unsigned long nAccessPeriod = 0;
+				if (GWebCacheParsePeriodValue((LPCTSTR)strLine + GWebCachePeriodPrefixLen, &nAccessPeriod))
 					m_pWebCache->m_nAccessPeriod = nAccessPeriod;
 			}
-			else if ( _tcsnicmp( strLine, L"i|update|period|", 16 ) == 0 )
+			else if (_tcsnicmp(strLine, GWebCacheUpdatePeriodPrefix, GWebCachePeriodPrefixLen) == 0)
 			{
-				DWORD nUpdatePeriod;
-				if ( _stscanf( (LPCTSTR)strLine + 16, L"%lu", &nUpdatePeriod ) )
+				unsigned long nUpdatePeriod = 0;
+				if (GWebCacheParsePeriodValue((LPCTSTR)strLine + GWebCachePeriodPrefixLen, &nUpdatePeriod))
 					m_pWebCache->m_nUpdatePeriod = nUpdatePeriod;
 			}
 		}

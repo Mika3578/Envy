@@ -20,6 +20,9 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "EDPartImporter.h"
+#include "EDPartFilename.h"
+#include "EDPartPath.h"
+#include "EDPartMetPolicy.h"
 #include "EDPacket.h"
 #include "Transfers.h"
 #include "Download.h"
@@ -33,7 +36,107 @@
 #undef THIS_FILE
 static char THIS_FILE[] = __FILE__;
 #define new DEBUG_NEW
-#endif	// Debug
+#endif // Debug
+
+
+namespace
+{
+
+// Strip a Win32 \\?\ / \\?\UNC\ prefix so folder and file paths compare equally.
+CString EDPartStripExtendedPrefix(const CString& strPath)
+{
+	if (strPath.GetLength() >= 4 && strPath.Left(4) == L"\\\\?\\")
+	{
+		if (strPath.GetLength() >= 8 && strPath.Mid(4, 4).CompareNoCase(L"UNC\\") == 0)
+			return L"\\\\" + strPath.Mid(8);
+		return strPath.Mid(4);
+	}
+	return strPath;
+}
+
+BOOL EDPartNormalizeExistingPath(LPCTSTR pszPath, BOOL bDirectory, CString& strOut)
+{
+	TCHAR szFull[MAX_PATH];
+	const DWORD nFull = GetFullPathName(pszPath, MAX_PATH, szFull, NULL);
+	if (nFull == 0 || nFull >= MAX_PATH)
+		return FALSE;
+
+	HANDLE h = CreateFile(szFull, FILE_READ_ATTRIBUTES,
+	                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+	                      NULL, OPEN_EXISTING,
+	                      bDirectory ? FILE_FLAG_BACKUP_SEMANTICS : FILE_ATTRIBUTE_NORMAL,
+	                      NULL);
+	if (h == INVALID_HANDLE_VALUE)
+	{
+		strOut = szFull;
+		return TRUE;
+	}
+
+	TCHAR szFinal[32768];
+	const DWORD nGot = GetFinalPathNameByHandle(h, szFinal, 32768, FILE_NAME_NORMALIZED);
+	CloseHandle(h);
+	if (nGot == 0 || nGot >= 32768)
+	{
+		strOut = szFull;
+		return TRUE;
+	}
+
+	strOut = EDPartStripExtendedPrefix(CString(szFinal, static_cast<int>(nGot)));
+	return !strOut.IsEmpty();
+}
+
+// Lexical pre-open check: GetFullPathName for folder and file alike. Do not mix
+// that with GetFinalPathNameByHandle here - a junctioned/subst import folder
+// would expand while the still-unopened .part path would not, causing false
+// rejects. Reparse escape is enforced after open in EDPartFinalPathUnderFolder.
+BOOL EDPartResolvedPathUnderFolder(LPCTSTR pszFolder, CString& strPath)
+{
+	TCHAR szFolderFull[MAX_PATH];
+	TCHAR szPathFull[MAX_PATH];
+
+	const DWORD nFolder = GetFullPathName(pszFolder, MAX_PATH, szFolderFull, NULL);
+	if (nFolder == 0 || nFolder >= MAX_PATH)
+		return FALSE;
+
+	const DWORD nPath = GetFullPathName(strPath, MAX_PATH, szPathFull, NULL);
+	if (nPath == 0 || nPath >= MAX_PATH)
+		return FALSE;
+
+	if (!EDPartPathIsUnderFolder(szFolderFull, _tcslen(szFolderFull),
+	                             szPathFull, _tcslen(szPathFull)))
+		return FALSE;
+
+	strPath = szPathFull;
+	return TRUE;
+}
+
+// After open, use the kernel final path so reparse points cannot escape the folder.
+// On success strFinalOut is the resolved path to read, so the worker never reopens
+// the lexical path that was checked before open.
+BOOL EDPartFinalPathUnderFolder(HANDLE hFile, LPCTSTR pszFolder, CString& strFinalOut)
+{
+	if (hFile == INVALID_HANDLE_VALUE || hFile == NULL)
+		return FALSE;
+
+	CString strFolderFull;
+	if (!EDPartNormalizeExistingPath(pszFolder, TRUE, strFolderFull))
+		return FALSE;
+
+	TCHAR szFinal[32768];
+	const DWORD nGot = GetFinalPathNameByHandle(hFile, szFinal, 32768, FILE_NAME_NORMALIZED);
+	if (nGot == 0 || nGot >= 32768)
+		return FALSE; // Fail closed: the lexical check alone does not rule out a reparse target.
+
+	const CString strFinal = EDPartStripExtendedPrefix(CString(szFinal, static_cast<int>(nGot)));
+	if (!EDPartPathIsUnderFolder(strFolderFull, static_cast<size_t>(strFolderFull.GetLength()),
+	                             strFinal, static_cast<size_t>(strFinal.GetLength())))
+		return FALSE;
+
+	strFinalOut = strFinal;
+	return TRUE;
+}
+
+} // namespace
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -182,40 +285,27 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		}
 	}
 
-	CED2K pED2K;
-	if ( nParts == 0 )
-	{
-		pED2K.FromRoot( &oED2K[ 0 ] );
-	}
-	else if ( nParts > 0 )
-	{
-		UINT len = sizeof( CMD4::Digest ) * nParts;
-		auto_array< CMD4::Digest > pHashset( new CMD4::Digest[ nParts ] );
-		if ( pFile.Read( pHashset.get(), len ) != len )
-			return FALSE;
-
-		BOOL bSuccess = pED2K.FromBytes( (BYTE*)pHashset.get(), len );
-		if ( ! bSuccess )
-			return FALSE;
-
-		Hashes::Ed2kHash pCheck;
-		pED2K.GetRoot( &pCheck[ 0 ] );
-		pCheck.validate();
-		if ( validAndUnequal( pCheck, oED2K ) )
-			return FALSE;
-	}
-
-	if ( ! pED2K.IsAvailable() )
+	UINT nHashsetBytes = 0;
+	if (!EDPartHashsetByteLengthOk(nParts, &nHashsetBytes))
 		return FALSE;
 
+	auto_array<BYTE> pHashsetRaw;
+	if (nHashsetBytes > 0)
+	{
+		pHashsetRaw.reset(new BYTE[nHashsetBytes]);
+		if (pFile.Read(pHashsetRaw.get(), nHashsetBytes) != nHashsetBytes)
+			return FALSE;
+	}
+
 	DWORD nCount;
-	if ( pFile.Read( &nCount, 4 ) != 4 )
+	if (pFile.Read(&nCount, 4) != 4)
 		return FALSE;
 	if ( nCount > 2048 )
 		return FALSE;
 
-	CMap< int, int, QWORD, QWORD > pGapStart, pGapStop;
-	CArray< int > pGapIndex;
+	CMap<int, int, QWORD, QWORD> pGapStart, pGapStop;
+	CMap<int, int, bool, bool> pGapSeen;
+	CArray<int> pGapIndex;
 	BOOL bPaused = FALSE;
 	CString strName, strPartName;
 	QWORD nSize = 0;
@@ -231,7 +321,11 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 		if ( pTag.Check( ED2K_FT_FILENAME, ED2K_TAG_STRING ) )
 		{
-			strName = pTag.m_sValue;
+			// The filename tag is untrusted metadata; drop BOM artifacts and
+			// path characters before the value becomes the display name.
+			strName = EDPartSanitizeFilename(pTag.m_sValue.GetString(),
+			                                 static_cast<size_t>(pTag.m_sValue.GetLength()))
+			              .c_str();
 		}
 		else if ( pTag.Check( ED2K_FT_PARTFILENAME, ED2K_TAG_STRING ) )
 		{
@@ -250,44 +344,100 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 			if ( pTag.m_sKey.GetAt( 0 ) == 0x09 )		// Start of gap
 			{
 				int nPart = 0;
-				_stscanf( (LPCTSTR)pTag.m_sKey + 1, L"%i", &nPart );
-				pGapStart.SetAt( nPart, pTag.m_nValue );
-				pGapIndex.Add( nPart );
+				_stscanf((LPCTSTR)pTag.m_sKey + 1, L"%i", &nPart);
+				bool bSeen = false;
+				if (pGapSeen.Lookup(nPart, bSeen) && bSeen)
+					return FALSE; // Duplicate gap index
+				pGapSeen.SetAt(nPart, true);
+				pGapStart.SetAt(nPart, pTag.m_nValue);
+				pGapIndex.Add(nPart);
 			}
 			else if ( pTag.m_sKey.GetAt( 0 ) == 0x0A )	// End of gap
 			{
 				int nPart = 0;
-				_stscanf( (LPCTSTR)pTag.m_sKey + 1, L"%i", &nPart );
-				pGapStop.SetAt( nPart, pTag.m_nValue );
+				_stscanf((LPCTSTR)pTag.m_sKey + 1, L"%i", &nPart);
+				QWORD nExisting = 0;
+				if (pGapStop.Lookup(nPart, nExisting))
+					return FALSE; // Duplicate gap-stop for the same index
+				pGapStop.SetAt(nPart, pTag.m_nValue);
 			}
 		}
 	}
 
-	if ( strName.IsEmpty() || nSize == SIZE_UNKNOWN || nSize == 0 || pGapStart.IsEmpty() )
+	pFile.Close();
+
+	if (strName.IsEmpty() || nSize == SIZE_UNKNOWN || nSize == 0 || pGapStart.IsEmpty())
 		return FALSE;
 
-	// Test gap list
-	Fragments::List oGaps( nSize );
-	for ( int nGap = 0; nGap < pGapIndex.GetSize(); nGap++ )
+	// Every gap-end tag needs a matching gap-start, and the reverse.
+	{
+		std::vector<int> oStarts, oStops;
+		for (POSITION pos = pGapStart.GetStartPosition(); pos != NULL;)
+		{
+			int nPart = 0;
+			QWORD nValue = 0;
+			pGapStart.GetNextAssoc(pos, nPart, nValue);
+			oStarts.push_back(nPart);
+		}
+		for (POSITION pos = pGapStop.GetStartPosition(); pos != NULL;)
+		{
+			int nPart = 0;
+			QWORD nValue = 0;
+			pGapStop.GetNextAssoc(pos, nPart, nValue);
+			oStops.push_back(nPart);
+		}
+		if (!EDPartGapIndicesPaired(oStarts.data(), oStarts.size(), oStops.data(), oStops.size()))
+			return FALSE;
+	}
+
+	if (!EDPartHashsetCountMatchesSize(nSize, nParts))
+		return FALSE;
+
+	CED2K pED2K;
+	if (nParts == 0)
+	{
+		pED2K.FromRoot(&oED2K[0]);
+	}
+	else
+	{
+		if (!pED2K.FromBytes(pHashsetRaw.get(), nHashsetBytes, nSize))
+			return FALSE;
+
+		Hashes::Ed2kHash pCheck;
+		pED2K.GetRoot(&pCheck[0]);
+		pCheck.validate();
+		if (validAndUnequal(pCheck, oED2K))
+			return FALSE;
+	}
+
+	if (!pED2K.IsAvailable())
+		return FALSE;
+
+	// Test gap list: reject out-of-range, unpaired, and overlapping gaps.
+	Fragments::List oGaps(nSize);
+	for (int nGap = 0; nGap < pGapIndex.GetSize(); nGap++)
 	{
 		if ( ! IsThreadEnabled() )
 			return FALSE;
 
 		int nPart = pGapIndex.GetAt( nGap );
 		QWORD nStart, nStop;
-		if ( ! pGapStart.Lookup( nPart, nStart ) )
+		if (!pGapStart.Lookup(nPart, nStart))
 			return FALSE;
-		if ( nStart >= nSize )
+		if (!pGapStop.Lookup(nPart, nStop))
 			return FALSE;
-		if ( ! pGapStop.Lookup( nPart, nStop ) )
-			return FALSE;
-		if ( nStop > nSize || nStop <= nStart )
+		if (!EDPartGapRangeValid(nSize, nStart, nStop))
 			return FALSE;
 
-		oGaps.insert( Fragments::Fragment( nStart, nStop ) );
+		const Fragments::Fragment oFragment(nStart, nStop);
+		if (oGaps.overlapping_sum(oFragment) != 0)
+			return FALSE; // Overlapping or contradictory gap ranges
+
+		if (oGaps.insert(oFragment) == 0)
+			return FALSE;
 	}
 
-	Message( IDS_ED2K_EPI_DETECTED, strName, Settings.SmartVolume( nSize ) );
+	Message(IDS_ED2K_EPI_DETECTED, strName, Settings.SmartVolume(nSize));
 
 	if ( ! Downloads.IsSpaceAvailable( nSize, Downloads.dlPathIncomplete ) )
 	{
@@ -295,20 +445,38 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		return FALSE;
 	}
 
-	if ( strPartName.IsEmpty() )
-		strPath.Format( L"%s\\%s.part", pszPath, pszFile );
-	else
-		strPath.Format( L"%s\\%s", pszPath, (LPCTSTR)strPartName );
+	const std::wstring sSource = EDPartBuildSourcePath(
+	    pszPath, static_cast<size_t>(_tcslen(pszPath)),
+	    pszFile, static_cast<size_t>(_tcslen(pszFile)),
+	    strPartName.IsEmpty() ? NULL : static_cast<LPCTSTR>(strPartName),
+	    strPartName.IsEmpty() ? 0 : static_cast<size_t>(strPartName.GetLength()));
+	if (sSource.empty())
+		return FALSE;
+
+	strPath = sSource.c_str();
+	if (!EDPartResolvedPathUnderFolder(pszPath, strPath))
+		return FALSE;
 
 	CFile pData;
-	if ( ! pData.Open( strPath, CFile::modeRead ) )
+	if (!pData.Open(strPath, CFile::modeRead))
 		return FALSE;
+
+	CString strVerified;
+	if (!EDPartFinalPathUnderFolder(pData.m_hFile, pszPath, strVerified))
+	{
+		pData.Close();
+		return FALSE;
+	}
 
 	CFileStatus pStatus;
-	if ( ! pData.GetStatus( pStatus ) )
+	if (!pData.GetStatus(pStatus))
+	{
+		pData.Close();
 		return FALSE;
+	}
 
 	pData.Close();
+	strPath = strVerified;
 
 	struct tm ptmTemp = {};
 	if ( nDate > mktime( pStatus.m_mtime.GetLocalTm( &ptmTemp ) ) )
@@ -319,10 +487,18 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 	Message( IDS_ED2K_EPI_COPY_FINISHED );
 
-	CQuickLock oTransfersLock( Transfers.m_pSection );
+	CQuickLock oTransfersLock(Transfers.m_pSection);
+
+	// Re-check under the create lock (TOCTOU). Merging into an existing download
+	// is not implemented, so an existing hash is rejected.
+	if (Downloads.FindByED2K(oED2K))
+	{
+		Message(IDS_ED2K_EPI_ALREADY);
+		return FALSE;
+	}
 
 	CDownload* pDownload = Downloads.Add();
-	if ( ! pDownload ) return FALSE;
+	if (!pDownload) return FALSE;
 
 	pDownload->m_sName			= strName;
 	pDownload->m_nSize			= nSize;
@@ -332,26 +508,35 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 	BYTE* pHashset = NULL;
 	DWORD nHashset = 0;
-	if ( pED2K.ToBytes( &pHashset, &nHashset ) )
+	BOOL bMergeValidation = FALSE;
+	if (!pED2K.ToBytes(&pHashset, &nHashset) ||
+	    !pDownload->SetHashset(pHashset, nHashset))
 	{
-		pDownload->SetHashset( pHashset, nHashset );
-		GlobalFree( pHashset );
+		if (pHashset)
+			GlobalFree(pHashset);
+		pDownload->Remove();
+		return FALSE;
+	}
+	GlobalFree(pHashset);
+
+	// Validate merged bytes when a usable ED2K hashset is installed. Without a
+	// complete part hashset, keep the legacy non-validating merge rather than
+	// inventing a new format path (RunMergeFile would otherwise no-op).
+	bMergeValidation = !pDownload->NeedHashset();
+
+	if (!pDownload->Save())
+	{
+		pDownload->Remove();
+		return FALSE;
 	}
 
-	pDownload->Save();
+	DownloadGroups.Link(pDownload);
 
-	DownloadGroups.Link( pDownload );
+	Message(IDS_ED2K_EPI_COPY_START, (LPCTSTR)strPath, (LPCTSTR)pDownload->m_sPath);
 
-	Message( IDS_ED2K_EPI_COPY_START, (LPCTSTR)strPath, (LPCTSTR)pDownload->m_sPath );
+	pDownload->MergeFile(strPath, bMergeValidation, &oGaps);
 
-// Alt:
-//	CList < CString > oFiles;
-//	oFiles.AddHead( strPath );
-//	pDownload->( &oFiles, FALSE, &oGaps );
-
-	pDownload->MergeFile( strPath, FALSE, &oGaps );
-
-	if ( ! bPaused )
+	if (!bPaused)
 		pDownload->Resume();
 
 	Message( IDS_ED2K_EPI_FILE_CREATED,
