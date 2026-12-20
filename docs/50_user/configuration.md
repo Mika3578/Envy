@@ -363,7 +363,7 @@ See [transfer-settings.md](transfer-settings.md) for the live Uploads page mappi
 - **Built-in Help**: Press F1 in settings dialogs
 - **Online Documentation**: This guide and [User Guide](guide.md)
 - **Community Support**: Forums and IRC channels
-- **Issue Reports**: [GitHub Issues](../../issues)
+- **Issue Reports**: [GitHub Issues](https://github.com/Mika3578/Envy/issues)
 
 ### Common Issues
 

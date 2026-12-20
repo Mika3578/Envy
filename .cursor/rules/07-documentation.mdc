@@ -38,7 +38,7 @@ Keep documentation in **one canonical location** per topic. Prefer updating an e
 - `docs/50_user/`
   - end-user guides, settings reference
 
-Also keep the small “moved” pointer files at `docs/STATUS.md`, `docs/ROADMAP.md`, etc. aligned with the canonical targets.
+Do not add “moved” pointer files; update links to the canonical targets instead.
 
 ## Create vs update
 
