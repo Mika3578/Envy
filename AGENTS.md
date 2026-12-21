@@ -104,7 +104,7 @@ Branch model:
     reviews, fix CI, and update the branch with `develop`. **Only the
     maintainer** applies `stage:live-test`, marks Ready, and squash-merges
     (see §5). **Do not** enable squash auto-merge when rule 16 requires a
-    maintainer-curated squash body (the default for `develop` with live
+    maintainer-curated squash body (the target for `develop` with
     `squash_merge_commit_message: BLANK`): GitHub auto-merge cannot populate
     the squash Extended description field, so the maintainer performs a
     **manual squash merge** and pastes the **Squash Commit Summary** from the
@@ -142,13 +142,11 @@ Branch model:
       claim a setting is enforced until the ruleset confirms it;
     - all review threads resolved and no active **CHANGES_REQUESTED**;
     - all **required** status checks green; branch up to date with `develop`;
-    - PR not a draft; squash-only on `develop`; force pushes blocked; no
-      ruleset bypass. Signed commits are not required for branch commits by
-      the live `Protect develop` ruleset.
+    - PR not a draft; squash-only on `develop`; enforce the force-push ban; no
+      ruleset bypass. Protect develop requires verified commit signatures.
+      Unsigned commits on the PR branch can block a squash merge.
     - The live ruleset is authoritative when it differs from repository
-      templates. Protect develop now keeps signatures optional on branch
-      commits; the final squash commit remains subject to the repository's
-      signed-commit policy where applicable.
+      templates. Verify signatures on every incoming commit before publication.
     Additionally apply the usual change-quality gates (sufficient tests;
     no unvalidated risky protocol/crypto/auth/threading/locking/memory or
     undocumented wire-format change). For high-risk areas (ED2K/eMule,
@@ -165,6 +163,7 @@ Branch model:
     targeted CI/security validation. Privileged governance paths
     (`AGENTS.md`, `.github/copilot-instructions.md`, `.github/skills/**`,
     `.github/settings.yml`, `.github/workflows/**`, `.github/rulesets/**`,
+    `.github/zizmor.requirements.txt`,
     and gate scripts under `.github/scripts/` that define merge/review
     policy) are high-risk: do not reduce required checks or self-approval
     bans through those edits, and do not change the approval count except
@@ -213,7 +212,7 @@ Branch model:
       metadata or added text; forged or mismatched bot identities; malicious
       or unreadable critical scanner inputs. Do not weaken these for merge
       convenience.
-    - **WARN (non-blocking):** unsigned commits when signatures are optional;
+    - **WARN (non-blocking):** unsigned commits (signature rules apply independently);
       unverifiable signatures; plausible automation without strong provenance;
       AI promotional signatures (`Generated with …`); AI `Co-authored-by`
       trailers; process-only source comments. Prefer fixing WARNs, but do not
@@ -271,7 +270,7 @@ Branch model:
     - **`develop` squash merges (title, body, references).** Merges onto
       `develop` are squash-only. Use the **PR title** as the base squash
       commit title (`type(scope): short description` in English; technical tool
-      names allowed when they describe the change). With live GitHub
+      names allowed when they describe the change). With the desired GitHub
       `squash_merge_commit_title: PR_TITLE` (verify
       under Settings → General → Pull Requests), start from the PR title; do
       **not** normally insert `(#n)` into contributor-authored PR titles
@@ -281,12 +280,14 @@ Branch model:
       wants a PR number in history, add `(#n)` exactly once—never duplicate
       `(... (#356) (#356))`. Issue references belong primarily in the curated
       squash body (`Fixes #123` / `Closes #123` / `Related to #123`). The
-      repository default keeps GitHub from auto-filling a noisy body: live
-      GitHub currently uses `squash_merge_commit_message: BLANK` (Probot
+      desired repository default prevents automatic copying of intermediate
+      commit messages. Configure `squash_merge_commit_message: BLANK` (Probot
       Settings keys `squash_merge_commit_title` /
       `squash_merge_commit_message` when adopted). **`BLANK` means do not
       auto-populate** from the full PR description or intermediate commit
       messages; it does **not** mean the final squash body should stay empty.
+      If GitHub pre-fills messages, clear them and check the title and body
+      for private addresses before confirming the merge.
       Before merge, the maintainer (manual squash merge) or reviewed merge
       automation must supply a **concise technical squash body**—typically by
       pasting the **Squash Commit Summary** from the PR into GitHub's squash
@@ -550,7 +551,7 @@ When you take on a task you are expected to:
     reference semantics (`Fixes` / `Closes` / `Related to`) are correct; and the
     summary bullets exclude process-only text forbidden in squash bodies. Do not
     enable squash auto-merge when a curated squash body is required (rule 16;
-    live `BLANK` default). If a PR predates the template, add or update an
+    desired `BLANK` default). If a PR predates the template, add or update an
     equivalent summary block instead of rewriting unrelated sections. Do not treat
     the PR as merge-ready until those items hold alongside required CI and review
     gates.

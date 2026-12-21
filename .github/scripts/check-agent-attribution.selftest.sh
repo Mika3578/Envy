@@ -67,6 +67,23 @@ expect_fail() {
 		exit 1
 	fi
 }
+# The head check must remain independently schedulable if base events are blocked.
+"${PYTHON:-python3}" - "$ROOT" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1]) / ".github"
+workflow = (root / "workflows/authorship-hygiene.yml").read_text(encoding="utf-8")
+rules = json.loads((root / "rulesets/protect-develop.desired.json").read_text(encoding="utf-8"))
+required = next(r for r in rules["rules"] if r["type"] == "required_status_checks")
+assert {"context": "authorship-hygiene-head", "integration_id": 15368} in required["parameters"]["required_status_checks"]
+assert "\n  pull_request:\n" in workflow and "\n  pull_request_target:\n" in workflow
+assert "group: authorship-hygiene-${{ github.event_name }}" in workflow
+assert "github.event_name == 'pull_request' && 'authorship-hygiene-head' || 'authorship-hygiene'" in workflow
+assert '--from "$BASE_SHA" --to "$HEAD_SHA" --diff' in workflow
+PY
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 fx() { printf '%s@%s.%s' "$1" "$2" "$3"; }
@@ -286,6 +303,31 @@ printf 'Contact %s\n' "$(fx alice.test gmail com)" >docs/note.md
 git add docs/note.md
 git commit -q -m "docs: email in markdown"
 DOCMAIL=$(git rev-parse HEAD)
+(
+    git checkout -q --detach "$OKREF"
+    git restore --source="$CPPMAIL" --staged --worktree -- Envy/mail.cpp
+    git commit -q -m "fix: replay first snapshot"
+    git restore --source="$DOCMAIL" --staged --worktree -- docs/note.md
+    git commit -q -m "fix: replay second snapshot"
+    expect_pass "identical source history" --from "$DOCMAIL" --to "$(git rev-parse HEAD)" --diff
+
+    git checkout -q --detach "$OKREF"
+    git restore --source="$CPPMAIL" --staged --worktree -- Envy/mail.cpp
+    git commit -q -m "fix: untrusted metadata" -m "Contact $(fx alice.test gmail com)"
+    git restore --source="$DOCMAIL" --staged --worktree -- docs/note.md
+    git commit -q -m "fix: replay tip"
+    expect_fail "replayed files with private metadata" --from "$DOCMAIL" --to "$(git rev-parse HEAD)" --diff
+
+    git checkout -q --detach "$OKREF"
+    mkdir -p docs
+    printf 'Contact %s\n' "$(fx bob.test gmail com)" >docs/note.md
+    git add docs/note.md
+    git commit -q -m "fix: different intermediate contact"
+    git restore --source="$DOCMAIL" --staged --worktree -- Envy/mail.cpp docs/note.md
+    git commit -q -m "fix: restore identical tip"
+    expect_fail "matching tip with changed intermediate files" --from "$DOCMAIL" --to "$(git rev-parse HEAD)" --diff
+    git checkout -q --detach "$DOCMAIL"
+)
 expect_fail "personal email in documentation" --from "$CPPMAIL" --to "$DOCMAIL" --diff
 
 printf '// Generated with Cursor\nvoid h() {}\n' >Envy/gen.cpp
@@ -386,6 +428,16 @@ git commit -q -m "fix: clean multi-commit step two"
 CLEAN2=$(git rev-parse HEAD)
 expect_pass "clean multi-commit PR range" --from "$CLEAN1" --to "$CLEAN2" --diff
 
+# A clean tip and an empty net diff must not hide an earlier squash trailer.
+mail=$(fx contributor example invalid)
+git commit -q --allow-empty -m "fix: intermediate change" -m "Co-authored-by: Contributor <$mail>"
+git commit -q --allow-empty -m "fix: clean tip"
+expect_fail "intermediate private trailer" --from "$CLEAN2" --to "$(git rev-parse HEAD)" --diff
+if [[ "$SCAN_OUT" == *"$mail"* ]]; then
+    echo "FAIL: scanner disclosed a rejected address"
+    exit 1
+fi
+
 printf 'void trap() {}\n' >Envy/trap.cpp
 git add Envy/trap.cpp
 git commit -q -m "fix: trap baseline"
@@ -406,7 +458,7 @@ printf 'const char* leak = "%s";\n' "$(fx leak.test gmail com)" >Envy/leak_b.cpp
 git add Envy/leak_a.cpp Envy/leak_b.cpp
 git commit -q -m "fix: exemption must not leak across files in one commit"
 LEAK=$(git rev-parse HEAD)
-expect_fail "personal email after fake selftest header line" --from "$CLEAN2" --to "$LEAK" --diff
+expect_fail "personal email after fake selftest header line" --from "$TRAP_FAKE" --to "$LEAK" --diff
 
 printf 'Contact alice@example.com for the upstream notice.\n' >"$TMP/pr-example.md"
 expect_pass "example.com address in PR body" --pr-body "$TMP/pr-example.md"
