@@ -88,7 +88,7 @@ driven by [`tools/dev/run-msbuild.ps1`](../../tools/dev/run-msbuild.ps1):
   the generated, untracked `Envy/Res/About.htm.gz` / `Browser.htm.gz`, which
   the next build recreates
 - **Envy: Build Project** — picks one project (Envy, TorrentEnvy, Unpacker,
-  SkinBuilder, HashLib, EnvyTests, Installer) and builds it with its
+  HashLib, EnvyTests, Installer) and builds it with its
   dependencies (`/t:<project>`), like right-click > Build in Visual Studio
 - **Envy: Test** — builds `EnvyTests` and runs `EnvyTests.exe`; the task fails
   when a test fails

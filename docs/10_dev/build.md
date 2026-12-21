@@ -324,9 +324,8 @@ At runtime, `LoadHTML` finds the `RT_GZIP` resource and decompresses via
 `CBuffer::Ungzip()` before serving/rendering (not served as
 `Content-Encoding: gzip`).
 
-After building, verify the payloads and their presence in the executable
-with the matching configuration and platform. For example, run
-`python tools/dev/check-html-resources.py "Envy/Release x64/Envy.exe"`.
+After an Envy Release x64 build, run `python tools/dev/check-html-resources.py`
+from the repository root to verify both payloads in the built executable.
 
 Manual regeneration from the repository root (all Envy configurations/platforms
 use the same flags via MSBuild `CustomBuild`):

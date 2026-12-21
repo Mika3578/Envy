@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Validate the generated HTML payloads after an Envy build."""
+"""Validate the generated HTML payloads after an Envy Release x64 build."""
 
 import argparse
 import gzip
@@ -9,10 +9,9 @@ import subprocess
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("executable", type=Path, help="Envy executable from this build")
-    args = parser.parse_args()
+    parser.parse_args()
     root = Path(__file__).resolve().parents[2]
-    image = args.executable.read_bytes()
+    image = (root / "Envy" / "Release x64" / "Envy.exe").read_bytes()
     for page in ("About", "Browser"):
         source = root / "Envy" / "Res" / (page + ".htm")
         output = source.with_suffix(".htm.gz")
