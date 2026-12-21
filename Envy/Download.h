@@ -66,6 +66,7 @@ private:
 	bool		m_bImportMergeRestorePending;	// Importer-owned pause restore after dtaskMergeFile
 	bool		m_bImportWasPausedBefore;
 	bool		m_bImportCreatedNew;
+	bool		m_bLastMergeSucceeded;	// Survives a later Copy() Construct()
 
 	CDownloadTask	m_pTask;
 
@@ -115,7 +116,8 @@ public:
 	virtual bool  Resize(QWORD nNewSize);	// Set new download size
 	virtual float GetProgress() const;		// Statistics
 	virtual dtask GetTaskType() const;		// Return currently running task
-	bool		HasTaskSucceeded() const;	// Last finished download-task result
+	void		SetLastMergeSucceeded(bool bSucceeded);
+	bool		LastMergeSucceeded() const;
 	virtual bool IsTasking() const;			// Check if a task is already running
 	virtual bool IsTrying() const;			// Is the download currently trying to download?
 	virtual bool IsPaused(bool bRealState = false) const;

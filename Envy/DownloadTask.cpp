@@ -376,6 +376,9 @@ void CDownloadTask::RunMerge()
 		m_bSuccess |= m_pDownload->RunMergeFile( m_oMergeFiles.GetNext( pos ), m_bMergeValidation, m_oMergeGaps, this, fIncrement );
 	}
 
+	// Keep the merge outcome on the download. Completing the file can start
+	// Copy(), whose Construct() clears CDownloadTask::m_bSuccess.
+	m_pDownload->SetLastMergeSucceeded( m_bSuccess );
 	m_fProgress = 100.0f;
 }
 

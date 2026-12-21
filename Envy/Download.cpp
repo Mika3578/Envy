@@ -72,6 +72,7 @@ CDownload::CDownload()
 	, m_bImportMergeRestorePending( false )
 	, m_bImportWasPausedBefore( false )
 	, m_bImportCreatedNew( false )
+	, m_bLastMergeSucceeded( false )
 	, m_pTask		( this )
 {
 }
@@ -118,9 +119,14 @@ dtask CDownload::GetTaskType() const
 	return m_pTask.GetTaskType();
 }
 
-bool CDownload::HasTaskSucceeded() const
+void CDownload::SetLastMergeSucceeded(bool bSucceeded)
 {
-	return m_pTask.HasSucceeded();
+	m_bLastMergeSucceeded = bSucceeded;
+}
+
+bool CDownload::LastMergeSucceeded() const
+{
+	return m_bLastMergeSucceeded;
 }
 
 void CDownload::AbortTask()

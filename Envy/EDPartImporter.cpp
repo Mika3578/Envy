@@ -565,6 +565,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		// bytes (gaps erased). SubmitData failures fail the merge task unless
 		// the destination hole was filled concurrently (see RunMergeFile).
 		pExisting->ArmImportMergePauseRestore(bWasPausedBeforeImport, false);
+		pExisting->SetLastMergeSucceeded(false);
 		pExisting->MergeFile(strPath, bMergeValidation, &oGaps);
 		bQueuedMerge = true;
 	}
@@ -616,6 +617,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		bCreatedNew = true;
 		bWasPausedBeforeImport = bPaused != FALSE;
 		pDownload->ArmImportMergePauseRestore(bWasPausedBeforeImport, true);
+		pDownload->SetLastMergeSucceeded(false);
 		pDownload->MergeFile(strPath, bMergeValidation, &oGaps);
 		bQueuedMerge = true;
 	}
@@ -656,9 +658,10 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 				{
 					pWait->FinishImportMergePauseRestore();
 					nReportRemaining = pWait->GetVolumeRemaining();
-					// CDownloadTask keeps HasSucceeded after m_nTask returns to
-					// dtaskNone, so a failed open/write/SubmitData is visible here.
-					bMergeSucceeded = pWait->HasTaskSucceeded();
+					// Read the download-owned merge result. A completing merge can
+					// start Copy(), which resets CDownloadTask::HasSucceeded().
+					// A completed download is also a successful import outcome.
+					bMergeSucceeded = pWait->LastMergeSucceeded() || pWait->IsCompleted();
 				}
 				break;
 			}
