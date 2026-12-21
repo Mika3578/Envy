@@ -303,6 +303,30 @@ printf 'Contact %s\n' "$(fx alice.test gmail com)" >docs/note.md
 git add docs/note.md
 git commit -q -m "docs: email in markdown"
 DOCMAIL=$(git rev-parse HEAD)
+(
+    git checkout -q --detach "$OKREF"
+    git restore --source="$CPPMAIL" --staged --worktree -- Envy/mail.cpp
+    git commit -q -m "fix: replay first snapshot"
+    git restore --source="$DOCMAIL" --staged --worktree -- docs/note.md
+    git commit -q -m "fix: replay second snapshot"
+    expect_pass "identical source history" --from "$DOCMAIL" --to "$(git rev-parse HEAD)" --diff
+
+    git checkout -q --detach "$OKREF"
+    git restore --source="$CPPMAIL" --staged --worktree -- Envy/mail.cpp
+    git commit -q -m "fix: untrusted metadata" -m "Contact $(fx alice.test gmail com)"
+    git restore --source="$DOCMAIL" --staged --worktree -- docs/note.md
+    git commit -q -m "fix: replay tip"
+    expect_fail "replayed files with private metadata" --from "$DOCMAIL" --to "$(git rev-parse HEAD)" --diff
+
+    git checkout -q --detach "$OKREF"
+    printf 'Contact %s\n' "$(fx bob.test gmail com)" >docs/note.md
+    git add docs/note.md
+    git commit -q -m "fix: different intermediate contact"
+    git restore --source="$DOCMAIL" --staged --worktree -- Envy/mail.cpp docs/note.md
+    git commit -q -m "fix: restore identical tip"
+    expect_fail "matching tip with changed intermediate files" --from "$DOCMAIL" --to "$(git rev-parse HEAD)" --diff
+    git checkout -q --detach "$DOCMAIL"
+)
 expect_fail "personal email in documentation" --from "$CPPMAIL" --to "$DOCMAIL" --diff
 
 printf '// Generated with Cursor\nvoid h() {}\n' >Envy/gen.cpp

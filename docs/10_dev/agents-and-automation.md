@@ -352,6 +352,12 @@ Verify actual tool/token exposure instead of claiming a prompt is a hard ACL.
 
 ## Authorship hygiene policy
 
+A metadata replay still scans every commit identity, message, trailer and
+the full PR text. For source attribution, the scanner compares the tips and
+treats intermediate patches as inherited only when both sides have the
+same ordered sequence of Git trees on linear paths from the same commit.
+Any intermediate difference, extra commit or merge retains the full patch scan.
+
 Canonical CI entry points:
 
 - Workflow: `.github/workflows/authorship-hygiene.yml`

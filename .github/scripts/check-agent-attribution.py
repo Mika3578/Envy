@@ -870,6 +870,29 @@ def _scan_added_diff_line(
     scan_text(findings, "added diff line", payload)
 
 
+def _same_file_history(start: str, end: str) -> bool:
+    """Prove an exact metadata replay using only the two Git histories."""
+    # The scanner is delivered as one trusted file, including for PRs from forks.
+    # Require an unbroken linear chain back to the same parent on both sides.
+    def snapshots(left: str, right: str) -> tuple[str, list[str]] | None:
+        rows = subprocess.check_output(
+            ["git", "rev-list", "--no-commit-header", "--format=%H %T %P", f"{left}..{right}"],
+            text=True,
+        ).splitlines()
+        expected = right
+        trees = []
+        for row in rows:
+            fields = row.split()
+            if len(fields) != 3 or fields[0] != expected:
+                return None
+            _, tree, expected = fields
+            trees.append(tree)
+        return (expected, trees) if trees else None
+
+    replay = snapshots(start, end)
+    return replay is not None and replay == snapshots(end, start)
+
+
 def scan_diff(findings: list[Finding], from_sha: str, to_sha: str) -> None:
     try:
         start = require_full_sha(from_sha, "from")
@@ -878,7 +901,12 @@ def scan_diff(findings: list[Finding], from_sha: str, to_sha: str) -> None:
     except ValueError as exc:
         report(findings, SEVERITY_FAIL, str(exc))
         return
-    _scan_diff_patch(findings, git_diff(start, end))
+    patch = git_diff(start, end)
+    _scan_diff_patch(findings, patch)
+    # scan_commits still checks every identity, message and trailer. A proven
+    # replay has no new source transitions, even in intermediate commits.
+    if not patch and commits and _same_file_history(start, end):
+        return
     for commit in commits:
         try:
             parent = git_rev_parse_parent(commit)
