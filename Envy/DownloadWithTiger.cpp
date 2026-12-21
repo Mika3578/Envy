@@ -622,7 +622,7 @@ bool CDownloadWithTiger::RunMergeFile(LPCTSTR szFilename, BOOL bMergeValidation,
 			{
 				// A failed write must stop the merge when the destination still
 				// needs this range. If a peer filled the hole concurrently,
-				// CFragmentedFile::Write returns false for a non-empty match —
+				// CFragmentedFile::Write returns false for a non-empty match --
 				// skip and keep merging remaining complementary bytes.
 				if (!SubmitData(qwOffset, pBuf, (QWORD)dwReaded))
 				{
