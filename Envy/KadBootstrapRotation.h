@@ -119,7 +119,10 @@ public:
 			const KadContact& c = cache[(start + batch.scanned) % count];
 			++batch.scanned;
 
-			if (c.ip == 0 || c.ip == 0xffffffffu || c.udpPort == 0 || KadIdIsZero(c.id))
+			// BOOTSTRAP_REQ has an empty body, so rotation keys on IP:port.
+			// Only nodes.dat import writes a Kad ID; catalogue and user-added
+			// cache rows keep a zero GUID and must still be probed.
+			if (c.ip == 0 || c.ip == 0xffffffffu || c.udpPort == 0)
 			{
 				++batch.invalid;
 				continue;

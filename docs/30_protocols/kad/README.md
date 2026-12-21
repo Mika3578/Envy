@@ -72,6 +72,10 @@ routing/contact admission, and UDP obfuscation are tracked separately
 `CKademlia::Bootstrap()` snapshots the Kad host cache and uses
 `KadBootstrapRotation` for bounded, progressively rotating selection, so a
 cold start walks the whole cache instead of re-sampling its leading entries.
+Selection skips only unusable endpoints (zero IP, broadcast, or zero UDP
+port). A zero Kad ID is still probed: `BOOTSTRAP_REQ` has an empty body, and
+only `ImportNodes` writes a GUID, so catalogue and user-added IP:port rows
+keep a zero ID.
 
 **Transport readiness.** Startup may initialize Kad before UDP is bound.
 Bootstrap samples the primary socket under the network lock without waiting.
