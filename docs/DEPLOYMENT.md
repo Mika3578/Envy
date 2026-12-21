@@ -76,3 +76,4 @@ Notes:
 ## Operational Notes
 - This repo is Windows-centric; reproducible release validation should occur on Windows runners/hosts.
 - Version metadata lives in `version.json` and `Envy/Envy.rc` (Inno reads `FileVersion` from `Envy.exe`).
+- Use the read-only [version preview and draft PR procedure](../scripts/README-version-management.md) before tagging a release.
