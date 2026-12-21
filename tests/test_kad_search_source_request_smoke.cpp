@@ -4,7 +4,10 @@
 // Deterministic smoke tests for Kad2 SEARCH_SOURCE_REQ framing and the
 // app-trigger policy (#86/#372). Pure helpers only — no live network.
 // Includes a simulated-clock multi-download harness for contacts-available
-// fairness (1 / 10 / 100 / 500 downloads).
+// fairness (1 / 10 / 100 / 500 downloads). Keep this translation unit free of
+// windows.h so the Linux non-MFC ASan/UBSan job can compile it with
+// -Itests -IEnvy -IHashLib only. Outstanding-search map wrap coverage lives
+// in test_kad_search_res_delivery_smoke.cpp.
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
 //
@@ -12,13 +15,17 @@
 #include "test_framework.h"
 #include "../Envy/KadSearchSourceRequest.h"
 #include "../Envy/KadBootstrapRotation.h"
-#include "../Envy/KadSearchResDelivery.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
 #include <optional>
 #include <vector>
+
+// Mirrors KAD_SEARCH_CONTEXT_LIFETIME_MS in KadSearchResDelivery.h without
+// pulling that Windows-typed header into this sanitizer module.
+constexpr uint32_t KAD_SIM_SEARCH_LIFETIME_MS = 45000u;
 
 static bool test_encode_kad2_golden_vector()
 {
@@ -265,16 +272,78 @@ static bool test_admit_already_active_and_budget()
 
 struct SimDownload
 {
-	std::array<BYTE, KAD_ID_SIZE> hash{};
+	std::array<uint8_t, KAD_ID_SIZE> hash{};
 	KadSourceSearchSchedule schedule;
 	uint32_t emissions = 0;
 	uint32_t deferBudget = 0;
 	uint32_t skipActive = 0;
 };
 
+struct SimOutstandingEntry
+{
+	std::array<uint8_t, KAD_ID_SIZE> hash{};
+	uint32_t registeredAt = 0;
+};
+
+struct SimOutstandingMap
+{
+	std::vector<SimOutstandingEntry> entries;
+
+	void Expire(uint32_t now)
+	{
+		entries.erase(
+		    std::remove_if(
+		        entries.begin(),
+		        entries.end(),
+		        [now](const SimOutstandingEntry& entry)
+		        { return now - entry.registeredAt >= KAD_SIM_SEARCH_LIFETIME_MS; }),
+		    entries.end());
+	}
+
+	bool IsActive(const uint8_t* hash, uint32_t now) const
+	{
+		for (const SimOutstandingEntry& entry : entries)
+		{
+			if (std::memcmp(entry.hash.data(), hash, KAD_ID_SIZE) == 0)
+				return now - entry.registeredAt < KAD_SIM_SEARCH_LIFETIME_MS;
+		}
+		return false;
+	}
+
+	size_t CountActive(uint32_t now) const
+	{
+		size_t n = 0;
+		for (const SimOutstandingEntry& entry : entries)
+		{
+			if (now - entry.registeredAt < KAD_SIM_SEARCH_LIFETIME_MS)
+				++n;
+		}
+		return n;
+	}
+
+	bool Register(const uint8_t* hash, uint32_t now)
+	{
+		for (SimOutstandingEntry& entry : entries)
+		{
+			if (std::memcmp(entry.hash.data(), hash, KAD_ID_SIZE) == 0)
+			{
+				entry.registeredAt = now;
+				return true;
+			}
+		}
+		if (entries.size() >= 64)
+			return false;
+		SimOutstandingEntry entry;
+		std::memcpy(entry.hash.data(), hash, KAD_ID_SIZE);
+		entry.registeredAt = now;
+		entries.push_back(entry);
+		return true;
+	}
+};
+
 struct SimKadTransport
 {
-	KadOutstandingSearchMap map;
+	SimOutstandingMap map;
 	std::optional<uint32_t> tLastAsk;
 	uint32_t schedulerCalls = 0;
 	uint32_t searchStarts = 0;
@@ -296,9 +365,8 @@ static void SimKadTickDownloads(
 		if (!dl.schedule.Due(tNow, nPeriodMs))
 			continue;
 		++kad.schedulerCalls;
-		const bool bActive = kad.map.IsActive(KadSearchKind::Source, dl.hash.data(), tNow);
-		const uint32_t nActive = static_cast<uint32_t>(
-		    kad.map.CountActive(KadSearchKind::Source, tNow));
+		const bool bActive = kad.map.IsActive(dl.hash.data(), tNow);
+		const uint32_t nActive = static_cast<uint32_t>(kad.map.CountActive(tNow));
 		const KadSourceSearchAdmit admit = KadAdmitSourceSearch(
 		    true,
 		    true,
@@ -319,7 +387,7 @@ static void SimKadTickDownloads(
 
 		if (admit == KadSourceSearchAdmit::Emit)
 		{
-			if (!kad.map.Register(KadSearchKind::Source, dl.hash.data(), tNow))
+			if (!kad.map.Register(dl.hash.data(), tNow))
 			{
 				++dl.deferBudget;
 				continue;
@@ -328,8 +396,7 @@ static void SimKadTickDownloads(
 			++kad.searchStarts;
 			kad.udpEmissions += kad.contactsPerSearch;
 			++dl.emissions;
-			const uint32_t after = static_cast<uint32_t>(
-			    kad.map.CountActive(KadSearchKind::Source, tNow));
+			const uint32_t after = static_cast<uint32_t>(kad.map.CountActive(tNow));
 			if (after > kad.peakActive)
 				kad.peakActive = after;
 			dl.schedule.Record(tNow, admit);
@@ -360,9 +427,9 @@ static bool run_contacts_available_scale(size_t nDownloads, uint32_t nContacts)
 	std::vector<SimDownload> downloads(nDownloads);
 	for (size_t i = 0; i < nDownloads; ++i)
 	{
-		downloads[i].hash[0] = static_cast<BYTE>(i & 0xFF);
-		downloads[i].hash[1] = static_cast<BYTE>((i >> 8) & 0xFF);
-		downloads[i].hash[2] = static_cast<BYTE>((i >> 16) & 0xFF);
+		downloads[i].hash[0] = static_cast<uint8_t>(i & 0xFF);
+		downloads[i].hash[1] = static_cast<uint8_t>((i >> 8) & 0xFF);
+		downloads[i].hash[2] = static_cast<uint8_t>((i >> 16) & 0xFF);
 		downloads[i].hash[3] = 0xA5;
 	}
 
@@ -417,7 +484,7 @@ static bool run_contacts_available_scale(size_t nDownloads, uint32_t nContacts)
 	// Force download 0 due while keeping its outstanding entry alive if present.
 	downloads[0].schedule = KadSourceSearchSchedule{};
 	SimKadTickDownloads(kad, downloads, t, period, nContacts);
-	if (kad.map.IsActive(KadSearchKind::Source, downloads[0].hash.data(), t))
+	if (kad.map.IsActive(downloads[0].hash.data(), t))
 	{
 		if (kad.searchStarts != startsBefore || kad.udpEmissions != udpBefore)
 			return false;
@@ -513,73 +580,6 @@ static bool test_source_zero_tick_spacing()
 	       KadMayRecordEmptySourceSearchSkip(60000, 0, 60000);
 }
 
-static bool test_source_context_wrap()
-{
-	KadOutstandingSearchMap map;
-	const DWORD start = 0xfffffff0u;
-	const DWORD deadline = KAD_SEARCH_CONTEXT_LIFETIME_MS - 16u;
-	BYTE answered[KAD_ID_SIZE] = { 1 };
-	BYTE silent[KAD_ID_SIZE] = { 2 };
-	if (!map.Register(KadSearchKind::Source, answered, start) ||
-	    !map.Register(KadSearchKind::Source, silent, start))
-		return false;
-	KadOutstandingSearch ctx;
-	bool expired = true;
-	for (DWORD tick : { start, DWORD(0), DWORD(deadline - 1) })
-	{
-		if (!map.IsActive(KadSearchKind::Source, answered, tick) ||
-		    map.CountActive(KadSearchKind::Source, tick) != 2 ||
-		    !map.Lookup(silent, tick, ctx, expired) || expired ||
-		    map.Expire(tick) != 0 || map.Size() != 2)
-			return false;
-	}
-	return map.MarkSourceAnswered(answered) &&
-	       !map.IsActive(KadSearchKind::Source, silent, deadline) &&
-	       map.CountActive(KadSearchKind::Source, deadline) == 0 &&
-	       map.Lookup(silent, deadline, ctx, expired) && expired &&
-	       map.Expire(deadline) == 1 && map.Size() == 0;
-}
-
-static bool test_source_eviction_across_wrap()
-{
-	KadOutstandingSearchMap map;
-	BYTE oldest[KAD_ID_SIZE] = { 1 };
-	const DWORD start = MAXDWORD - KAD_SEARCH_CONTEXT_LIFETIME_MS;
-	if (!map.Register(KadSearchKind::Source, oldest, start))
-		return false;
-	for (size_t i = 1; i <= KAD_OUTSTANDING_SEARCH_MAX; ++i)
-	{
-		BYTE newer[KAD_ID_SIZE] = { 2, static_cast<BYTE>(i) };
-		if (!map.Register(KadSearchKind::Source, newer, start + static_cast<DWORD>(i)))
-			return false;
-	}
-	return map.Size() == KAD_OUTSTANDING_SEARCH_MAX &&
-	       !map.IsActive(KadSearchKind::Source, oldest, start + static_cast<DWORD>(KAD_OUTSTANDING_SEARCH_MAX));
-}
-
-static bool test_source_response_lifecycle()
-{
-	KadOutstandingSearchMap map;
-	std::array<BYTE, KAD_ID_SIZE> answered{}, silent{}, keyword{};
-	silent[0] = 1;
-	keyword[0] = 2;
-	if (!map.Register(KadSearchKind::Source, answered.data(), 1000) ||
-	    !map.Register(KadSearchKind::Source, silent.data(), 1000) ||
-	    !map.Register(KadSearchKind::Keyword, keyword.data(), 1000))
-		return false;
-	if (!map.MarkSourceAnswered(answered.data()) || map.MarkSourceAnswered(answered.data()) ||
-	    map.MarkSourceAnswered(keyword.data()))
-		return false;
-	if (map.Expire(1000 + KAD_SEARCH_CONTEXT_LIFETIME_MS) != 1 || map.Size() != 0)
-		return false;
-	map.Register(KadSearchKind::Source, answered.data(), 50000);
-	map.Register(KadSearchKind::Source, silent.data(), 50000);
-	map.Register(KadSearchKind::Keyword, keyword.data(), 50000);
-	return map.MarkSourceAnswered(answered.data()) && map.CancelSources() == 1 &&
-	       map.CancelSources() == 0 && map.Size() == 1 &&
-	       !map.IsActive(KadSearchKind::Source, silent.data(), 50001) &&
-	       map.IsActive(KadSearchKind::Keyword, keyword.data(), 50001);
-}
 
 static bool test_contacts_available_scale_1()
 {
@@ -632,10 +632,7 @@ void register_kad_search_source_request_smoke_tests(TestSuite& suite)
 	suite.add_test("Kad SearchSource silent peer budget and first attempts", test_source_silent_peers);
 	suite.add_test("Kad SearchSource post-bootstrap first due tick", test_post_bootstrap_source_search);
 	suite.add_test("Kad SearchSource transport failure and partial send", test_source_transport_failure);
-	suite.add_test("Kad SearchSource reply expiry and cancellation", test_source_response_lifecycle);
 	suite.add_test("Kad SearchSource zero tick pacing", test_source_zero_tick_spacing);
-	suite.add_test("Kad SearchSource context lifetime across tick wrap", test_source_context_wrap);
-	suite.add_test("Kad SearchSource oldest context across tick wrap", test_source_eviction_across_wrap);
 	suite.add_test("Kad SearchSource contacts-available scale 1", test_contacts_available_scale_1);
 	suite.add_test("Kad SearchSource contacts-available scale 10", test_contacts_available_scale_10);
 	suite.add_test("Kad SearchSource contacts-available scale 100", test_contacts_available_scale_100);

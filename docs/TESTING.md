@@ -78,13 +78,15 @@ ctest --test-dir build
   EnableKad / initialized / ED2K / size-known / period policy for calling
   `SearchSource` from downloads, empty-routing-table deferral, the
   process-wide empty-skip aggregate rate limit, empty-to-populated transitions,
-  failed and partial sends, first response accounting, expiry and cancellation.
-  Tick-wrap checks cover the one-second batch spacing at tick zero, the
-  one-minute empty-table counter, the 45-second search lifetime, unanswered
-  counts at expiry and oldest-context eviction across rollover.
-  The simulated queue runs 1 / 10 / 100 / 500 downloads with instant socket
-  availability. A separate fixed-order run covers 100 downloads with silent
-  peers and a full shared budget for 30 s at a time. The native bootstrap
+  failed and partial sends, first-attempt priority and the simulated 1 / 10 /
+  100 / 500 download queue. The module stays free of `windows.h` so the Linux
+  non-MFC ASan/UBSan job can compile it. Tick-wrap checks for one-second batch
+  spacing at tick zero and the one-minute empty-table counter stay here.
+  Outstanding-search lifetime, unanswered expiry counts and oldest-context
+  eviction across rollover live in `tests/test_kad_search_res_delivery_smoke.cpp`.
+  The simulated queue uses instant socket availability. A separate fixed-order
+  run covers 100 downloads with silent peers and a full shared budget for 30 s
+  at a time. The native bootstrap
   fixture tests one-use source request correlation by endpoint and target.
   Live packet delivery and a fixed maximum queue wait remain unverified.
 
