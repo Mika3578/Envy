@@ -378,7 +378,7 @@ void CDownloadTask::RunMerge()
 
 	// Keep the merge outcome on the download. Completing the file can start
 	// Copy(), whose Construct() clears CDownloadTask::m_bSuccess.
-	m_pDownload->SetLastMergeSucceeded( m_bSuccess );
+	m_pDownload->SetLastMergeSucceeded(m_bSuccess);
 	m_fProgress = 100.0f;
 }
 

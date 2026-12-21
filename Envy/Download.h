@@ -63,10 +63,10 @@ private:
 	bool		m_bStableName;			// Download has a stable name  (Set in CDownloadTransferHTTP::OnHeaderLine "Content-Disposition")
 	DWORD		m_tBegan;				// Time when this download began trying to download (Started searching, etc). 0 means not tried this session.
 	DWORD		m_tSaved;
-	bool		m_bImportMergeRestorePending;	// Importer-owned pause restore after dtaskMergeFile
-	bool		m_bImportWasPausedBefore;
-	bool		m_bImportCreatedNew;
-	bool		m_bLastMergeSucceeded;	// Survives a later Copy() Construct()
+	bool m_bImportMergeRestorePending; // Importer-owned pause restore after dtaskMergeFile
+	bool m_bImportWasPausedBefore;
+	bool m_bImportCreatedNew;
+	bool m_bLastMergeSucceeded; // Survives a later Copy() Construct()
 
 	CDownloadTask	m_pTask;
 
@@ -76,8 +76,8 @@ public:
 
 	void		Pause(BOOL bRealPause = TRUE);
 	void		Resume();
-	void		ArmImportMergePauseRestore(bool bWasPausedBeforeImport, bool bCreatedNew);
-	void		FinishImportMergePauseRestore();
+	void ArmImportMergePauseRestore(bool bWasPausedBeforeImport, bool bCreatedNew);
+	void FinishImportMergePauseRestore();
 	void		Remove();
 	void		Boost(BOOL bBoost = TRUE);
 	void		Share(BOOL bShared);
@@ -116,8 +116,8 @@ public:
 	virtual bool  Resize(QWORD nNewSize);	// Set new download size
 	virtual float GetProgress() const;		// Statistics
 	virtual dtask GetTaskType() const;		// Return currently running task
-	void		SetLastMergeSucceeded(bool bSucceeded);
-	bool		LastMergeSucceeded() const;
+	void SetLastMergeSucceeded(bool bSucceeded);
+	bool LastMergeSucceeded() const;
 	virtual bool IsTasking() const;			// Check if a task is already running
 	virtual bool IsTrying() const;			// Is the download currently trying to download?
 	virtual bool IsPaused(bool bRealState = false) const;

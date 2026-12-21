@@ -485,15 +485,15 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	CDownload* pExisting = Downloads.FindByED2K(oED2K);
 	const bool bFoundExisting = (pExisting != NULL);
 	const bool bSizeCompatible =
-		bFoundExisting &&
-		EDPartImportSizeCompatible(pExisting->m_nSize, nSize);
+	    bFoundExisting &&
+	    EDPartImportSizeCompatible(pExisting->m_nSize, nSize);
 	const bool bTargetAcceptsMerge =
-		bFoundExisting &&
-		EDPartImportTargetAcceptsMerge(pExisting->IsCompleted(),
-		                               pExisting->IsMoving(),
-		                               pExisting->IsTasking());
+	    bFoundExisting &&
+	    EDPartImportTargetAcceptsMerge(pExisting->IsCompleted(),
+	                                   pExisting->IsMoving(),
+	                                   pExisting->IsTasking());
 	const EDPartImportDisposition nDisposition =
-		EDPartDecideImport(bFoundExisting, bSizeCompatible, bTargetAcceptsMerge);
+	    EDPartDecideImport(bFoundExisting, bSizeCompatible, bTargetAcceptsMerge);
 
 	if (nDisposition == EDPartImportDisposition::RejectSizeMismatch)
 	{

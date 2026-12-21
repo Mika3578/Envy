@@ -52,28 +52,28 @@ static char THIS_FILE[] = __FILE__;
 // CDownload construction
 
 CDownload::CDownload()
-	: m_nSerID		( Downloads.GetFreeSID() )
-	, m_bExpanded	( Settings.Downloads.AutoExpand )
-	, m_bSelected	( FALSE )
-	, m_tCompleted	( 0 )
-	, m_nRunCookie	( 0 )
-	, m_nGroupCookie( 0 )
+    : m_nSerID(Downloads.GetFreeSID())
+    , m_bExpanded(Settings.Downloads.AutoExpand)
+    , m_bSelected(FALSE)
+    , m_tCompleted(0)
+    , m_nRunCookie(0)
+    , m_nGroupCookie(0)
 
-	, m_bTempPaused	( FALSE )
-	, m_bPaused		( FALSE )
-	, m_bBoosted	( FALSE )
-	, m_bClearing	( FALSE )
-	, m_bDownloading( false )
-	, m_bComplete	( false )
-	, m_bStableName	( false )
-	, m_bShared		( Settings.Uploads.SharePartials )
-	, m_tSaved		( 0 )
-	, m_tBegan		( 0 )
-	, m_bImportMergeRestorePending( false )
-	, m_bImportWasPausedBefore( false )
-	, m_bImportCreatedNew( false )
-	, m_bLastMergeSucceeded( false )
-	, m_pTask		( this )
+    , m_bTempPaused(FALSE)
+    , m_bPaused(FALSE)
+    , m_bBoosted(FALSE)
+    , m_bClearing(FALSE)
+    , m_bDownloading(false)
+    , m_bComplete(false)
+    , m_bStableName(false)
+    , m_bShared(Settings.Uploads.SharePartials)
+    , m_tSaved(0)
+    , m_tBegan(0)
+    , m_bImportMergeRestorePending(false)
+    , m_bImportWasPausedBefore(false)
+    , m_bImportCreatedNew(false)
+    , m_bLastMergeSucceeded(false)
+    , m_pTask(this)
 {
 }
 
@@ -245,18 +245,18 @@ void CDownload::ArmImportMergePauseRestore(bool bWasPausedBeforeImport, bool bCr
 
 void CDownload::FinishImportMergePauseRestore()
 {
-	if ( ! m_bImportMergeRestorePending )
+	if (!m_bImportMergeRestorePending)
 		return;
 
 	// Keep the importer-owned pause while RunMergeFile is still writing.
-	if ( GetTaskType() == dtaskMergeFile )
+	if (GetTaskType() == dtaskMergeFile)
 		return;
 
 	m_bImportMergeRestorePending = false;
 
-	if ( EDPartShouldResumeAfterMerge( m_bImportWasPausedBefore,
-	                                   IsPaused( true ),
-	                                   m_bImportCreatedNew ) )
+	if (EDPartShouldResumeAfterMerge(m_bImportWasPausedBefore,
+	                                 IsPaused(true),
+	                                 m_bImportCreatedNew))
 		Resume();
 }
 
