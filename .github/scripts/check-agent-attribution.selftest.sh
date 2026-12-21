@@ -319,6 +319,7 @@ DOCMAIL=$(git rev-parse HEAD)
     expect_fail "replayed files with private metadata" --from "$DOCMAIL" --to "$(git rev-parse HEAD)" --diff
 
     git checkout -q --detach "$OKREF"
+    mkdir -p docs
     printf 'Contact %s\n' "$(fx bob.test gmail com)" >docs/note.md
     git add docs/note.md
     git commit -q -m "fix: different intermediate contact"
