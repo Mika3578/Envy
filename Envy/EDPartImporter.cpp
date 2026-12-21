@@ -23,6 +23,7 @@
 #include "EDPartFilename.h"
 #include "EDPartPath.h"
 #include "EDPartMetPolicy.h"
+#include "EDPartMergePolicy.h"
 #include "EDPacket.h"
 #include "Transfers.h"
 #include "Download.h"
@@ -275,15 +276,8 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 	if ( pFile.Read( &nParts, 2 ) != 2 )
 		return FALSE;
 
-	{
-		CQuickLock oTransfersLock( Transfers.m_pSection );
-
-		if ( Downloads.FindByED2K( oED2K ) )
-		{
-			Message( IDS_ED2K_EPI_ALREADY );
-			return FALSE;
-		}
-	}
+	// Do not reject on FindByED2K here: Phase 4 merges complementary bytes into
+	// an existing compatible download under the create/merge lock below.
 
 	UINT nHashsetBytes = 0;
 	if (!EDPartHashsetByteLengthOk(nParts, &nHashsetBytes))
@@ -439,12 +433,6 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 	Message(IDS_ED2K_EPI_DETECTED, strName, Settings.SmartVolume(nSize));
 
-	if ( ! Downloads.IsSpaceAvailable( nSize, Downloads.dlPathIncomplete ) )
-	{
-		Message( IDS_ED2K_EPI_DISK_SPACE );
-		return FALSE;
-	}
-
 	const std::wstring sSource = EDPartBuildSourcePath(
 	    pszPath, static_cast<size_t>(_tcslen(pszPath)),
 	    pszFile, static_cast<size_t>(_tcslen(pszFile)),
@@ -487,60 +475,204 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 
 	Message( IDS_ED2K_EPI_COPY_FINISHED );
 
-	CQuickLock oTransfersLock(Transfers.m_pSection);
+	bool bQueuedMerge = false;
+	bool bWasPausedBeforeImport = false;
+	bool bCreatedNew = false;
+	QWORD nReportRemaining = 0;
 
-	// Re-check under the create lock (TOCTOU). Merging into an existing download
-	// is not implemented, so an existing hash is rejected.
-	if (Downloads.FindByED2K(oED2K))
+	CSingleLock oTransfersLock(&Transfers.m_pSection, TRUE);
+
+	CDownload* pExisting = Downloads.FindByED2K(oED2K);
+	const bool bFoundExisting = (pExisting != NULL);
+	const bool bSizeCompatible =
+		bFoundExisting &&
+		EDPartImportSizeCompatible(pExisting->m_nSize, nSize);
+	const bool bTargetAcceptsMerge =
+		bFoundExisting &&
+		EDPartImportTargetAcceptsMerge(pExisting->IsCompleted(),
+		                               pExisting->IsMoving(),
+		                               pExisting->IsTasking());
+	const EDPartImportDisposition nDisposition =
+		EDPartDecideImport(bFoundExisting, bSizeCompatible, bTargetAcceptsMerge);
+
+	if (nDisposition == EDPartImportDisposition::RejectSizeMismatch)
 	{
-		Message(IDS_ED2K_EPI_ALREADY);
+		Message(IDS_ED2K_EPI_SIZE_MISMATCH);
 		return FALSE;
 	}
 
-	CDownload* pDownload = Downloads.Add();
-	if (!pDownload) return FALSE;
-
-	pDownload->m_sName			= strName;
-	pDownload->m_nSize			= nSize;
-	pDownload->m_oED2K			= oED2K;
-	pDownload->m_bED2KTrusted	= true;		// .part use trusted hashes
-	pDownload->Pause();
-
-	BYTE* pHashset = NULL;
-	DWORD nHashset = 0;
-	BOOL bMergeValidation = FALSE;
-	if (!pED2K.ToBytes(&pHashset, &nHashset) ||
-	    !pDownload->SetHashset(pHashset, nHashset))
+	if (nDisposition == EDPartImportDisposition::RejectUnavailable)
 	{
-		if (pHashset)
-			GlobalFree(pHashset);
-		pDownload->Remove();
-		return FALSE;
-	}
-	GlobalFree(pHashset);
-
-	// Validate merged bytes when a usable ED2K hashset is installed. Without a
-	// complete part hashset, keep the legacy non-validating merge rather than
-	// inventing a new format path (RunMergeFile would otherwise no-op).
-	bMergeValidation = !pDownload->NeedHashset();
-
-	if (!pDownload->Save())
-	{
-		pDownload->Remove();
+		// Distinguish a transient busy task from a completed/moving download so
+		// successive imports can retry after the current merge finishes.
+		if (pExisting != NULL && pExisting->IsTasking() &&
+		    !pExisting->IsCompleted() && !pExisting->IsMoving())
+			Message(IDS_ED2K_EPI_MERGE_BUSY);
+		else
+			Message(IDS_ED2K_EPI_ALREADY);
 		return FALSE;
 	}
 
-	DownloadGroups.Link(pDownload);
+	if (nDisposition == EDPartImportDisposition::MergeExisting)
+	{
+		ASSERT(pExisting != NULL);
 
-	Message(IDS_ED2K_EPI_COPY_START, (LPCTSTR)strPath, (LPCTSTR)pDownload->m_sPath);
+		// Install a usable hashset when the existing download still needs one.
+		// Do not rewrite name, priority, sources, or group links. Temporarily
+		// pause an *active* download so live transfers cannot fill the same
+		// holes while the asynchronous MergeFile task snapshots empty ranges.
+		// Record effective pause (user pause, PauseAll, or disk/file temp-pause)
+		// so Resume only undoes a pause we introduced — never clears PauseAll /
+		// I/O halt state. Restore after the merge task ends, not after queueing.
+		// A later Pause/PauseAll cancels the armed restore, including Pause()
+		// no-ops on downloads that already use a real pause.
+		const bool bWasPaused = pExisting->IsPaused();
+		bWasPausedBeforeImport = bWasPaused;
+		if (!bWasPaused)
+			pExisting->Pause(FALSE);
 
-	pDownload->MergeFile(strPath, bMergeValidation, &oGaps);
+		BYTE* pHashset = NULL;
+		DWORD nHashset = 0;
+		if (pExisting->NeedHashset())
+		{
+			if (!pED2K.ToBytes(&pHashset, &nHashset) ||
+			    !pExisting->SetHashset(pHashset, nHashset))
+			{
+				if (pHashset)
+					GlobalFree(pHashset);
+				if (!bWasPaused)
+					pExisting->Resume();
+				return FALSE;
+			}
+			if (pHashset)
+				GlobalFree(pHashset);
+			pExisting->m_bED2KTrusted = true;
+		}
 
-	if (!bPaused)
-		pDownload->Resume();
+		const BOOL bMergeValidation = !pExisting->NeedHashset();
 
-	Message( IDS_ED2K_EPI_FILE_CREATED,
-		Settings.SmartVolume( pDownload->GetVolumeRemaining() ) );
+		// Persist hashset / metadata changes before queueing the async merge.
+		if (!pExisting->Save())
+		{
+			if (!bWasPaused)
+				pExisting->Resume();
+			return FALSE;
+		}
+
+		Message(IDS_ED2K_EPI_COPY_START, (LPCTSTR)strPath, (LPCTSTR)pExisting->m_sPath);
+
+		// RunMergeFile intersects destination empty ranges with source-present
+		// bytes (gaps erased). SubmitData failures fail the merge task unless
+		// the destination hole was filled concurrently (see RunMergeFile).
+		pExisting->ArmImportMergePauseRestore(bWasPausedBeforeImport, false);
+		pExisting->MergeFile(strPath, bMergeValidation, &oGaps);
+		bQueuedMerge = true;
+	}
+	else
+	{
+		// Create a new download only when no compatible target exists.
+		if (!Downloads.IsSpaceAvailable(nSize, Downloads.dlPathIncomplete))
+		{
+			Message(IDS_ED2K_EPI_DISK_SPACE);
+			return FALSE;
+		}
+
+		CDownload* pDownload = Downloads.Add();
+		if (!pDownload) return FALSE;
+
+		pDownload->m_sName = strName;
+		pDownload->m_nSize = nSize;
+		pDownload->m_oED2K = oED2K;
+		pDownload->m_bED2KTrusted = true; // .part use trusted hashes
+		pDownload->Pause();
+
+		BYTE* pHashset = NULL;
+		DWORD nHashset = 0;
+		if (!pED2K.ToBytes(&pHashset, &nHashset) ||
+		    !pDownload->SetHashset(pHashset, nHashset))
+		{
+			if (pHashset)
+				GlobalFree(pHashset);
+			pDownload->Remove();
+			return FALSE;
+		}
+		GlobalFree(pHashset);
+
+		// Validate merged bytes when a usable ED2K hashset is installed. Without a
+		// complete part hashset, keep the legacy non-validating merge rather than
+		// inventing a new format path (RunMergeFile would otherwise no-op).
+		const BOOL bMergeValidation = !pDownload->NeedHashset();
+
+		if (!pDownload->Save())
+		{
+			pDownload->Remove();
+			return FALSE;
+		}
+
+		DownloadGroups.Link(pDownload);
+
+		Message(IDS_ED2K_EPI_COPY_START, (LPCTSTR)strPath, (LPCTSTR)pDownload->m_sPath);
+
+		bCreatedNew = true;
+		bWasPausedBeforeImport = bPaused != FALSE;
+		pDownload->ArmImportMergePauseRestore(bWasPausedBeforeImport, true);
+		pDownload->MergeFile(strPath, bMergeValidation, &oGaps);
+		bQueuedMerge = true;
+	}
+
+	// MergeFile is asynchronous; wait without holding Transfers.
+	oTransfersLock.Unlock();
+
+	if (bQueuedMerge)
+	{
+		// Keep the importer-owned pause until RunMergeFile finishes. Resume
+		// immediately after queueing would restart live transfers against the
+		// same holes the merge is writing. The armed restore lives on the
+		// download so cancel can return without leaving that pause forever.
+		bool bCancelled = false;
+		for (;;)
+		{
+			CSingleLock oWaitLock(&Transfers.m_pSection, TRUE);
+			CDownload* pWait = Downloads.FindByED2K(oED2K);
+			const bool bMergeRunning =
+			    pWait != NULL && pWait->GetTaskType() == dtaskMergeFile;
+
+			if (!IsThreadEnabled())
+			{
+				// Leave the merge running. AbortTask after dropping Transfers
+				// can race Remove(); Resume while RunMergeFile still writes
+				// reopens the live-fill hole. If the merge already finished,
+				// restore now; otherwise CDownload::OnRun restores later.
+				if (!bMergeRunning && pWait != NULL)
+					pWait->FinishImportMergePauseRestore();
+				bCancelled = true;
+				break;
+			}
+
+			if (!bMergeRunning)
+			{
+				if (pWait != NULL)
+				{
+					pWait->FinishImportMergePauseRestore();
+					nReportRemaining = pWait->GetVolumeRemaining();
+				}
+				break;
+			}
+
+			oWaitLock.Unlock();
+			Sleep(50);
+		}
+
+		if (bCancelled)
+			return FALSE;
+
+		if (bCreatedNew)
+			Message(IDS_ED2K_EPI_FILE_CREATED,
+			        (LPCTSTR)Settings.SmartVolume(nReportRemaining));
+		else
+			Message(IDS_ED2K_EPI_MERGED,
+			        (LPCTSTR)Settings.SmartVolume(nReportRemaining));
+	}
 
 	return TRUE;
 }
