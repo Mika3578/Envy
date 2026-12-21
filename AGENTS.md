@@ -142,7 +142,7 @@ Branch model:
       claim a setting is enforced until the ruleset confirms it;
     - all review threads resolved and no active **CHANGES_REQUESTED**;
     - all **required** status checks green; branch up to date with `develop`;
-    - PR not a draft; squash-only on `develop`; force pushes blocked; no
+    - PR not a draft; squash-only on `develop`; enforce the force-push ban; no
       ruleset bypass. Protect develop requires verified commit signatures.
       Unsigned commits on the PR branch can block a squash merge.
     - The live ruleset is authoritative when it differs from repository
@@ -163,6 +163,7 @@ Branch model:
     targeted CI/security validation. Privileged governance paths
     (`AGENTS.md`, `.github/copilot-instructions.md`, `.github/skills/**`,
     `.github/settings.yml`, `.github/workflows/**`, `.github/rulesets/**`,
+    `.github/zizmor.requirements.txt`,
     and gate scripts under `.github/scripts/` that define merge/review
     policy) are high-risk: do not reduce required checks or self-approval
     bans through those edits, and do not change the approval count except
@@ -211,7 +212,7 @@ Branch model:
       metadata or added text; forged or mismatched bot identities; malicious
       or unreadable critical scanner inputs. Do not weaken these for merge
       convenience.
-    - **WARN (non-blocking):** unsigned commits when signatures are optional;
+    - **WARN (non-blocking):** unsigned commits (signature rules apply independently);
       unverifiable signatures; plausible automation without strong provenance;
       AI promotional signatures (`Generated with …`); AI `Co-authored-by`
       trailers; process-only source comments. Prefer fixing WARNs, but do not

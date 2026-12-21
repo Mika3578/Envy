@@ -25,6 +25,7 @@ For Copilot Code Review, follow `.github/skills/code-review/SKILL.md`.
   clean and no privileged governance path is in the diff.
 - Privileged governance paths (`AGENTS.md`, this file, `.github/skills/**`,
   `.github/settings.yml`, `.github/workflows/**`, `.github/rulesets/**`,
+  `.github/zizmor.requirements.txt`,
   gate scripts under `.github/scripts/`) are high-risk. Do not use the
   docs-only path for them. Do **not** submit `APPROVED` when they change —
   leave a comment review and require an independent human approval. Follow

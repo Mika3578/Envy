@@ -92,17 +92,16 @@ Draft; Ready always runs the real jobs. GitHub accepts skipped/neutral checks,
 so neither a skipped job nor a Draft green context is build evidence. Path or
 phase classifier failure/cancellation cannot become successful build evidence.
 
-CodeRabbit / reviewdog / Bugbot are **advisory** and must not be the sole
-merge blocker. Live native review policy on Protect develop (re-verified
-2026-09-20) is **≥1 APPROVED** review from a non-author reviewer. In this
-solo-maintainer repo, GitHub Copilot Code Review may satisfy it only when
-approval/counting are enabled in the Copilot repository UI, any path
-allowlist matches every changed file, and GitHub records an actual
-`APPROVED` review. An assessment is not an approval. See
-[KNOWN_INCONSISTENCIES](../00_index/KNOWN_INCONSISTENCIES.md) and
-[CI_AUDIT_2026-09](CI_AUDIT_2026-09.md). Dismiss stale on push remains on,
-`require_last_push_approval` off, conversations resolved, and force pushes
-blocked. Branch commits are not required to be signed by Protect develop.
+CodeRabbit, reviewdog and Bugbot are advisory. Follow the maintainer review
+and squash policy in `AGENTS.md` and D-027. A bot assessment cannot replace
+maintainer review. Resolve every thread before merging.
+
+Protect develop requires verified signatures and scanning from CodeQL,
+Gitleaks, SonarCloud and zizmor. SonarCloud also reports a separate status
+check. Verify the analyses in GitHub code scanning independently of status
+checks. The target ruleset includes PR-only updates and force-push protection.
+Check the active rules before maintenance. Missing enforcement does not
+grant permission to publish outside the reviewed maintenance scope.
 
 See [devsecops-envy.md](devsecops-envy.md) for the full stack map.
 Measured timings, critical path, and CI cost notes live in
@@ -341,7 +340,7 @@ Use a clean checkout of the base, fetch the PR as data only, and compare the
 reviewed head and base again before merging. Treat a missing independent
 result as a blocker. A successful head job alone cannot establish trust.
 
-The verified squash defaults are `PR_TITLE` and `BLANK`. Recheck them before
+The desired squash defaults are `PR_TITLE` and `BLANK`. Recheck them before
 merging and clear generated text before pasting the curated summary. Inspect
 both fields for private addresses before confirming. PR CI cannot inspect
 edits made in the final merge dialog. Build errors use summaries/artifacts rather
@@ -370,7 +369,7 @@ Canonical CI entry points:
 | Level | CI effect | Typical causes |
 | --- | --- | --- |
 | **FAIL** | Job fails | Personal/non-allowlisted email; bot display name that does not match its noreply login; `[bot]` identity outside the trusted allowlist, or an AI-tool name on a non-noreply mailbox; unreadable critical inputs / path traversal |
-| **WARN** | Job succeeds with `::warning::` annotations | Unsigned or unverifiable commit when signatures are optional; trusted runner without verified signature; unknown automation noreply; AI-tool display name on a human GitHub noreply (for example a person named Claude); AI promotional signatures; AI `Co-authored-by`; process-only comments |
+| **WARN** | Job succeeds with `::warning::` annotations | Unsigned or unverifiable commit (signature rules are enforced separately); trusted runner without verified signature; unknown automation noreply; AI-tool display name on a human GitHub noreply (for example a person named Claude); AI promotional signatures; AI `Co-authored-by`; process-only comments |
 | **PASS** | Clean success | Human GitHub noreply; allowlisted GitHub App bot noreply; verified allowlisted runner; technical tool names in titles/docs; recognized bot summary blocks |
 
 Git author/committer strings are forgeable. The scanner therefore:

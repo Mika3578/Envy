@@ -599,7 +599,7 @@ def classify_signature(meta: CommitGithubMeta) -> tuple[str, str] | None:
             return (
                 SEVERITY_WARN,
                 f"commit signature not verified (reason={meta.reason or 'unknown'}); "
-                "signatures are optional on branch commits under the live ruleset.",
+                "verify the signature requirements of the target branch before publishing.",
             )
         return (
             SEVERITY_WARN,
