@@ -115,6 +115,7 @@ public:
 	virtual bool  Resize(QWORD nNewSize);	// Set new download size
 	virtual float GetProgress() const;		// Statistics
 	virtual dtask GetTaskType() const;		// Return currently running task
+	bool		HasTaskSucceeded() const;	// Last finished download-task result
 	virtual bool IsTasking() const;			// Check if a task is already running
 	virtual bool IsTrying() const;			// Is the download currently trying to download?
 	virtual bool IsPaused(bool bRealState = false) const;

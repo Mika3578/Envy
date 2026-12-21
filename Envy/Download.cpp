@@ -118,6 +118,11 @@ dtask CDownload::GetTaskType() const
 	return m_pTask.GetTaskType();
 }
 
+bool CDownload::HasTaskSucceeded() const
+{
+	return m_pTask.HasSucceeded();
+}
+
 void CDownload::AbortTask()
 {
 	m_pTask.Abort();

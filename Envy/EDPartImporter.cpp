@@ -630,6 +630,7 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		// same holes the merge is writing. The armed restore lives on the
 		// download so cancel can return without leaving that pause forever.
 		bool bCancelled = false;
+		bool bMergeSucceeded = false;
 		for (;;)
 		{
 			CSingleLock oWaitLock(&Transfers.m_pSection, TRUE);
@@ -655,6 +656,9 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 				{
 					pWait->FinishImportMergePauseRestore();
 					nReportRemaining = pWait->GetVolumeRemaining();
+					// CDownloadTask keeps HasSucceeded after m_nTask returns to
+					// dtaskNone, so a failed open/write/SubmitData is visible here.
+					bMergeSucceeded = pWait->HasTaskSucceeded();
 				}
 				break;
 			}
@@ -664,6 +668,9 @@ BOOL CEDPartImporter::ImportFile(LPCTSTR pszPath, LPCTSTR pszFile)
 		}
 
 		if (bCancelled)
+			return FALSE;
+
+		if (!bMergeSucceeded)
 			return FALSE;
 
 		if (bCreatedNew)
