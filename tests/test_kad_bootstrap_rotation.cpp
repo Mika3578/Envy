@@ -159,8 +159,9 @@ bool test_invalid_and_empty_candidates()
 	all[1].ip = 0;
 	std::memset(all[2].id, 0, KAD_ID_SIZE);
 	const auto batch = policy.Select(all, 0);
-	return batch.invalid == 3 && batch.contacts.size() == 1 &&
-	       SameEndpoint(batch.contacts[0], all[3]) &&
+	return batch.invalid == 2 && batch.contacts.size() == 2 &&
+	       SameEndpoint(batch.contacts[0], all[2]) &&
+	       SameEndpoint(batch.contacts[1], all[3]) &&
 	       !policy.TimedOut(all[3].ip, all[3].udpPort, 30000);
 }
 

@@ -1,6 +1,8 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-12-14
+- **Last Updated:** 2026-12-21
+
+- **2026-12-21 (#462)** Bootstrap rotation no longer drops host-cache peers whose Kad ID is zero. `BOOTSTRAP_REQ` is IP:port only; catalogue and user-added rows have no GUID. Live interoperability remains #160.
 
 - **2026-12-14 (#430)** Skip Kad bootstrap selection until UDP is available. Preserve the existing timer, request limits and retry history across offline ticks. Verify cold start and reconnect with the live profile under #160.
 
