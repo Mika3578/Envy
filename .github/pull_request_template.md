@@ -10,12 +10,33 @@
 - [ ] Dependencies
 
 ## Risk (classifier: low / normal / high)
+- Calculated risk and classifier run or command (use unknown if unavailable):
+- Reviewer or author assessment and reason for any increase:
+
+Keep the higher risk when the assessment and classifier differ. Treat unknown
+as pending review. Refresh the assessment after changing the affected paths.
+
 - Wire-format impact: none / see validation
 - Breaking changes:
 - Security impact:
 
 ## Validation
 List exact commands/checks run and outcomes.
+
+### Behavioural evidence
+
+Record the candidate HEAD and identify the actual build SHA if different.
+For code changes, name the invariant and cite the production path exercised.
+Distinguish a helper test from a test of the actual component. Mark missing
+checks NOT_RUN and irrelevant checks N/A with a reason. Refresh stale results.
+
+- Candidate HEAD:
+- Invariant and affected callers:
+
+| Case | PASS / FAIL / NOT_RUN / N/A | Command, result or reason |
+| --- | --- | --- |
+| Expected behaviour | | |
+| Rejection, cleanup or failure | | |
 
 ### Runtime / interoperability (when needed)
 Use `stage:live-test` only when manual Envy runtime, installer, UI, or interop
