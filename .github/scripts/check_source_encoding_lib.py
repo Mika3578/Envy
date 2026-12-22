@@ -87,6 +87,46 @@ def git_merge_base(repo_root: str, base: str, head: str) -> str:
     return r.stdout.strip()
 
 
+def _linear_trees(repo_root: str, anchor: str, tip: str) -> list[bytes] | None:
+    """Return every snapshot only when the range is one complete linear chain."""
+    rows = subprocess.check_output(
+        [
+            "git", "-C", repo_root, "rev-list", "--reverse", "--no-commit-header",
+            "--format=%H %T %P", f"{anchor}..{tip}",
+        ]
+    ).splitlines()
+    parent = anchor.encode("ascii")
+    trees = []
+    for row in rows:
+        fields = row.split()
+        if len(fields) != 3 or fields[2] != parent:
+            return None
+        parent, tree, _ = fields
+        trees.append(tree)
+    if parent != tip.encode("ascii"):
+        return None
+    return trees
+
+
+def source_diff_base(repo_root: str, base: str, head: str) -> str:
+    """Keep merge-base semantics unless both sides replay the same file history."""
+    anchor = git_merge_base(repo_root, base, head)
+    base_id, head_id, base_tree, head_tree = subprocess.check_output(
+        [
+            "git", "-C", repo_root, "rev-parse", f"{base}^{{commit}}",
+            f"{head}^{{commit}}", f"{base}^{{tree}}", f"{head}^{{tree}}",
+        ],
+        text=True,
+    ).splitlines()
+    if base_tree != head_tree or anchor in (base_id, head_id):
+        return anchor
+    # Equal tips alone could hide a changed file followed by a revert.
+    original = _linear_trees(repo_root, anchor, base_id)
+    if original and original == _linear_trees(repo_root, anchor, head_id):
+        return base_id
+    return anchor
+
+
 def git_file_diff(
     repo_root: str, base: str, head: str, base_path: str, head_path: str
 ) -> bytes:
@@ -154,7 +194,8 @@ def git_changed_paths(repo_root: str, base: str, head: str) -> list[ChangedPath]
             "--name-status",
             "-z",
             "-M",
-            f"{base}...{head}",
+            base,
+            head,
         ],
         capture_output=True,
         check=True,
@@ -496,10 +537,10 @@ def encoding_migration_pr_from_github_event() -> bool:
 def run_check(repo_root: str, base_sha: str, head_sha: str) -> int:
     migration_ok = encoding_migration_pr_from_github_event()
     failed = 0
-    baseline_sha = git_merge_base(repo_root, base_sha, head_sha)
+    baseline_sha = source_diff_base(repo_root, base_sha, head_sha)
     paths = [
         p
-        for p in git_changed_paths(repo_root, base_sha, head_sha)
+        for p in git_changed_paths(repo_root, baseline_sha, head_sha)
         if is_scanned_path(p.head_path)
     ]
 
@@ -551,6 +592,10 @@ def run_check(repo_root: str, base_sha: str, head_sha: str) -> int:
 
 def main(argv: Iterable[str] | None = None) -> int:
     args = list(argv or sys.argv[1:])
+    if len(args) == 3 and args[0] == "--source-base":
+        baseline = source_diff_base(os.getcwd(), args[1], args[2])
+        sys.stdout.buffer.write(baseline.encode("ascii") + b"\n")
+        return 0
     if len(args) != 2:
         print(
             "usage: check_source_encoding_lib.py BASE_SHA HEAD_SHA",

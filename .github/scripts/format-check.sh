@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Diff-aware Format Check for first-party C/C++ (Envy/TorrentEnvy/HashLib).
 #
-# Uses LLVM clang-format-diff against base...head so only changed hunks are
+# Uses LLVM clang-format-diff against the verified source baseline so only changed hunks are
 # checked (legacy off-diff lines do not fail the job).
 #
 # Required env:
@@ -50,10 +50,19 @@ if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "${HEAD_SHA}^{commit}")" ]]; t
 	git checkout --detach --quiet "$HEAD_SHA"
 fi
 
+# Use the same base-pinned comparison as the encoding guard. Standalone
+# callers without a trusted library retain the ordinary merge base.
+if [[ -n "${CHECK_ENCODING_LIB:-}" ]]; then
+	source_base="$(python3 "$CHECK_ENCODING_LIB" --source-base "$BASE_SHA" "$HEAD_SHA")"
+else
+	source_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+fi
+git rev-parse --verify "${source_base}^{commit}" >/dev/null
+
 # git diff exits 1 when a diff exists — that is not a failure for our purposes.
 set +e
 diff_raw="$(
-	git diff -U0 --no-color "${BASE_SHA}...${HEAD_SHA}" -- \
+	git diff -U0 --no-color "$source_base" "$HEAD_SHA" -- \
 		Envy/ TorrentEnvy/ HashLib/ \
 		':(exclude)Services/' \
 		':(exclude)Plugins/PluginWizard/' \

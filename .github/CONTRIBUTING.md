@@ -50,13 +50,17 @@ to retarget every project to v145.
 `develop` keeps a **linear history** with no merge commits. Keep local pulls
 fast-forward-only and rebase feature branches before opening or updating PRs.
 
-### Repository merge settings (GitHub)
+### Target repository merge settings (GitHub)
+
+Verify the live settings and active branch rules before merging. During
+maintenance the active rules can differ from these targets. The project
+still requires manual squash merges and prohibits routine force pushes.
 
 - Merge commits: **disabled**
 - Squash merge: **enabled** (required path onto `develop`)
-- Squash merge title default: **PR title** (live GitHub:
+- Squash merge title default: **PR title** (target setting:
   `squash_merge_commit_title: PR_TITLE`)
-- Squash merge message default: **blank auto-fill** (live GitHub:
+- Squash merge message default: **blank auto-fill** (target setting:
   `squash_merge_commit_message: BLANK`) — prevents GitHub from dumping the
   full PR body or all branch commits into `develop`. **Policy still requires**
   a concise technical squash body at merge time; copy it from the **Squash
@@ -159,8 +163,8 @@ hold (enforced by the live GitHub ruleset, not by CI alone):
 6. All **required status checks** are green and the branch is **up to date**
    with `develop` (strict checks).
 7. Merge method on `develop` is **squash** only; history stays **linear**;
-   force pushes are blocked. Signed commits are not required by the live
-   ruleset.
+   force pushes are prohibited. Protect develop requires verified signatures.
+   Sign every incoming commit, including commits intended for a squash merge.
 8. **No bypass actors** — do not use admin merge, `--admin`, or a PAT to
    override the ruleset.
 

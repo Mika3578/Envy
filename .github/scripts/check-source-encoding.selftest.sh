@@ -318,4 +318,68 @@ git add "Envy/é.cpp"
 git commit -q -m "nonascii name fffd"
 run_check_expect_fail "$NONASCII_BASE" "$(git rev-parse HEAD)"
 
+# A metadata replay must have the same ordered snapshots, including
+# non-source files. Changing then restoring a file is not a replay.
+git checkout -q --detach "$BASE"
+mkdir -p Envy
+printf '// fixture\n' >Envy/Replay.cpp
+git add Envy/Replay.cpp
+git commit -q -m "test: record original source"
+printf '// fixture \xef\xbf\xbd\n' >Envy/Replay.cpp
+git add Envy/Replay.cpp
+git commit -q -m "test: record legacy source bytes"
+ORIGINAL="$(git rev-parse HEAD)"
+
+git checkout -q --detach "$BASE"
+mkdir -p Envy
+printf '// fixture\n' >Envy/Replay.cpp
+git add Envy/Replay.cpp
+git commit -q -m "test: replay original source"
+printf '// fixture \xef\xbf\xbd\n' >Envy/Replay.cpp
+git add Envy/Replay.cpp
+git commit -q -m "test: replay legacy source bytes"
+REPLAY="$(git rev-parse HEAD)"
+[[ "$ORIGINAL" != "$REPLAY" ]]
+[[ "$(python3 "$LIB" --source-base "$ORIGINAL" "$REPLAY")" == "$ORIGINAL" ]]
+run_check "$ORIGINAL" "$REPLAY"
+run_check_expect_fail "$BASE" "$REPLAY"
+
+git commit -q --allow-empty -m "test: change commit count"
+[[ "$(python3 "$LIB" --source-base "$ORIGINAL" HEAD)" == "$BASE" ]]
+run_check_expect_fail "$ORIGINAL" HEAD
+
+git checkout -q --detach "$BASE"
+mkdir -p Envy
+printf '// other content\n' >Envy/Replay.cpp
+git add Envy/Replay.cpp
+git commit -q -m "test: change intermediate snapshot"
+printf '// fixture \xef\xbf\xbd\n' >Envy/Replay.cpp
+git add Envy/Replay.cpp
+git commit -q -m "test: restore tip bytes"
+[[ "$(python3 "$LIB" --source-base "$ORIGINAL" HEAD)" == "$BASE" ]]
+run_check_expect_fail "$ORIGINAL" HEAD
+
+# Only an intermediate non-source file differs. Both source snapshots
+# and the final full tree match the original sequence.
+git checkout -q --detach "$BASE"
+mkdir -p Envy
+printf '// fixture\n' >Envy/Replay.cpp
+printf 'temporary\n' >replay-note.txt
+git add Envy/Replay.cpp replay-note.txt
+git commit -q -m "test: add a temporary non-source file"
+git rm -q replay-note.txt
+printf '// fixture \xef\xbf\xbd\n' >Envy/Replay.cpp
+git add Envy/Replay.cpp
+git commit -q -m "test: restore the original tree"
+git diff --exit-code "$ORIGINAL" HEAD
+[[ "$(python3 "$LIB" --source-base "$ORIGINAL" HEAD)" == "$BASE" ]]
+run_check_expect_fail "$ORIGINAL" HEAD
+
+git checkout -q --detach "$REPLAY"
+printf '// new \xef\xbf\xbd\xef\xbf\xbd\n' >Envy/Replay.cpp
+git add Envy/Replay.cpp
+git commit -q -m "test: introduce a new encoding defect"
+run_check_expect_fail "$REPLAY" HEAD
+run_check_expect_fail "$ORIGINAL" HEAD
+
 echo "OK   check-source-encoding.selftest"

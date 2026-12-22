@@ -142,6 +142,8 @@ jobs:
           fi
           if [[ "$use_lib" -eq 1 ]]; then
             CHECK_ENCODING_ROOT="${{ github.workspace }}" CHECK_ENCODING_LIB="$trusted_lib" bash "$trusted_script"
+            # Reuse only the helper extracted from the base commit in the next step.
+            echo "CHECK_ENCODING_LIB=$trusted_lib" >> "$GITHUB_ENV"
           else
             CHECK_ENCODING_ROOT="${{ github.workspace }}" bash "$trusted_script"
           fi
