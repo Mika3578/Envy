@@ -30,7 +30,7 @@ repository:
   allow_squash_merge: true
   allow_merge_commit: false
   # Global repo default. Protect develop still enforces squash-only via ruleset.
-  # Live GitHub squash defaults (verify in Settings → General → Pull Requests):
+  # Desired GitHub squash defaults (verify in Settings → General → Pull Requests):
   #   squash_merge_commit_title: PR_TITLE
   #   squash_merge_commit_message: BLANK  (no auto PR-body dump; maintainer
   #   still supplies a concise squash body at merge — see AGENTS.md rule 16)
@@ -212,10 +212,10 @@ labels:
 #   - require_last_push_approval: false  (intentional; dismiss-stale is on)
 #   - dismiss_stale_reviews_on_push: true
 #   - allowed_merge_methods: ["squash"] only (develop ruleset)
-#   - required_signatures: false on develop (live Protect develop)
+#   - required_signatures: true on develop (live Protect develop)
 #   - bypass_actors: [] (none)
 #   - non_fast_forward / block force pushes
-#   - code_scanning: CodeQL + Gitleaks
+#   - code_scanning: CodeQL + Gitleaks + SonarCloud + zizmor
 #   - GitHub Code Quality severity (live: All)
 #   - Copilot review-on-push (live: off) / draft review (live: off)
 #   - Copilot approve/count UI toggles + path allowlist excluding privileged
@@ -242,6 +242,7 @@ branches:
           - "Analyze (c-cpp)"
           - "SonarCloud Code Analysis"
           - "Dependency review"
+          - "authorship-hygiene-head"
       enforce_admins: true
       allow_force_pushes: false
       allow_deletions: false
