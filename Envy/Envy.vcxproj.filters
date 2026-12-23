@@ -477,6 +477,9 @@
     <ClCompile Include="QuerySearch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="SearchMonitorDiag.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="RegExp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -2013,6 +2016,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="KadOpcodes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SearchMonitorDiag.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="HandshakeRunPolicy.h">

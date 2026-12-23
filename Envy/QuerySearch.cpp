@@ -776,7 +776,11 @@ CQuerySearchPtr CQuerySearch::FromPacket(CPacket* pPacket, const SOCKADDR_IN* pE
 		}
 		else if ( pPacket->m_nProtocol == PROTOCOL_ED2K )
 		{
-			pSearch->m_nProtocol = PROTOCOL_ED2K;	// Display convenience
+			// ED2K packets are not inbound textual queries. Classic servers do
+			// not deliver other users' search terms, and SEARCHRESULTS are hits
+			// rather than CQuerySearch objects. Leave this branch empty so
+			// FromPacket cannot manufacture a monitor query from an ED2K packet.
+			pSearch->m_nProtocol = PROTOCOL_ED2K;
 		}
 	}
 	catch ( CException* pException )
