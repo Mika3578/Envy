@@ -36,7 +36,10 @@
 #include "Downloads.h"
 #include "SharedFile.h"
 #include "TransferFile.h"
+#include "Transfers.h"
 #include "FragmentedFile.h"
+
+#include <optional>
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -78,56 +81,73 @@ CUploadTransferED2K::~CUploadTransferED2K()
 //////////////////////////////////////////////////////////////////////
 // CUploadTransferED2K request
 
-BOOL CUploadTransferED2K::Request(const Hashes::Ed2kHash& oED2K)
+BOOL CUploadTransferED2K::Request(CEDClient& oClient, const Hashes::Ed2kHash& oED2K,
+                                  CUploadTransferED2K* pTransfer)
 {
-	ASSERT( oED2K );
-	BOOL bSame = validAndEqual( m_oED2K, oED2K );
+	ASSERT(oED2K);
+	ASSUME_LOCK(Transfers.m_pSection);
 
-	Cleanup( ! bSame );
-
-	CSingleLock pLock( &Library.m_pSection );
-	BOOL bLocked = pLock.Lock( 1000 );
-
-	if ( CLibraryFile* pFile = ( bLocked ? LibraryMaps.LookupFileByED2K( oED2K, TRUE, TRUE ) : NULL ) )
+	// Snapshot the shared file before touching the live transfer or upload queue.
+	std::optional<CompleteFileRequest> oShared;
+	int nRating = 0;
+	CString sComments;
+	CSingleLock pLock(&Library.m_pSection);
+	const bool bLocked = pLock.Lock(1000) != FALSE;
+	if (bLocked)
 	{
-		// Send comments if necessary
-		if ( m_pClient ) m_pClient->SendCommentsPacket( pFile->m_nRating, pFile->m_sComments );
-
-		RequestComplete( pFile );
-		if ( bLocked )
-			pLock.Unlock();
+		if (const CLibraryFile* pFile = LibraryMaps.LookupFileByED2K(oED2K, TRUE, TRUE))
+		{
+			oShared.emplace(*pFile);
+			nRating = pFile->m_nRating;
+			sComments = pFile->m_sComments;
+		}
+		pLock.Unlock();
 	}
+
+	const bool bKeepUpload = !bLocked && oClient.m_pUploadTransfer &&
+	                         validAndEqual(oClient.m_pUploadTransfer->m_oED2K, oED2K);
+	CDownload* pDownload = oShared || bKeepUpload ? NULL : Downloads.FindByED2K(oED2K, TRUE);
+	const auto nOutcome = Ed2kResolveFileRequestOutcome(bLocked, oShared.has_value(), pDownload != NULL);
+	const auto applyRequest = [&]
+	{
+		// Only a TCP queue request can replace the transfer object. Requests for
+		// parts arrive through the existing transfer and continue to reuse it.
+		if (pTransfer == NULL)
+		{
+			if (oClient.m_pUploadTransfer && validAndUnequal(oClient.m_pUploadTransfer->m_oED2K, oED2K))
+				oClient.DetachUpload();
+
+			if (oClient.m_pUploadTransfer == NULL)
+				oClient.m_pUploadTransfer = new CUploadTransferED2K(&oClient);
+			pTransfer = oClient.m_pUploadTransfer;
+		}
+		if (oShared)
+			oClient.SendCommentsPacket(nRating, sComments);
+		return pTransfer->ApplyRequest(oED2K, oShared ? &*oShared : NULL, pDownload) != FALSE;
+	};
+	return oClient.m_oDeferredUploadRequest.Dispatch(nOutcome, oED2K, GetTickCount(), applyRequest);
+}
+
+BOOL CUploadTransferED2K::ApplyRequest(const Hashes::Ed2kHash& oED2K,
+                                       const CompleteFileRequest* pShared, CDownload* pDownload)
+{
+	Cleanup(!validAndEqual(m_oED2K, oED2K));
+
+	if (pShared)
+		RequestComplete(*pShared);
+	else if (pDownload)
+		RequestPartial(pDownload);
 	else
 	{
-		if ( bLocked )
-			pLock.Unlock();
+		UploadQueues.Dequeue(this);
+		theApp.Message(MSG_ERROR, IDS_UPLOAD_FILENOTFOUND, (LPCTSTR)m_sAddress, (LPCTSTR)oED2K.toUrn());
 
-		if ( CDownload* pDownload = Downloads.FindByED2K( oED2K, TRUE ) )
-		{
-			RequestPartial( pDownload);
-		}
-		else
-		{
-			if (Ed2kResolveFileRequestOutcome(bLocked != FALSE, false, false) ==
-			    Ed2kFileRequestOutcome::DeferredBusy)
-			{
-				// Release the upload request and keep the peer connection
-				// available for a re-ask after the library becomes accessible.
-				Close();
-				return FALSE;
-			}
+		CEDPacket* pReply = CEDPacket::New(ED2K_C2C_FILENOTFOUND);
+		pReply->Write(oED2K);
+		Send(pReply);
 
-			UploadQueues.Dequeue( this );
-
-			theApp.Message( MSG_ERROR, IDS_UPLOAD_FILENOTFOUND, (LPCTSTR)m_sAddress, (LPCTSTR)oED2K.toUrn() );
-
-			CEDPacket* pReply = CEDPacket::New( ED2K_C2C_FILENOTFOUND );
-			pReply->Write( oED2K );
-			Send( pReply );
-
-			Close();
-			return FALSE;
-		}
+		Close();
+		return FALSE;
 	}
 
 	if ( UploadQueues.GetPosition( this, FALSE ) < 0 && ! UploadQueues.Enqueue( this ) )
@@ -349,7 +369,7 @@ BOOL CUploadTransferED2K::OnRequestParts(CEDPacket* pPacket)
 
 	if ( validAndUnequal( oED2K, m_oED2K ) )
 	{
-		if ( ! Request( oED2K ) ) return FALSE;
+		if (!Request(*m_pClient, oED2K, this)) return FALSE;
 	}
 
 	if ( m_nState != upsQueued && m_nState != upsRequest && m_nState != upsUploading )
@@ -953,7 +973,7 @@ BOOL CUploadTransferED2K::OnRequestParts64(CEDPacket* pPacket)
 
 	if ( validAndUnequal( oED2K, m_oED2K ) )
 	{
-		if ( ! Request( oED2K ) ) return FALSE;
+		if (!Request(*m_pClient, oED2K, this)) return FALSE;
 	}
 
 	if ( m_nState != upsQueued && m_nState != upsRequest && m_nState != upsUploading )

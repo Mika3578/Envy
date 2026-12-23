@@ -1233,6 +1233,7 @@ BOOL CEDClient::OnPacket(CEDPacket* pPacket)
 		case ED2K_C2C_QUEUEREQUEST:
 			return OnQueueRequest( pPacket );
 		case ED2K_C2C_QUEUERELEASE:
+			m_oDeferredUploadRequest.Clear();
 			if ( m_pUploadTransfer ) m_pUploadTransfer->OnQueueRelease( pPacket );
 			return TRUE;
 		case ED2K_C2C_REQUESTPARTS:
@@ -2512,13 +2513,7 @@ BOOL CEDClient::OnQueueRequest(CEDPacket* /*pPacket*/)
 		return TRUE;
 		// MESSAGE: File not requested yet
 
-	if ( ( m_pUploadTransfer ) && validAndUnequal( m_pUploadTransfer->m_oED2K, m_oUpED2K ) )
-		DetachUpload();
-
-	if ( m_pUploadTransfer == NULL )
-		m_pUploadTransfer = new CUploadTransferED2K( this );
-
-	m_pUploadTransfer->Request( m_oUpED2K );
+	CUploadTransferED2K::Request(*this, m_oUpED2K);
 
 	return TRUE;
 }
@@ -3699,13 +3694,19 @@ BOOL CEDClient::OnReaskCallbackTcp(CEDPacket* pPacket)
 BOOL CEDClient::OnUdpReask(CEDPacket* pPacket)
 {
 	if ( pPacket->GetRemaining() < Hashes::Ed2kHash::byteCount ) return FALSE;
-	if ( ! m_oUpED2K || m_pUploadTransfer == NULL ) return FALSE;
-
 	Hashes::Ed2kHash oED2K;
-	pPacket->Read( oED2K );
-	if ( validAndUnequal( oED2K, m_oUpED2K ) ) return FALSE;
+	pPacket->Read(oED2K);
+	if (!oED2K)
+		return FALSE;
 
-	return m_pUploadTransfer->OnReask();
+	// A later file request can change m_oUpED2K while the old upload still owns its queue position.
+	const auto sendRank = [&]
+	{
+		return m_pUploadTransfer && validAndEqual(m_pUploadTransfer->m_oED2K, oED2K) &&
+		       m_pUploadTransfer->OnReask();
+	};
+	return m_oDeferredUploadRequest.HandleReask(
+	    oED2K, GetTickCount(), Settings.eDonkey.DequeueTime * 1000u, sendRank);
 }
 
 BOOL CEDClient::OnUdpReaskAck(CEDPacket* pPacket)

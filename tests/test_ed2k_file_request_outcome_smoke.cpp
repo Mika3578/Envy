@@ -9,6 +9,75 @@
 #include "test_framework.h"
 #include "../Envy/Ed2kFileRequestOutcome.h"
 
+namespace
+{
+struct TestUploadHash
+{
+	unsigned int nValue = 0;
+
+	void clear()
+	{
+		nValue = 0;
+	}
+
+	friend bool validAndEqual(TestUploadHash oLeft, TestUploadHash oRight)
+	{
+		return oLeft.nValue != 0 && oLeft.nValue == oRight.nValue;
+	}
+};
+
+bool TestBusyQueueRequestPreservesRank()
+{
+	Ed2kDeferredUploadRequest<TestUploadHash> oRequest;
+	const TestUploadHash oQueued{1};
+	const TestUploadHash oOther{2};
+	int nRank = 7;
+
+	// Both a repeat request and a switch to an unavailable file must leave the
+	// active upload alone. Before the fix, applying the busy request closed it.
+	const auto closeUpload = [&] {
+		nRank = -1;
+		return false;
+	};
+	const auto nBusy = Ed2kResolveFileRequestOutcome(false, false, false);
+	if (oRequest.Dispatch(nBusy, oQueued, 100, closeUpload) ||
+	    oRequest.Dispatch(nBusy, oOther, 101, closeUpload) || nRank != 7)
+		return false;
+
+	int nSentRank = -1;
+	return oRequest.HandleReask(oQueued, 102, 60, [&] {
+		       nSentRank = nRank;
+		       return true;
+	       }) &&
+	       nSentRank == 7;
+}
+
+bool TestDeferredUdpReaskOnlySilencesPendingFile()
+{
+	Ed2kDeferredUploadRequest<TestUploadHash> oRequest;
+	const TestUploadHash oPending{1};
+	const TestUploadHash oUnrelated{2};
+	const auto noRank = [] { return false; };
+	const auto nBusy = Ed2kResolveFileRequestOutcome(false, false, false);
+
+	oRequest.Dispatch(nBusy, oPending, 100, noRank);
+	if (!oRequest.HandleReask(oPending, 101, 60, noRank) ||
+	    oRequest.HandleReask(oUnrelated, 101, 60, noRank) ||
+	    oRequest.HandleReask(oPending, 160, 60, noRank))
+		return false;
+
+	// A confirmed miss after the lock becomes available ends the deferral
+	// and still reaches the normal negative reply path.
+	const auto nMissing = Ed2kResolveFileRequestOutcome(true, false, false);
+	bool bReportedMissing = false;
+	oRequest.Dispatch(nMissing, oPending, 110, [&] {
+		bReportedMissing = true;
+		return false;
+	});
+	return bReportedMissing && !oRequest.HandleReask(oPending, 111, 60, noRank);
+}
+} // namespace
+
 // Shared file with a free Library lock answers normally.
 static bool test_outcome_shared_available_answers()
 {
@@ -38,6 +107,8 @@ static bool test_outcome_genuine_not_found()
 
 void register_ed2k_file_request_outcome_smoke_tests( TestSuite& suite )
 {
+	suite.add_test("ed2k_busy_queue_request_preserves_rank", TestBusyQueueRequestPreservesRank);
+	suite.add_test("ed2k_deferred_udp_reask_only_silences_pending_file", TestDeferredUdpReaskOnlySilencesPendingFile);
 	suite.add_test( "ed2k_file_request_shared_available_answers",
 		test_outcome_shared_available_answers );
 	suite.add_test( "ed2k_file_request_download_answers",

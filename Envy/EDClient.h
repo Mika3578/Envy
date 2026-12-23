@@ -24,6 +24,7 @@
 #include "CryptoProvider.h"
 #include "AICHManager.h"
 #include "Ed2kLowIdCallback.h"
+#include "Ed2kFileRequestOutcome.h"
 
 class CEDPacket;
 class CDownload;
@@ -101,6 +102,7 @@ public:
 	CDownloadTransferED2K*	m_pDownloadTransfer;
 	CUploadTransferED2K*	m_pUploadTransfer;
 	Hashes::Ed2kHash		m_oUpED2K;
+	Ed2kDeferredUploadRequest<Hashes::Ed2kHash> m_oDeferredUploadRequest;
 	bool		m_bCallbackRequested;
 	BOOL		m_bSeeking;
 	BOOL		m_bLogin;

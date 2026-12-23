@@ -91,7 +91,20 @@ protected:
 	void			ClearHashes();
 	void			ClearRequest();
 	BOOL			HashesFromURN(LPCTSTR pszURN);
+	struct CompleteFileRequest
+	{
+		explicit CompleteFileRequest(const CLibraryFile& oFile);
+
+		CEnvyFile m_oFile;
+		CString m_sPath;
+		QWORD m_nBase;
+		QWORD m_nSize;
+		CString m_sTags;
+		BOOL m_bFairUseMedia;
+	};
+
 	BOOL			RequestComplete(const CLibraryFile* pFile);
+	BOOL RequestComplete(const CompleteFileRequest& oRequest);
 	BOOL			RequestPartial(CDownload* pDownload);
 	void			StartSending(int nState);
 	void			AllocateBaseFile();

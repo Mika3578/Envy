@@ -41,7 +41,8 @@ private:
 	Fragments::Queue m_oServed;
 
 public:
-	BOOL			Request(const Hashes::Ed2kHash& oED2K);
+	static BOOL Request(CEDClient& oClient, const Hashes::Ed2kHash& oED2K,
+	                    CUploadTransferED2K* pTransfer = NULL);
 	virtual void	Close(UINT nError = 0);
 	virtual BOOL	OnRun();
 	virtual BOOL	OnConnected();
@@ -55,6 +56,10 @@ public:
 	BOOL	OnRequestParts64(CEDPacket* pPacket);	// 64bit Large file support
 	BOOL	OnStartUpload(CEDPacket* pPacket);
 	BOOL	OnReask();
+
+private:
+	BOOL ApplyRequest(const Hashes::Ed2kHash& oED2K, const CompleteFileRequest* pShared, CDownload* pDownload);
+
 protected:
 	void	Cleanup(BOOL bDequeue = TRUE);
 	void	Send(CEDPacket* pPacket, BOOL bRelease = TRUE);

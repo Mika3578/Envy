@@ -20,6 +20,43 @@ enum class Ed2kFileRequestOutcome : unsigned char
 	NotFound        // Genuinely missing or not uploadable: FILENOTFOUND
 };
 
+// Keep the pending hash separate from the active upload. A UDP re-ask first
+// tries the real queue, then defers a matching busy request without a rank.
+template<typename Hash>
+class Ed2kDeferredUploadRequest
+{
+public:
+	template<typename ApplyRequest>
+	bool Dispatch(Ed2kFileRequestOutcome nOutcome, const Hash& oHash, unsigned int tNow, ApplyRequest apply)
+	{
+		if (nOutcome == Ed2kFileRequestOutcome::DeferredBusy)
+		{
+			m_oHash = oHash;
+			m_tDeferred = tNow;
+			return false;
+		}
+
+		if (validAndEqual(m_oHash, oHash))
+			Clear();
+		return apply();
+	}
+
+	template<typename SendRank>
+	bool HandleReask(const Hash& oHash, unsigned int tNow, unsigned int nTimeout, SendRank sendRank) const
+	{
+		return sendRank() || (validAndEqual(m_oHash, oHash) && tNow - m_tDeferred < nTimeout);
+	}
+
+	void Clear()
+	{
+		m_oHash.clear();
+	}
+
+private:
+	Hash m_oHash;
+	unsigned int m_tDeferred = 0;
+};
+
 // Precedence: a shared file the queues can serve wins over an active
 // download, a download match wins over deferral and a real miss, and
 // contention defers before any negative reply is produced.
