@@ -239,8 +239,8 @@ ENVY_CAPABILITY_MATRIX = {
         "production": ProductionState.IMPLEMENTED.value,
         "harness": HarnessState.EVIDENCE_HOOKS.value,
         "evidence": EvidenceState.UNVERIFIED.value,
-        "advertised": 2,
-        "cite": "ED2K SourceEx v1/v2 C2C (IPv4-only wire)",
+        "advertised": 3,
+        "cite": "ED2K SourceEx SX1 version 3 hybrid HighIDs (IPv4-only wire)",
         "issue": 87,
     },
     "large_files": {

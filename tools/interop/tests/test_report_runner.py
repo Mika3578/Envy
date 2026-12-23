@@ -16,6 +16,7 @@ if str(_INTEROP_ROOT) not in sys.path:
 
 from envy_interop.config import ConfigError, HarnessConfig
 from envy_interop.constants import (
+    ENVY_ADVERTISED,
     ENVY_CAPABILITY_MATRIX,
     ENVY_IMPLEMENTED,
     ENVY_KNOWN_ADVERTISE_DEBT,
@@ -67,6 +68,12 @@ class CapabilityTruthTests(unittest.TestCase):
         row = ENVY_CAPABILITY_MATRIX["compression_send"]
         self.assertEqual(row["production"], ProductionState.IMPLEMENTED.value)
         self.assertEqual(row["harness"], HarnessState.EVIDENCE_HOOKS.value)
+        self.assertEqual(row["evidence"], EvidenceState.UNVERIFIED.value)
+
+    def test_source_exchange_matrix_matches_hello(self) -> None:
+        row = ENVY_CAPABILITY_MATRIX["source_exchange"]
+        self.assertEqual(row["advertised"], ENVY_ADVERTISED["source_exchange"])
+        self.assertEqual(row["advertised"], 3)
         self.assertEqual(row["evidence"], EvidenceState.UNVERIFIED.value)
 
     def test_buddy_not_marked_implemented(self) -> None:
