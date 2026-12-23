@@ -23,6 +23,7 @@
 #include "EDClients.h"
 #include "EDPacket.h"
 #include "Ed2kFileRequestOutcome.h"
+#include "Ed2kHashsetPolicy.h"
 #include "Kademlia.h"
 #include "EDSourcePacketValidate.h"
 #include "PacketLengthValidate.h"
@@ -2247,11 +2248,12 @@ BOOL CEDClient::OnFileStatusRequest(CEDPacket* pPacket)
 	pPacket->Read( m_oUpED2K );
 	pReply->Write( m_oUpED2K );
 
-	BOOL bOk = FALSE;
-
+	bool bLibraryLocked = false;
+	bool bSharedAvailable = false;
 	{
 		CSingleLock pLock( &Library.m_pSection, FALSE );
-		if ( SafeLock( pLock ) )
+		bLibraryLocked = SafeLock(pLock) != FALSE;
+		if (bLibraryLocked)
 		{
 			if ( CLibraryFile* pFile = LibraryMaps.LookupFileByED2K( m_oUpED2K, TRUE, TRUE ) )
 			{
@@ -2262,38 +2264,56 @@ BOOL CEDClient::OnFileStatusRequest(CEDPacket* pPacket)
 				if ( ! CEDPacket::IsLowID( m_nClientID ) )
 					pFile->AddAlternateSource( GetSourceURL() );
 
-				bOk = TRUE;
+				bSharedAvailable = true;
 			}
 		}
 	}
 
-	if ( ! bOk )
+	CDownload* pDownload = bSharedAvailable ? NULL : Downloads.FindByED2K(m_oUpED2K, TRUE);
+
+	switch (Ed2kResolveFileRequestOutcome(bLibraryLocked, bSharedAvailable, pDownload != NULL))
 	{
-		if ( CDownload* pDownload = Downloads.FindByED2K( m_oUpED2K, TRUE ) )
-		{
-			WritePartStatus( pReply, pDownload );
-			m_nUpSize = pDownload->m_nSize;
+	case Ed2kFileRequestOutcome::AnswerShared:
+		Send(pReply);
+		return TRUE;
 
-			if ( ! pDownload->IsMoving() && ! pDownload->IsCompleted() )
-				pDownload->AddSourceED2K( m_nClientID, htons( m_pHost.sin_port ), m_pServer.sin_addr.S_un.S_addr, htons( m_pServer.sin_port ), m_oGUID );
+	case Ed2kFileRequestOutcome::AnswerDownload:
+		WritePartStatus(pReply, pDownload);
+		m_nUpSize = pDownload->m_nSize;
 
-			bOk = TRUE;
-		}
+		if (!pDownload->IsMoving() && !pDownload->IsCompleted())
+			pDownload->AddSourceED2K(m_nClientID, htons(m_pHost.sin_port), m_pServer.sin_addr.S_un.S_addr, htons(m_pServer.sin_port), m_oGUID);
+
+		Send(pReply);
+		return TRUE;
+
+	case Ed2kFileRequestOutcome::DeferredBusy:
+		pReply->Release();
+		NoteLibraryBusyFileRequest(m_sAddress);
+		return TRUE;
+
+	case Ed2kFileRequestOutcome::NotFound:
+	default:
+		break;
 	}
 
-	if ( ! bOk )
-	{
-		pReply->m_nType = ED2K_C2C_FILENOTFOUND;
-		theApp.Message( MSG_ERROR, IDS_UPLOAD_FILENOTFOUND, (LPCTSTR)m_sAddress, (LPCTSTR)m_oUpED2K.toUrn() );
-		m_oUpED2K.clear();
-	}
-
+	pReply->m_nType = ED2K_C2C_FILENOTFOUND;
+	theApp.Message(MSG_ERROR, IDS_UPLOAD_FILENOTFOUND, (LPCTSTR)m_sAddress, (LPCTSTR)m_oUpED2K.toUrn());
+	m_oUpED2K.clear();
 	Send( pReply );
 	return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////
 // CEDClient hash set request
+
+static const CED2K* UsableHashset(const CED2K* pHashset, QWORD nSize)
+{
+	return pHashset && pHashset->IsAvailable() &&
+	               Ed2kHashsetCanAnswer(nSize, pHashset->GetBlockCount())
+	           ? pHashset
+	           : NULL;
+}
 
 BOOL CEDClient::OnHashsetRequest(CEDPacket* pPacket)
 {
@@ -2306,19 +2326,23 @@ BOOL CEDClient::OnHashsetRequest(CEDPacket* pPacket)
 	Hashes::Ed2kHash oHash;
 	pPacket->Read( oHash );
 
+	CAutoPtr<CED2K> pLibraryHashset;
 	const CED2K* pHashset = NULL;
-	BOOL bDelete = FALSE;
 	CString strName;
 
+	bool bLibraryLocked = false;
+	bool bFileFound = false;
 	{
 		CSingleLock pLock( &Library.m_pSection, FALSE );
-		if ( SafeLock( pLock ) )
+		bLibraryLocked = SafeLock(pLock) != FALSE;
+		if (bLibraryLocked)
 		{
 			if ( CLibraryFile* pFile = LibraryMaps.LookupFileByED2K( oHash, TRUE, TRUE ) )
 			{
-				strName		= pFile->m_sName;
-				pHashset	= pFile->GetED2K();
-				bDelete		= TRUE;
+				bFileFound = true;
+				pLibraryHashset.Attach(pFile->GetED2K());
+				pHashset = UsableHashset(pLibraryHashset, pFile->GetSize());
+				strName = pFile->m_sName;
 			}
 		}
 	}
@@ -2327,10 +2351,22 @@ BOOL CEDClient::OnHashsetRequest(CEDPacket* pPacket)
 	{
 		if ( const CDownload* pDownload = Downloads.FindByED2K( oHash, TRUE ) )
 		{
-			pHashset = pDownload->GetHashset();
+			bFileFound = true;
+			pHashset = UsableHashset(pDownload->GetHashset(), pDownload->m_nSize);
 			strName = pDownload->m_sName;
 		}
 	}
+
+	const Ed2kHashsetRequestOutcome nOutcome = Ed2kResolveHashsetRequestOutcome(
+	    bLibraryLocked, bFileFound, pHashset != NULL);
+
+	if (nOutcome == Ed2kHashsetRequestOutcome::DeferredBusy)
+	{
+		NoteLibraryBusyFileRequest(m_sAddress);
+		return TRUE;
+	}
+	if (nOutcome == Ed2kHashsetRequestOutcome::MetadataUnavailable)
+		return TRUE;
 
 	if ( pHashset != NULL )
 	{
@@ -2341,7 +2377,6 @@ BOOL CEDClient::OnHashsetRequest(CEDPacket* pPacket)
 		pReply->WriteShortLE( (WORD)nBlocks );
 		// ToDo: make this nicer
 		pReply->Write( pHashset->GetRawPtr(), Hashes::Ed2kHash::byteCount * nBlocks );
-		if ( bDelete ) delete pHashset;
 		Send( pReply );
 
 		theApp.Message( MSG_INFO, IDS_ED2K_CLIENT_SENT_HASHSET, (LPCTSTR)strName, (LPCTSTR)m_sAddress );
@@ -2374,23 +2409,31 @@ BOOL CEDClient::OnHashsetRequest2(CEDPacket* pPacket)
 	BYTE nOptions = 0;
 	if ( pPacket->GetRemaining() >= 1 )
 		nOptions = pPacket->ReadByte();
+	const bool bEd2kHashsetRequested = (nOptions & 0x01) != 0;
 
+	CAutoPtr<CED2K> pLibraryHashset;
 	const CED2K* pHashset = NULL;
-	BOOL bDelete = FALSE;
 	CString strName;
 
+	bool bLibraryLocked = false;
+	bool bFileFound = false;
 	{
 		CSingleLock pLock( &Library.m_pSection, FALSE );
-		if ( SafeLock( pLock ) )
+		bLibraryLocked = SafeLock(pLock) != FALSE;
+		if (bLibraryLocked)
 		{
 			if ( CLibraryFile* pFile = LibraryMaps.LookupFileByED2K( oFileID.GetHash(), TRUE, TRUE ) )
 			{
-				// Verify file size matches
-				if ( pFile->m_nSize == oFileID.GetSize() )
+				// The file identifier and hashset cover the range advertised to peers.
+				const QWORD nSharedSize = pFile->GetSize();
+				if (nSharedSize == oFileID.GetSize())
 				{
-					strName		= pFile->m_sName;
-					pHashset	= pFile->GetED2K();
-					bDelete		= TRUE;
+					bFileFound = true;
+					pLibraryHashset.Attach(pFile->GetED2K());
+					pHashset = pLibraryHashset;
+					if (bEd2kHashsetRequested)
+						pHashset = UsableHashset(pHashset, nSharedSize);
+					strName = pFile->m_sName;
 				}
 			}
 		}
@@ -2403,11 +2446,27 @@ BOOL CEDClient::OnHashsetRequest2(CEDPacket* pPacket)
 			// Verify file size matches
 			if ( pDownload->m_nSize == oFileID.GetSize() )
 			{
+				bFileFound = true;
 				pHashset = pDownload->GetHashset();
+				if (bEd2kHashsetRequested)
+					pHashset = UsableHashset(pHashset, pDownload->m_nSize);
 				strName = pDownload->m_sName;
 			}
 		}
 	}
+
+	const Ed2kHashsetRequestOutcome nOutcome = Ed2kResolveHashsetRequestOutcome(
+	    bLibraryLocked, bFileFound, pHashset != NULL);
+
+	if (nOutcome == Ed2kHashsetRequestOutcome::DeferredBusy)
+	{
+		NoteLibraryBusyFileRequest(m_sAddress);
+		return TRUE;
+	}
+	// Only the ED2K option writes a part hashset. Keep the existing reply
+	// behavior for requests without that option.
+	if (bEd2kHashsetRequested && nOutcome == Ed2kHashsetRequestOutcome::MetadataUnavailable)
+		return TRUE;
 
 	if ( pHashset != NULL )
 	{
@@ -2420,7 +2479,7 @@ BOOL CEDClient::OnHashsetRequest2(CEDPacket* pPacket)
 		pReply->WriteByte( nOptions );
 
 		// Write hashset if requested
-		if ( nOptions & 0x01 ) // Hashset requested
+		if (bEd2kHashsetRequested)
 		{
 			int nBlocks = pHashset->GetBlockCount();
 			if ( nBlocks <= 1 ) nBlocks = 0;
@@ -2429,7 +2488,6 @@ BOOL CEDClient::OnHashsetRequest2(CEDPacket* pPacket)
 				pReply->Write( pHashset->GetRawPtr(), Hashes::Ed2kHash::byteCount * nBlocks );
 		}
 
-		if ( bDelete ) delete pHashset;
 		Send( pReply );
 
 		theApp.Message( MSG_INFO, IDS_ED2K_CLIENT_SENT_HASHSET, (LPCTSTR)strName, (LPCTSTR)m_sAddress );

@@ -61,6 +61,14 @@ constexpr bool Ed2kPartHashsetComplete(std::uint64_t nSize, std::uint64_t nCount
 	return Ed2kSizeNeedsPartHashset(nSize) ? nCount == Ed2kExpectedPartHashCount(nSize) : nCount != 0;
 }
 
+// HASHSETANSWER and HASHSETANSWER2 carry a 16-bit part count. A saved
+// root-only hashset for a multipart file cannot be sent as an empty list.
+constexpr bool Ed2kHashsetCanAnswer(std::uint64_t nSize, std::uint64_t nCount) noexcept
+{
+	return nSize != 0 && nSize != kEd2kHashsetSizeUnknown &&
+	       nCount <= UINT16_MAX && nCount == Ed2kExpectedPartHashCount(nSize);
+}
+
 // True when a hashset payload of nBytes has the exact size of a complete
 // hashset for a file of this size. Sizes that need no part hashset accept
 // any payload, as before (an empty one installs the root alone).

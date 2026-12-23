@@ -1,7 +1,7 @@
 //
 // Ed2kFileRequestOutcome.h
 //
-// Decision policy for ED2K FILEREQUEST replies.
+// Decision policy for ED2K FILEREQUEST, FILESTATUS and HASHSET replies.
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // This file is part of Envy (getenvy.com) (C) 2016-2026
@@ -14,8 +14,8 @@
 // busy case defers by silence instead of reporting a missing file.
 enum class Ed2kFileRequestOutcome : unsigned char
 {
-	AnswerShared,   // Shared and uploadable: FILEREQANSWER + comments
-	AnswerDownload, // Active download source: FILEREQANSWER with its name
+	AnswerShared,   // Shared file answered from the Library
+	AnswerDownload, // Active download answered from transfer state
 	DeferredBusy,   // Library lock unavailable: no reply, peer re-asks
 	NotFound        // Genuinely missing or not uploadable: FILENOTFOUND
 };
@@ -72,4 +72,26 @@ inline Ed2kFileRequestOutcome Ed2kResolveFileRequestOutcome(
 	if (!bLibraryLockHeld)
 		return Ed2kFileRequestOutcome::DeferredBusy;
 	return Ed2kFileRequestOutcome::NotFound;
+}
+
+enum class Ed2kHashsetRequestOutcome : unsigned char
+{
+	Answer,
+	DeferredBusy,
+	MetadataUnavailable,
+	NotFound
+};
+
+inline Ed2kHashsetRequestOutcome Ed2kResolveHashsetRequestOutcome(
+    bool bLibraryLockHeld,
+    bool bFileFound,
+    bool bHashsetAvailable)
+{
+	if (bFileFound && bHashsetAvailable)
+		return Ed2kHashsetRequestOutcome::Answer;
+	if (!bLibraryLockHeld)
+		return Ed2kHashsetRequestOutcome::DeferredBusy;
+	if (bFileFound)
+		return Ed2kHashsetRequestOutcome::MetadataUnavailable;
+	return Ed2kHashsetRequestOutcome::NotFound;
 }
