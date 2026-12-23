@@ -35,6 +35,8 @@ class CUploadTransferED2K;
 
 class CEDClient : public CTransfer
 {
+	friend class CUploadTransferED2K;
+
 public:
 	CEDClient();
 protected:
