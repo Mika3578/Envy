@@ -47,6 +47,7 @@ public:
 	Hashes::Guid m_oGUID;
 	SOCKADDR_IN	m_pServer;
 	DWORD		m_nClientID;
+	bool		m_bLowId;                   // Retained after Hello for callback and peer lookup
 	WORD		m_nUDP;
 
 	CString		m_sNick;

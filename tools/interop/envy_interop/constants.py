@@ -141,7 +141,7 @@ ENVY_ADVERTISED = {
     "udp": 2,
     "compression": 1,
     "secureident": 0,
-    "source_exchange": 2,
+    "source_exchange": 3,
     "extended_request": 2,
     "comments": 1,
     "preview": 1,

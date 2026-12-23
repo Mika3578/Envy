@@ -1535,12 +1535,15 @@ void CKademlia::DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCan
 	if (pDownload->IsCompleted() || pDownload->IsMoving())
 		return;
 
+	// Kad SEARCH_RES HighID sources are already typed HighID. After the
+	// host-order to s_addr swap, an address ending in .0 matches IsLowID.
 	pDownload->AddSourceED2K(
 	    params.nClientID,
 	    params.nClientPort,
 	    params.nServerIP,
 	    params.nServerPort,
-	    oGUID);
+	    oGUID,
+	    TRUE);
 }
 
 void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket,
