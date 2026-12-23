@@ -443,31 +443,45 @@ void CUploadTransfer::ClearRequest()
 	ClearHeaders();
 }
 
+CUploadTransfer::CompleteFileRequest::CompleteFileRequest(const CLibraryFile& oFile)
+    : m_oFile(oFile)
+    , m_sPath(oFile.GetPath())
+    , m_nBase(oFile.GetBase())
+    , m_nSize(oFile.GetSize())
+    , m_sTags(oFile.m_sShareTags)
+    , m_bFairUseMedia(oFile.IsSchemaURI(CSchema::uriAudio) || oFile.IsSchemaURI(CSchema::uriVideo))
+{
+}
+
 BOOL CUploadTransfer::RequestComplete(const CLibraryFile* pFile)
 {
-	ASSERT( pFile != NULL );
+	ASSERT(pFile != NULL);
+	return RequestComplete(CompleteFileRequest(*pFile));
+}
+
+BOOL CUploadTransfer::RequestComplete(const CompleteFileRequest& oRequest)
+{
+	const CEnvyFile& oFile = oRequest.m_oFile;
 
 	// Check all hashes except m_oBTH
-	if ( validAndUnequal( m_oSHA1, pFile->m_oSHA1 ) ) return FALSE;
-	if ( validAndUnequal( m_oTiger, pFile->m_oTiger ) ) return FALSE;
-	if ( validAndUnequal( m_oED2K, pFile->m_oED2K ) ) return FALSE;
-//	if ( validAndUnequal( m_oBTH, pFile->m_oBTH ) ) return FALSE;
-	if ( validAndUnequal( m_oMD5, pFile->m_oMD5 ) ) return FALSE;
+	if (validAndUnequal(m_oSHA1, oFile.m_oSHA1)) return FALSE;
+	if (validAndUnequal(m_oTiger, oFile.m_oTiger)) return FALSE;
+	if (validAndUnequal(m_oED2K, oFile.m_oED2K)) return FALSE;
+	if (validAndUnequal(m_oMD5, oFile.m_oMD5)) return FALSE;
 
-	m_sName	= pFile->m_sName;
-	m_sPath	= pFile->GetPath();
-	m_nFileBase	= pFile->GetBase();
-	m_nSize	= pFile->GetSize();
-	m_sFileTags	= pFile->m_sShareTags;
+	m_sName = oFile.m_sName;
+	m_sPath = oRequest.m_sPath;
+	m_nFileBase = oRequest.m_nBase;
+	m_nSize = oRequest.m_nSize;
+	m_sFileTags = oRequest.m_sTags;
 	m_bFilePartial = FALSE;
-	m_bFairUseMedia = pFile->IsSchemaURI(CSchema::uriAudio) ||
-	                  pFile->IsSchemaURI(CSchema::uriVideo);
+	m_bFairUseMedia = oRequest.m_bFairUseMedia;
 
-	m_oSHA1 = pFile->m_oSHA1;
-	m_oTiger = pFile->m_oTiger;
-	m_oED2K = pFile->m_oED2K;
-	m_oBTH = pFile->m_oBTH;
-	m_oMD5 = pFile->m_oMD5;
+	m_oSHA1 = oFile.m_oSHA1;
+	m_oTiger = oFile.m_oTiger;
+	m_oED2K = oFile.m_oED2K;
+	m_oBTH = oFile.m_oBTH;
+	m_oMD5 = oFile.m_oMD5;
 
 	return TRUE;
 }

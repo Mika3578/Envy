@@ -2099,6 +2099,9 @@
     <ClInclude Include="Ed2kLockOrder.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Ed2kFileRequestOutcome.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="KadPublishWire.h">
       <Filter>Header Files</Filter>
     </ClInclude>
