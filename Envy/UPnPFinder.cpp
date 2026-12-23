@@ -468,8 +468,12 @@ HRESULT CUPnPFinder::MapPort(const ServicePointer& service)
 		m_sLocalIP = GetLocalRoutableIP( service );
 		if ( ! m_sLocalIP.IsEmpty() )
 		{
-			DeleteExistingPortMappings( service );
-			CreatePortMappings( service );
+			const WORD nPort = Network.GetListenPort();
+			if ( nPort )
+			{
+				DeleteExistingPortMappings( service );
+				CreatePortMappings( service, nPort );
+			}
 		//	Network.m_bUPnPDeviceConnected = TRI_TRUE;
 		}
 	}
@@ -592,9 +596,8 @@ CString CUPnPFinder::GetLocalRoutableIP(ServicePointer pService)
 }
 
 // Walks through all port mappings and searches for "Envy" string.
-// Deletes when it has the same IP as local, otherwise quits and sets
-// m_bPortIsFree to false after 10 attempts to use a random port;
-// this member will be used to determine if we have to create new port maps.
+// Delete mappings owned by this host. A mapping owned by another host
+// can block the current listener port, which cannot change here.
 void CUPnPFinder::DeleteExistingPortMappings(ServicePointer pService)
 {
 	// Port mappings are numbered starting from 0 without gaps between;
@@ -605,7 +608,8 @@ void CUPnPFinder::DeleteExistingPortMappings(ServicePointer pService)
 		return;
 
 	HRESULT hr = S_OK;
-	int nAttempts = 10;
+	CString strListenPort;
+	strListenPort.Format( L"|VT_UI2=%hu", Network.GetListenPort() );
 
 	// ICS returns computer name instead of IP, thus we need to compare not IPs
 	CString strComputerName;
@@ -668,25 +672,11 @@ void CUPnPFinder::DeleteExistingPortMappings(ServicePointer pService)
 					else
 						theApp.Message( MSG_DEBUG, L"Old port mapping deleted: %s", (LPCTSTR)strPort + strProtocol );
 				}
-				else	// Different IP found in the port mapping entry
+				else if ( strPort == strListenPort )
 				{
-					theApp.Message( MSG_DEBUG, L"Port %s is used by %s, trying random port.",
-							(LPCTSTR)oTokens[ 1 ], (LPCTSTR)oTokens[ 4 ] );
-					CString str;
-					str.Format( L"%hu", Settings.Connection.InPort );
-					if ( _tcsstr( strPort, str ) != NULL )	// Ports are equal
-					{
-						Settings.Connection.InPort = Network.RandomPort();
-						// Start from the beginning
-						nEntry = 0;
-						hrDel = hr = S_OK;
-						// Cancel after the defined number of attempts
-						if ( ! ( nAttempts-- ) )
-						{
-							m_bPortIsFree = false;
-							break;
-						}
-					}
+					m_bPortIsFree = false;
+					theApp.Message( MSG_DEBUG, L"UPnP listener port %s already maps to %s.",
+						(LPCTSTR)oTokens[ 1 ], (LPCTSTR)oTokens[ 4 ] );
 				}
 			}
 		}
@@ -707,19 +697,16 @@ void CUPnPFinder::DeleteExistingPortMappings(ServicePointer pService)
 }
 
 // Creates TCP and UDP port mappings
-void CUPnPFinder::CreatePortMappings(ServicePointer pService)
+void CUPnPFinder::CreatePortMappings(ServicePointer pService, WORD nPort)
 {
-	if ( m_sLocalIP.IsEmpty() || ! m_bPortIsFree )
+	if ( m_sLocalIP.IsEmpty() || ! m_bPortIsFree || Network.GetListenPort() != nPort )
 		return;
 
 	CString strPort, strInArgs, strResult;
 
 	LPCTSTR szFormatString = L"|VT_BSTR=|VT_UI2=%s|VT_BSTR=%s|VT_UI2=%s|VT_BSTR=%s|VT_BOOL=True|VT_BSTR=%s at %s:%s|VT_UI4=0|";
 
-	if ( Settings.Connection.InPort == 0 )	// Random port
-		Settings.Connection.InPort = Network.RandomPort();
-
-	strPort.Format( L"%hu", Settings.Connection.InPort );
+	strPort.Format( L"%hu", nPort );
 
 	// First map UDP if some buggy router overwrites TCP on top
 	strInArgs.Format( szFormatString, strPort, L"UDP", strPort, m_sLocalIP, CLIENT_NAME L" UDP", m_sLocalIP, strPort );
@@ -732,15 +719,9 @@ void CUPnPFinder::CreatePortMappings(ServicePointer pService)
 	if ( FAILED( hr ) )
 		return (void)UPnPMessage( hr );
 
-	// Leave the message loop, since events may take more time.
-	// Assuming that the user doesn't use several devices
+	// Publish before allowing the network thread to begin another discovery.
+	Network.OnMapSuccess( nPort );
 	m_bAsyncFindRunning = false;
-
-	// Obsolete for reference & deletion
-	//Network.m_bUPnPPortsForwarded = TRI_TRUE;
-	//theApp.Message( MSG_INFO, L"Ports successfully forwarded using UPnP service." );
-
-	Network.OnMapSuccess();
 }
 
 // Invoke the action for the selected service.

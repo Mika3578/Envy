@@ -259,7 +259,7 @@ bool CMiniUPnP::IsAsyncFindRunning()
 	return IsThreadAlive();
 }
 
-bool CMiniUPnP::MapAndVerifyProtocol( LPCSTR pszProtocol, WORD nPort, char* pszInternalIP, int& nCommandResult )
+bool CMiniUPnP::MapAndVerifyProtocol( LPCSTR pszProtocol, WORD nPort, const char* pszInternalIP, int& nCommandResult )
 {
 	CStringA sPort;
 	sPort.Format( "%u", nPort );
@@ -281,10 +281,11 @@ bool CMiniUPnP::MapAndVerifyProtocol( LPCSTR pszProtocol, WORD nPort, char* pszI
 		return false;
 	}
 
+	char sRealClient[ 16 ] = {};
 	char sRealPort[ 6 ] = {};
 	nCommandResult = UPNP_GetSpecificPortMappingEntry(
 		m_sControlURL, m_sServiceType, sPort, pszProtocol, nullptr,
-		pszInternalIP, sRealPort, nullptr, nullptr, nullptr );
+		sRealClient, sRealPort, nullptr, nullptr, nullptr );
 	if ( nCommandResult != UPNPCOMMAND_SUCCESS )
 	{
 		theApp.Message( MSG_DEBUG,
@@ -293,7 +294,10 @@ bool CMiniUPnP::MapAndVerifyProtocol( LPCSTR pszProtocol, WORD nPort, char* pszI
 		return false;
 	}
 
-	const WORD nMapped = static_cast< WORD >( atoi( sRealPort ) );
+	if ( strcmp( sRealClient, pszInternalIP ) != 0 || atoi( sRealPort ) != nPort )
+		return false;
+
+	const WORD nMapped = nPort;
 	if ( _stricmp( pszProtocol, "UDP" ) == 0 )
 		m_nExternalUDPPort = nMapped;
 	else
@@ -303,7 +307,7 @@ bool CMiniUPnP::MapAndVerifyProtocol( LPCSTR pszProtocol, WORD nPort, char* pszI
 	return true;
 }
 
-bool CMiniUPnP::TryMapPortPair( WORD nPort, char* pszInternalIP, bool bRandomPort, int& nCommandResult )
+bool CMiniUPnP::TryMapPortPair( WORD nPort, const char* pszInternalIP, int& nCommandResult )
 {
 	if ( ! MapAndVerifyProtocol( "TCP", nPort, pszInternalIP, nCommandResult ) )
 		return false;
@@ -323,44 +327,27 @@ bool CMiniUPnP::TryMapPortPair( WORD nPort, char* pszInternalIP, bool bRandomPor
 		return false;
 	}
 
-	Network.AcquireLocalAddress( (LPCTSTR)CA2T( m_sExternalAddress ), nPort );
-	Settings.Connection.InPort = nPort;
-	Settings.Connection.RandomPort = bRandomPort;
 	return true;
 }
 
-static void MiniUPnPAdvanceMappingRetryPort( WORD& nPort, bool& bRandomPort )
+bool CMiniUPnP::TryMapWithPortRetries( WORD nPort, const char* pszInternalIP, int& nCommandResult )
 {
-	if ( ! bRandomPort && ( nPort < 1024 || nPort >= 65535 ) )
-		bRandomPort = true;
-
-	if ( ! bRandomPort )
-		nPort++;
-	else
-		nPort = Network.RandomPort();
-}
-
-bool CMiniUPnP::TryMapWithPortRetries( char* pszInternalIP, int& nCommandResult )
-{
-	WORD nPort = static_cast< WORD >( Settings.Connection.InPort );
-	bool bRandomPort = Settings.Connection.RandomPort != FALSE;
-
-	if ( nPort == 0 )
-		nPort = Network.RandomPort();
-
 	for ( int i = 0; i < 5 && IsThreadEnabled(); ++i )
 	{
-		if ( TryMapPortPair( nPort, pszInternalIP, bRandomPort, nCommandResult ) )
+		if ( TryMapPortPair( nPort, pszInternalIP, nCommandResult ) )
 			return true;
 
 		Sleep( 200 );
-		MiniUPnPAdvanceMappingRetryPort( nPort, bRandomPort );
 	}
 	return false;
 }
 
 void CMiniUPnP::OnRun()
 {
+	const WORD nPort = Network.GetListenPort();
+	if ( ! nPort )
+		return;
+
 	BOOL bSuccess = FALSE;
 	int error = 0;
 	// -1 means discovery returned no device list, so no later MiniUPnPc op ran.
@@ -584,7 +571,7 @@ void CMiniUPnP::OnRun()
 		m_sExternalAddress.ReleaseBuffer();
 		if ( result == UPNPCOMMAND_SUCCESS && ! m_sExternalAddress.IsEmpty() )
 		{
-			if ( TryMapWithPortRetries( internalIPAddress, result ) )
+			if ( TryMapWithPortRetries( nPort, internalIPAddress, result ) )
 				bSuccess = TRUE;
 		}
 		else
@@ -614,11 +601,14 @@ void CMiniUPnP::OnRun()
 		}
 	}
 
+	if ( ! IsThreadEnabled() || Network.GetListenPort() != nPort )
+		return;
+
 	if ( bSuccess )
-		Network.OnMapSuccess();
+		Network.OnMapSuccess( nPort, (LPCTSTR)CA2T( m_sExternalAddress ) );
 	else
 	{
-		if ( IsThreadEnabled() && result != -1 && ! MiniUPnPIgdResultMeansNoUsableIgd( result ) )
+		if ( result != -1 && ! MiniUPnPIgdResultMeansNoUsableIgd( result ) )
 			theApp.Message( MSG_ERROR, L"UPnP MiniUPnPc backend failed after discovery (last command result %d).", result );
 		Network.OnMapFailed();
 	}

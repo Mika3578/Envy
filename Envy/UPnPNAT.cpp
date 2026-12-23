@@ -97,6 +97,10 @@ bool CUPnPNAT::IsAsyncFindRunning()
 
 void CUPnPNAT::OnRun()
 {
+	const WORD nPort = Network.GetListenPort();
+	if ( ! nPort )
+		return;
+
 	BOOL bSuccess = FALSE;
 
 	CComPtr< IUPnPNAT > pNat;
@@ -130,12 +134,6 @@ void CUPnPNAT::OnRun()
 				IP_ADAPTER_INFO& pInfo = *(PIP_ADAPTER_INFO)pAdapterInfo.get();
 				CString strLocalIP( (LPCSTR)( pInfo.IpAddressList.IpAddress.String ) );
 
-				WORD nPort = (WORD)Settings.Connection.InPort;
-				bool bRandomPort = Settings.Connection.RandomPort;
-
-				if ( nPort == 0 ) // random port
-					nPort = Network.RandomPort();
-
 				// Try to map both ports
 				CString strInfo;
 				for ( int i = 0; i < 5 && IsThreadEnabled(); ++i )
@@ -155,21 +153,11 @@ void CUPnPNAT::OnRun()
 								( m_nExternalTCPPort == m_nExternalUDPPort ) &&
 								( m_nExternalTCPPort == nPort );
 					if ( bSuccess )
-					{
-						Network.AcquireLocalAddress( m_sExternalAddress, nPort );
-
-						Settings.Connection.InPort = nPort;
-						Settings.Connection.RandomPort = bRandomPort;
 						break;
-					}
 
 					DeletePorts();
 
 					Sleep( 200 );
-
-					// Change port to random
-					nPort = Network.RandomPort();
-					bRandomPort = true;
 				}
 			}
 			else
@@ -181,8 +169,11 @@ void CUPnPNAT::OnRun()
 	else
 		theApp.Message( MSG_DEBUG, L"UPnP failed to connect to UPnPNAT subsystem, error %d.", hr );
 
+	if ( ! IsThreadEnabled() || Network.GetListenPort() != nPort )
+		return;
+
 	if ( bSuccess )
-		Network.OnMapSuccess();
+		Network.OnMapSuccess( nPort, m_sExternalAddress );
 	else
 		Network.OnMapFailed();
 }
@@ -203,6 +194,11 @@ WORD CUPnPNAT::MapPort(IStaticPortMappingCollection* pCollection, LPCWSTR szLoca
 			return 0;
 	}
 
+	CComBSTR bstrInternalClient;
+	if ( FAILED( pMapping->get_InternalClient( &bstrInternalClient ) ) ||
+		 CString( bstrInternalClient ).CompareNoCase( szLocalIP ) != 0 )
+		return 0;
+
 	CComBSTR bstrAddress;
 	hr = pMapping->get_ExternalIPAddress( &bstrAddress );
 	m_sExternalAddress = bstrAddress;
@@ -217,7 +213,7 @@ WORD CUPnPNAT::MapPort(IStaticPortMappingCollection* pCollection, LPCWSTR szLoca
 	{
 		hr = pMapping->EditInternalPort( nPort );
 		if ( FAILED( hr ) )
-			return (WORD)nExternalPort;
+			return 0;
 	}
 
 	// Checking enable state
@@ -227,7 +223,7 @@ WORD CUPnPNAT::MapPort(IStaticPortMappingCollection* pCollection, LPCWSTR szLoca
 	{
 		hr = pMapping->Enable( VARIANT_TRUE );
 		if ( FAILED( hr ) )
-			return (WORD)nExternalPort;
+			return 0;
 	}
 
 	return (WORD)nExternalPort;

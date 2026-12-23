@@ -130,7 +130,7 @@ BOOL CDatagrams::Listen()
 
 	SOCKADDR_IN saHost = {};
 
-	if ( Network.Resolve( Settings.Connection.InHost, Settings.Connection.InPort, &saHost ) )
+	if ( Network.Resolve( Settings.Connection.InHost, 0, &saHost ) )
 	{
 		// Inbound resolved
 		if ( ! Settings.Connection.InBind )
@@ -138,7 +138,7 @@ BOOL CDatagrams::Listen()
 		else	// Set the exclusive address option
 			VERIFY( setsockopt( m_hSocket[ 0 ], SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*)&bExclusive, sizeof( bExclusive ) ) == 0 );
 	}
-	else if ( Network.Resolve( Settings.Connection.OutHost, Settings.Connection.InPort, &saHost ) )
+	else if ( Network.Resolve( Settings.Connection.OutHost, 0, &saHost ) )
 	{
 		// Outbound resolved
 	}
@@ -151,6 +151,9 @@ BOOL CDatagrams::Listen()
 		else	// Set the exclusive address option
 			VERIFY( setsockopt( m_hSocket[ 0 ], SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*)&bExclusive, sizeof( bExclusive ) ) == 0 );
 	}
+
+	// The TCP listener and UPnP use this same session port.
+	saHost.sin_port = Network.m_pHost.sin_port;
 
 	// First attempt to bind socket
 	if ( bind( m_hSocket[ 0 ], (SOCKADDR*)&saHost, sizeof( saHost ) ) != 0 )
