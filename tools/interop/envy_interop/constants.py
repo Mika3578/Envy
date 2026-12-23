@@ -240,7 +240,7 @@ ENVY_CAPABILITY_MATRIX = {
         "harness": HarnessState.EVIDENCE_HOOKS.value,
         "evidence": EvidenceState.UNVERIFIED.value,
         "advertised": 3,
-        "cite": "ED2K SourceEx SX1 version 3 hybrid HighIDs (IPv4-only wire)",
+        "cite": "ED2K SourceEx SX1 version 3 and SourceEx2 bit 1 (versions 1-4); hybrid HighIDs for SX1 v3 and SX2 v3/v4 (IPv4-only wire)",
         "issue": 87,
     },
     "large_files": {

@@ -74,6 +74,9 @@ class CapabilityTruthTests(unittest.TestCase):
         row = ENVY_CAPABILITY_MATRIX["source_exchange"]
         self.assertEqual(row["advertised"], ENVY_ADVERTISED["source_exchange"])
         self.assertEqual(row["advertised"], 3)
+        self.assertEqual(ENVY_ADVERTISED["source_exchange2"], 1)
+        self.assertIn("SourceEx2", row["cite"])
+        self.assertIn("v3/v4", row["cite"])
         self.assertEqual(row["evidence"], EvidenceState.UNVERIFIED.value)
 
     def test_buddy_not_marked_implemented(self) -> None:
