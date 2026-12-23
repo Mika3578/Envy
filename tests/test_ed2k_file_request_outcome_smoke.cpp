@@ -60,6 +60,19 @@ static bool test_hashset_reply_requires_complete_wire_count()
 		&& ! Ed2kHashsetCanAnswer( kEd2kHashsetPartSize * UINT16_MAX, UINT16_MAX + 1 );
 }
 
+static bool test_virtual_id3_hashset_uses_advertised_range()
+{
+	// VirtualFiles excludes the trailing 128-byte ID3v1 tag from both the
+	// advertised size and the range that produced the hashset.
+	constexpr auto nSharedSize = kEd2kHashsetPartSize - 64;
+	constexpr auto nDiskSize = nSharedSize + 128;
+	constexpr auto nStoredCount = Ed2kExpectedPartHashCount(nSharedSize);
+	return nStoredCount == 1
+		&& Ed2kExpectedPartHashCount(nDiskSize) == 2
+		&& Ed2kHashsetCanAnswer(nSharedSize, nStoredCount)
+		&& !Ed2kHashsetCanAnswer(nDiskSize, nStoredCount);
+}
+
 void register_ed2k_file_request_outcome_smoke_tests( TestSuite& suite )
 {
 	suite.add_test( "ed2k_file_request_shared_available_answers",
@@ -73,6 +86,7 @@ void register_ed2k_file_request_outcome_smoke_tests( TestSuite& suite )
 	suite.add_test( "ed2k_hashset_request_outcomes", test_hashset_request_outcomes );
 	suite.add_test( "ed2k_hashset_reply_requires_complete_wire_count",
 		test_hashset_reply_requires_complete_wire_count );
+	suite.add_test("ed2k_virtual_id3_hashset_uses_advertised_range", test_virtual_id3_hashset_uses_advertised_range);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_ed2k_file_request_outcome_smoke_tests);

@@ -2340,7 +2340,7 @@ BOOL CEDClient::OnHashsetRequest(CEDPacket* pPacket)
 			{
 				bFileFound = true;
 				pLibraryHashset.Attach(pFile->GetED2K());
-				pHashset = UsableHashset(pLibraryHashset, pFile->m_nSize);
+				pHashset = UsableHashset(pLibraryHashset, pFile->GetSize());
 				strName = pFile->m_sName;
 			}
 		}
@@ -2423,14 +2423,15 @@ BOOL CEDClient::OnHashsetRequest2(CEDPacket* pPacket)
 		{
 			if ( CLibraryFile* pFile = LibraryMaps.LookupFileByED2K( oFileID.GetHash(), TRUE, TRUE ) )
 			{
-				// Verify file size matches
-				if ( pFile->m_nSize == oFileID.GetSize() )
+				// The file identifier and hashset cover the range advertised to peers.
+				const QWORD nSharedSize = pFile->GetSize();
+				if (nSharedSize == oFileID.GetSize())
 				{
 					bFileFound = true;
 					pLibraryHashset.Attach(pFile->GetED2K());
 					pHashset = pLibraryHashset;
 					if (bEd2kHashsetRequested)
-						pHashset = UsableHashset(pHashset, pFile->m_nSize);
+						pHashset = UsableHashset(pHashset, nSharedSize);
 					strName = pFile->m_sName;
 				}
 			}
