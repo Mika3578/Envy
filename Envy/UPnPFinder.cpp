@@ -673,13 +673,20 @@ void CUPnPFinder::CreatePortMappings(ServicePointer service, WORD port)
 	{
 		const CString key = makeKey(protocol);
 		CStringArray fields;
-		const HRESULT found = read(key, fields);
+		HRESULT found = read(key, fields);
 		if (SUCCEEDED(found))
 		{
-			const bool usable = matches(fields);
-			if (!usable)
+			if (matches(fields))
+				return { true, false };
+			if (fields.GetSize() != 5 || fields[3] != ownerField)
+			{
 				m_bPortIsFree = false;
-			return { usable, false };
+				return { false, false };
+			}
+
+			remove(protocol);
+			fields.RemoveAll();
+			found = read(key, fields);
 		}
 
 		// 714 is NoSuchEntryInArray. An inconclusive read must not overwrite

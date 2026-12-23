@@ -21,6 +21,7 @@
 #include "UPnP.h"
 #include "PortMappingConnectPolicy.h"
 #include "ThreadImpl.h"
+#include <vector>
 
 class CMiniUPnP : public CUPnP, public CThreadImpl
 {
@@ -35,15 +36,24 @@ public:
 	virtual bool IsAsyncFindRunning();
 
 protected:
-	WORD		m_nExternalTCPPort;
-	WORD		m_nExternalUDPPort;
+	struct OwnedMapping
+	{
+		CStringA controlURL;
+		CStringA serviceType;
+		WORD port;
+		PortMappingProtocol protocol;
+	};
+	std::vector<OwnedMapping> m_ownedMappings;
 	CStringA	m_sControlURL;
 	CStringA	m_sServiceType;
 	CStringA	m_sExternalAddress;
 
 	// Map+verify one protocol (TCP or UDP). On failure leaves *pnCommandResult set.
 	PortMappingStep MapAndVerifyProtocol(PortMappingProtocol protocol, WORD nPort, const char* pszInternalIP, int& nCommandResult);
-	void RemoveOwnedMapping(PortMappingProtocol protocol);
+	bool IsCurrentMapping(const OwnedMapping& mapping, WORD port) const;
+	bool TryRemoveMapping(const OwnedMapping& mapping);
+	void RemoveOwnedMapping(WORD port, PortMappingProtocol protocol);
+	void CleanOwnedMappings(WORD keepPort);
 	// Map TCP then UDP for one local/external port; cleans up on partial failure.
 	bool TryMapPortPair(WORD nPort, const char* pszInternalIP, int& nCommandResult);
 	// Retry transient mapping failures for the bound TCP/UDP port.
