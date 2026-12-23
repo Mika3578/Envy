@@ -20,11 +20,6 @@ struct TestUploadHash
 		nValue = 0;
 	}
 
-	bool isValid() const
-	{
-		return nValue != 0;
-	}
-
 	friend bool validAndEqual(TestUploadHash oLeft, TestUploadHash oRight)
 	{
 		return oLeft.nValue != 0 && oLeft.nValue == oRight.nValue;
@@ -91,6 +86,7 @@ bool TestDeferredUploadSurvivesClientMerge()
 	const auto nBusy = Ed2kResolveFileRequestOutcome(false, false, false);
 
 	oOther.Dispatch(nBusy, oOlder, 100, noRank);
+	const auto oStale = oOther;
 	oSurvivor.MergeFrom(oOther, 105, 60);
 	if (!oSurvivor.HandleReask(oOlder, 106, 60, noRank))
 		return false;
@@ -101,15 +97,14 @@ bool TestDeferredUploadSurvivesClientMerge()
 	    oSurvivor.HandleReask(oOlder, 112, 60, noRank))
 		return false;
 
-	oOther.Dispatch(nBusy, oOlder, 100, noRank);
-	oSurvivor.MergeFrom(oOther, 113, 60);
+	oSurvivor.MergeFrom(oStale, 113, 60);
 	if (!oSurvivor.HandleReask(oNewer, 114, 60, noRank) ||
 	    oSurvivor.HandleReask(oNewer, 170, 60, noRank))
 		return false;
 
-	oSurvivor.Clear();
-	oSurvivor.MergeFrom(oOther, 171, 60);
-	return !oSurvivor.HandleReask(oOlder, 171, 60, noRank);
+	Ed2kDeferredUploadRequest<TestUploadHash> oEmpty;
+	oEmpty.MergeFrom(oStale, 171, 60);
+	return !oEmpty.HandleReask(oOlder, 171, 60, noRank);
 }
 
 bool TestDeferredUploadReleaseAndReplacement()
@@ -121,11 +116,11 @@ bool TestDeferredUploadReleaseAndReplacement()
 	const auto nBusy = Ed2kResolveFileRequestOutcome(false, false, false);
 
 	oRequest.Dispatch(nBusy, oPending, 100, noRank);
-	oRequest.Cancel(oActive);
+	oRequest.Cancel(oActive, 101);
 	if (!oRequest.HandleReask(oPending, 101, 60, noRank))
 		return false;
 
-	oRequest.Cancel(oPending);
+	oRequest.Cancel(oPending, 102);
 	if (oRequest.HandleReask(oPending, 102, 60, noRank))
 		return false;
 
@@ -133,6 +128,30 @@ bool TestDeferredUploadReleaseAndReplacement()
 	const auto nFound = Ed2kResolveFileRequestOutcome(true, true, false);
 	return oRequest.Dispatch(nFound, oActive, 104, [] { return true; }) &&
 	       !oRequest.HandleReask(oPending, 105, 60, noRank);
+}
+bool TestClientMergeKeepsLatestResolvedRequest()
+{
+	Ed2kDeferredUploadRequest<TestUploadHash> oDeferred;
+	Ed2kDeferredUploadRequest<TestUploadHash> oResolved;
+	const TestUploadHash oFile{1};
+	const auto noRank = [] { return false; };
+	const auto nBusy = Ed2kResolveFileRequestOutcome(false, false, false);
+	const auto nMissing = Ed2kResolveFileRequestOutcome(true, false, false);
+
+	oDeferred.Dispatch(nBusy, oFile, 110, noRank);
+	oResolved.Dispatch(nMissing, oFile, 110, noRank);
+
+	// A newer answer takes precedence regardless of which client survives.
+	oResolved.MergeFrom(oDeferred, 111, 60);
+	if (oResolved.HandleReask(oFile, 112, 60, noRank))
+		return false;
+	oDeferred.MergeFrom(oResolved, 113, 60);
+	if (oDeferred.HandleReask(oFile, 114, 60, noRank))
+		return false;
+
+	oDeferred.Dispatch(nBusy, oFile, 115, noRank);
+	oResolved.MergeFrom(oDeferred, 116, 60);
+	return oResolved.HandleReask(oFile, 117, 60, noRank);
 }
 } // namespace
 
@@ -169,6 +188,7 @@ void register_ed2k_file_request_outcome_smoke_tests( TestSuite& suite )
 	suite.add_test("ed2k_deferred_udp_reask_only_silences_pending_file", TestDeferredUdpReaskOnlySilencesPendingFile);
 	suite.add_test("ed2k_deferred_upload_survives_client_merge", TestDeferredUploadSurvivesClientMerge);
 	suite.add_test("ed2k_deferred_upload_release_and_replacement", TestDeferredUploadReleaseAndReplacement);
+	suite.add_test("ed2k_client_merge_keeps_latest_resolved_request", TestClientMergeKeepsLatestResolvedRequest);
 	suite.add_test( "ed2k_file_request_shared_available_answers",
 		test_outcome_shared_available_answers );
 	suite.add_test( "ed2k_file_request_download_answers",

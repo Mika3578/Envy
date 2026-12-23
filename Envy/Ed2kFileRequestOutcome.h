@@ -9,6 +9,9 @@
 
 #pragma once
 
+#include <atomic>
+#include <cstdint>
+
 // A transient Library lock timeout must not become a protocol-visible
 // FILENOTFOUND for a shared-only file: eMule/aMule peers re-ask, so the
 // busy case defers by silence instead of reporting a missing file.
@@ -20,54 +23,62 @@ enum class Ed2kFileRequestOutcome : unsigned char
 	NotFound        // Genuinely missing or not uploadable: FILENOTFOUND
 };
 
-// Keep the pending hash separate from the active upload. A UDP re-ask first
-// tries the real queue, then defers a matching busy request without a rank.
+// Preserve the latest queue request or release when duplicate clients merge.
+// Only a pending hash can suppress a UDP miss, and only until it expires.
 template<typename Hash>
 class Ed2kDeferredUploadRequest
 {
 public:
 	template<typename ApplyRequest>
-	bool Dispatch(Ed2kFileRequestOutcome nOutcome, const Hash& oHash, unsigned int tNow, ApplyRequest apply)
+	bool Dispatch(Ed2kFileRequestOutcome nOutcome, const Hash& oHash, std::uint64_t tNow, ApplyRequest apply)
 	{
 		if (nOutcome == Ed2kFileRequestOutcome::DeferredBusy)
 		{
 			m_oHash = oHash;
-			m_tDeferred = tNow;
+			MarkUpdated(tNow);
 			return false;
 		}
 
-		Clear();
+		Clear(tNow);
 		return apply();
 	}
 
 	template<typename SendRank>
-	bool HandleReask(const Hash& oHash, unsigned int tNow, unsigned int nTimeout, SendRank sendRank) const
+	bool HandleReask(const Hash& oHash, std::uint64_t tNow, std::uint64_t nTimeout, SendRank sendRank) const
 	{
-		return sendRank() || (validAndEqual(m_oHash, oHash) && tNow - m_tDeferred < nTimeout);
+		return sendRank() || (validAndEqual(m_oHash, oHash) && tNow - m_tUpdated < nTimeout);
 	}
 
-	void MergeFrom(const Ed2kDeferredUploadRequest& oOther, unsigned int tNow, unsigned int nTimeout)
+	void MergeFrom(const Ed2kDeferredUploadRequest& oOther, std::uint64_t tNow, std::uint64_t nTimeout)
 	{
-		const unsigned int nAge = tNow - oOther.m_tDeferred;
-		if (oOther.m_oHash.isValid() && nAge < nTimeout &&
-		    (!m_oHash.isValid() || nAge < tNow - m_tDeferred))
+		if (oOther.m_nUpdate > m_nUpdate && tNow - oOther.m_tUpdated < nTimeout)
 			*this = oOther;
 	}
 
-	void Cancel(const Hash& oHash)
+	void Cancel(const Hash& oHash, std::uint64_t tNow)
 	{
 		if (validAndEqual(m_oHash, oHash))
-			Clear();
+			Clear(tNow);
 	}
 
-	void Clear()
+	void Clear(std::uint64_t tNow)
 	{
 		m_oHash.clear();
+		MarkUpdated(tNow);
 	}
 
 private:
+	void MarkUpdated(std::uint64_t tNow)
+	{
+		m_tUpdated = tNow;
+		// Order events from different clients even when they share the same tick.
+		m_nUpdate = s_nUpdates.fetch_add(1, std::memory_order_relaxed) + 1;
+	}
+
+	inline static std::atomic<std::uint64_t> s_nUpdates{ 0 };
 	Hash m_oHash;
-	unsigned int m_tDeferred = 0;
+	std::uint64_t m_tUpdated = 0;
+	std::uint64_t m_nUpdate = 0;
 };
 
 // Precedence: a shared file the queues can serve wins over an active

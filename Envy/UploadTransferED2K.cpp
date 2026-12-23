@@ -125,7 +125,7 @@ BOOL CUploadTransferED2K::Request(CEDClient& oClient, const Hashes::Ed2kHash& oE
 			oClient.SendCommentsPacket(nRating, sComments);
 		return pTransfer->ApplyRequest(oED2K, oShared ? &*oShared : NULL, pDownload) != FALSE;
 	};
-	return oClient.m_oDeferredUploadRequest.Dispatch(nOutcome, oED2K, GetTickCount(), applyRequest);
+	return oClient.m_oDeferredUploadRequest.Dispatch(nOutcome, oED2K, GetTickCount64(), applyRequest);
 }
 
 BOOL CUploadTransferED2K::ApplyRequest(const Hashes::Ed2kHash& oED2K,

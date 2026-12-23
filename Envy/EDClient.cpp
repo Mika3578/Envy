@@ -628,7 +628,7 @@ void CEDClient::Merge(CEDClient* pClient)
 		pClient->m_pUploadTransfer = NULL;
 	}
 
-	m_oDeferredUploadRequest.MergeFrom(pClient->m_oDeferredUploadRequest, GetTickCount(),
+	m_oDeferredUploadRequest.MergeFrom(pClient->m_oDeferredUploadRequest, GetTickCount64(),
 	                                   Settings.eDonkey.DequeueTime * 1000u);
 
 	// Make sure chat/comments values are carried over
@@ -1238,11 +1238,11 @@ BOOL CEDClient::OnPacket(CEDPacket* pPacket)
 		case ED2K_C2C_QUEUERELEASE:
 			if (m_pUploadTransfer)
 			{
-				m_oDeferredUploadRequest.Cancel(m_pUploadTransfer->m_oED2K);
+				m_oDeferredUploadRequest.Cancel(m_pUploadTransfer->m_oED2K, GetTickCount64());
 				m_pUploadTransfer->OnQueueRelease(pPacket);
 			}
 			else
-				m_oDeferredUploadRequest.Clear();
+				m_oDeferredUploadRequest.Clear(GetTickCount64());
 			return TRUE;
 		case ED2K_C2C_REQUESTPARTS:
 			if ( m_pUploadTransfer ) m_pUploadTransfer->OnRequestParts( pPacket );
@@ -3714,7 +3714,7 @@ BOOL CEDClient::OnUdpReask(CEDPacket* pPacket)
 		       m_pUploadTransfer->OnReask();
 	};
 	return m_oDeferredUploadRequest.HandleReask(
-	    oED2K, GetTickCount(), Settings.eDonkey.DequeueTime * 1000u, sendRank);
+	    oED2K, GetTickCount64(), Settings.eDonkey.DequeueTime * 1000u, sendRank);
 }
 
 BOOL CEDClient::OnUdpReaskAck(CEDPacket* pPacket)
