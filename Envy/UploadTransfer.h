@@ -94,6 +94,8 @@ protected:
 	struct CompleteFileRequest
 	{
 		explicit CompleteFileRequest(const CLibraryFile& oFile);
+		CompleteFileRequest(const CompleteFileRequest&) = delete;
+		CompleteFileRequest& operator=(const CompleteFileRequest&) = delete;
 
 		CEnvyFile m_oFile;
 		CString m_sPath;
