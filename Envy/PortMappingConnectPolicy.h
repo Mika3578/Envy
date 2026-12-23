@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -54,8 +55,9 @@ inline bool PortMappingMatchesListener(std::uint16_t activePort, std::uint16_t m
 template<typename Mapping, typename Remove>
 void CleanOwnedPortMappings(std::vector<Mapping>& mappings, std::uint16_t activePort, Remove remove)
 {
-	std::erase_if(mappings, [&](const Mapping& mapping)
-	              { return !PortMappingMatchesListener(activePort, mapping.port) && remove(mapping); });
+	const auto stale = std::remove_if(mappings.begin(), mappings.end(), [&](const Mapping& mapping)
+	                                  { return !PortMappingMatchesListener(activePort, mapping.port) && remove(mapping); });
+	mappings.erase(stale, mappings.end());
 }
 
 inline bool PortMappingEndpointMatches(std::uint16_t requestedPort, long internalPort,
