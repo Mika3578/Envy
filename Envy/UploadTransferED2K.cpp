@@ -28,6 +28,7 @@
 #include "EDClient.h"
 #include "EDPacket.h"
 #include "Ed2kCompressedUpload.h"
+#include "Ed2kFileRequestOutcome.h"
 
 #include "Buffer.h"
 #include "Library.h"
@@ -107,6 +108,15 @@ BOOL CUploadTransferED2K::Request(const Hashes::Ed2kHash& oED2K)
 		}
 		else
 		{
+			if ( Ed2kResolveFileRequestOutcome( bLocked != FALSE, false, false ) ==
+				Ed2kFileRequestOutcome::DeferredBusy )
+			{
+				// Release the upload request and keep the peer connection
+				// available for a re-ask after the library becomes accessible.
+				Close();
+				return FALSE;
+			}
+
 			UploadQueues.Dequeue( this );
 
 			theApp.Message( MSG_ERROR, IDS_UPLOAD_FILENOTFOUND, (LPCTSTR)m_sAddress, (LPCTSTR)oED2K.toUrn() );
