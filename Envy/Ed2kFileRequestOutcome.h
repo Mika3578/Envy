@@ -72,7 +72,7 @@ private:
 	{
 		m_tUpdated = tNow;
 		// Order events from different clients even when they share the same tick.
-		m_nUpdate = s_nUpdates.fetch_add(1, std::memory_order_relaxed) + 1;
+		m_nUpdate = s_nUpdates.fetch_add(1) + 1;
 	}
 
 	inline static std::atomic<std::uint64_t> s_nUpdates{ 0 };
