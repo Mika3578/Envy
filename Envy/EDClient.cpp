@@ -494,8 +494,7 @@ CEDClient::~CEDClient()
 
 DWORD CEDClient::GetID() const
 {
-	return m_bLowId ? m_nClientID :
-		( Network.IsConnected() ? Network.m_pHost.sin_addr.s_addr : 0 );
+	return m_bLowId ? m_nClientID : (Network.IsConnected() ? Network.m_pHost.sin_addr.s_addr : 0);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -2220,7 +2219,7 @@ BOOL CEDClient::OnFileStatusRequest(CEDPacket* pPacket)
 				pReply->WriteByte( 0 );
 
 				m_nUpSize = pFile->GetSize();
-				if ( ! m_bLowId )
+				if (!m_bLowId)
 					pFile->AddAlternateSource( GetSourceURL() );
 
 				bOk = TRUE;

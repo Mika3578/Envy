@@ -125,7 +125,7 @@ inline bool Ed2kHelloClientIdIsLowId(std::uint32_t nClientId, std::uint32_t nHos
 // LowID is scoped to the server. A direct IPv4 ending in .0 can have exactly
 // the same numeric value as a server-assigned LowID after hybrid decoding.
 inline bool Ed2kClientRoutesMatch(bool bLowId, std::uint32_t nAddress, std::uint32_t nServer,
-                                 bool bOtherLowId, std::uint32_t nOtherAddress, std::uint32_t nOtherServer)
+                                  bool bOtherLowId, std::uint32_t nOtherAddress, std::uint32_t nOtherServer)
 {
 	return bLowId == bOtherLowId && nAddress == nOtherAddress &&
 	       (!bLowId || nServer == nOtherServer);

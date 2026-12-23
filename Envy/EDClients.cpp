@@ -240,7 +240,7 @@ CEDClient* CEDClients::GetByID(DWORD nClientID, IN_ADDR* pServer, const Hashes::
 	for ( CEDClient* pClient = m_pFirst; pClient; pClient = pClient->m_pEdNext )
 	{
 		if (Ed2kClientRoutesMatch(bLowId, nClientID, nServer,
-		                         pClient->m_bLowId, pClient->m_nClientID, pClient->m_pServer.sin_addr.S_un.S_addr))
+		                          pClient->m_bLowId, pClient->m_nClientID, pClient->m_pServer.sin_addr.S_un.S_addr))
 		{
 			if ( ! oGUID || validAndEqual( pClient->m_oGUID, oGUID ) )
 				return pClient;
