@@ -21,6 +21,7 @@
 #include "UPnP.h"
 #include "PortMappingConnectPolicy.h"
 #include "ThreadImpl.h"
+#include <string>
 #include <vector>
 
 class CMiniUPnP : public CUPnP, public CThreadImpl
@@ -38,8 +39,8 @@ public:
 protected:
 	struct OwnedMapping
 	{
-		CStringA controlURL;
-		CStringA serviceType;
+		std::string controlURL;
+		std::string serviceType;
 		WORD port;
 		PortMappingProtocol protocol;
 	};

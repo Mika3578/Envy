@@ -111,6 +111,7 @@ struct TestPortPair
 	bool accept = true;
 	bool tcpRemoved = false;
 	bool udpRemoved = false;
+	bool udpRemoveAttempted = false;
 
 	bool Run(PortMappingProtocol first = PortMappingProtocol::Tcp)
 	{
@@ -124,6 +125,8 @@ struct TestPortPair
 		    },
 		    [&](PortMappingProtocol protocol) {
 			    const auto& entry = protocol == PortMappingProtocol::Tcp ? tcp : udp;
+			    if (protocol == PortMappingProtocol::Udp)
+				    udpRemoveAttempted = true;
 			    if (PortMappingIsOwned<char>("Envy attempt GUID", entry.owned ? "Envy attempt GUID" : "another app"))
 				    (protocol == PortMappingProtocol::Tcp ? tcpRemoved : udpRemoved) = true;
 		    },
@@ -131,6 +134,29 @@ struct TestPortPair
 		    [&] { return accept; });
 	}
 };
+}
+
+static bool test_cleanup_preserves_active_port_across_control_urls()
+{
+	struct Mapping
+	{
+		std::uint16_t port;
+		int endpoint;
+	};
+	std::vector<Mapping> mappings{{4662, 1}, {4662, 2}, {4663, 1}};
+	std::vector<int> removed;
+	const auto remove = [&](const Mapping& entry) {
+		removed.push_back(entry.endpoint);
+		return true;
+	};
+
+	CleanOwnedPortMappings(mappings, 4662, remove);
+	if (removed != std::vector<int>{1} || mappings.size() != 2 ||
+	    mappings[0].port != 4662 || mappings[1].port != 4662)
+		return false;
+
+	CleanOwnedPortMappings(mappings, 0, remove);
+	return mappings.empty() && removed == std::vector<int>{1, 1, 2};
 }
 
 static bool test_failed_tcp_readback_rolls_back_tcp_only()
@@ -151,9 +177,10 @@ static bool test_udp_add_failure_rolls_back_tcp()
 static bool test_udp_verification_failure_does_not_remove_foreign_rule()
 {
 	TestPortPair pair;
+	pair.udp.create = false;
 	pair.udp.sameClient = false;
 	pair.udp.owned = false;
-	return !pair.Run() && pair.tcpRemoved && !pair.udpRemoved &&
+	return !pair.Run() && pair.tcpRemoved && !pair.udpRemoveAttempted &&
 	       !PortMappingIsOwned<char>("", "") &&
 	       !PortMappingIsOwned<char>("Envy attempt GUID", "Envy attempt GUID other");
 }
@@ -198,6 +225,7 @@ static bool test_legacy_udp_first_rolls_back_on_tcp_failure()
 
 void register_port_mapping_connect_policy_tests(TestSuite& suite)
 {
+	suite.add_test("UPnP cleanup: preserve the active port across control URLs", test_cleanup_preserves_active_port_across_control_urls);
 	suite.add_test("UPnP rollback: failed TCP read-back", test_failed_tcp_readback_rolls_back_tcp_only);
 	suite.add_test("UPnP rollback: UDP add failure", test_udp_add_failure_rolls_back_tcp);
 	suite.add_test("UPnP rollback: foreign rule survives verification failure", test_udp_verification_failure_does_not_remove_foreign_rule);

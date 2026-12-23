@@ -19,6 +19,7 @@
 
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 constexpr std::uint32_t PORT_MAPPING_LOGIN_WAIT_MS = 40u * 1000u;
 
@@ -46,6 +47,15 @@ inline PortMappingProgress PortMappingProgressFromUPnP(bool bMapped, bool bFaile
 inline bool PortMappingMatchesListener(std::uint16_t activePort, std::uint16_t mappedPort) noexcept
 {
 	return activePort != 0 && activePort == mappedPort;
+}
+
+// Distinct control URLs can address the same NAT table. Keep rules for the
+// active external port until the listener changes or shuts down.
+template<typename Mapping, typename Remove>
+void CleanOwnedPortMappings(std::vector<Mapping>& mappings, std::uint16_t activePort, Remove remove)
+{
+	std::erase_if(mappings, [&](const Mapping& mapping)
+	              { return !PortMappingMatchesListener(activePort, mapping.port) && remove(mapping); });
 }
 
 inline bool PortMappingEndpointMatches(std::uint16_t requestedPort, long internalPort,

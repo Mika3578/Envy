@@ -256,7 +256,8 @@ int ReadMiniMapping(const char* control, const char* service, const char* port,
 
 bool CMiniUPnP::IsCurrentMapping(const OwnedMapping& mapping, WORD port) const
 {
-	return mapping.port == port && mapping.controlURL == m_sControlURL && mapping.serviceType == m_sServiceType;
+	return mapping.port == port && mapping.controlURL == m_sControlURL.GetString() &&
+	       mapping.serviceType == m_sServiceType.GetString();
 }
 
 bool CMiniUPnP::TryRemoveMapping(const OwnedMapping& mapping)
@@ -265,7 +266,7 @@ bool CMiniUPnP::TryRemoveMapping(const OwnedMapping& mapping)
 	portText.Format("%u", mapping.port);
 	const char* name = MiniProtocolName(mapping.protocol);
 	MiniUPnPMapping entry;
-	const int read = ReadMiniMapping(mapping.controlURL, mapping.serviceType, portText, name, entry);
+	const int read = ReadMiniMapping(mapping.controlURL.c_str(), mapping.serviceType.c_str(), portText, name, entry);
 	if (read == UpnpMappingNotFound)
 		return true;
 	if (read != UPNPCOMMAND_SUCCESS)
@@ -278,7 +279,7 @@ bool CMiniUPnP::TryRemoveMapping(const OwnedMapping& mapping)
 	if (!PortMappingIsOwned<char>(owner.GetString(), entry.description))
 		return true;
 
-	const int removed = UPNP_DeletePortMapping(mapping.controlURL, mapping.serviceType, portText, name, nullptr);
+	const int removed = UPNP_DeletePortMapping(mapping.controlURL.c_str(), mapping.serviceType.c_str(), portText, name, nullptr);
 	if (removed == UPNPCOMMAND_SUCCESS || removed == UpnpMappingNotFound)
 		return true;
 
@@ -296,9 +297,8 @@ void CMiniUPnP::RemoveOwnedMapping(WORD port, PortMappingProtocol protocol)
 
 void CMiniUPnP::CleanOwnedMappings(WORD keepPort)
 {
-	const auto removed = std::remove_if(m_ownedMappings.begin(), m_ownedMappings.end(), [&](const OwnedMapping& entry)
-	                                    { return !IsCurrentMapping(entry, keepPort) && TryRemoveMapping(entry); });
-	m_ownedMappings.erase(removed, m_ownedMappings.end());
+	CleanOwnedPortMappings(m_ownedMappings, keepPort, [&](const OwnedMapping& entry)
+	                       { return TryRemoveMapping(entry); });
 }
 
 void CMiniUPnP::DeletePorts()
@@ -336,7 +336,7 @@ PortMappingStep CMiniUPnP::MapAndVerifyProtocol(PortMappingProtocol protocol, WO
 	const auto tracked = std::find_if(m_ownedMappings.begin(), m_ownedMappings.end(), [&](const OwnedMapping& record)
 	                                  { return record.protocol == protocol && IsCurrentMapping(record, nPort); });
 	if (tracked == m_ownedMappings.end())
-		m_ownedMappings.push_back({ m_sControlURL, m_sServiceType, nPort, protocol });
+		m_ownedMappings.push_back({ m_sControlURL.GetString(), m_sServiceType.GetString(), nPort, protocol });
 
 	nCommandResult = UPNP_AddPortMapping(m_sControlURL, m_sServiceType, sPort, sPort,
 	                                     pszInternalIP, owner, name, nullptr, nullptr);
