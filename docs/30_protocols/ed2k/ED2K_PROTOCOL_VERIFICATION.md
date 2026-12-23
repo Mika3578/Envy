@@ -127,6 +127,31 @@ Since no Examples folder exists in the repository, verification was performed ag
 
 **Implementation Location:** `Envy/EDClients.cpp:418-450` (UDP packet handler)
 
+### Server UDP obfuscation (open under #431)
+
+aMule/eMule `DecryptReceivedServer` uses an **8-byte** crypt header, magic
+`0x13EF24D5`, and key material `MD5(<baseKey 4><0xA5><random 2>)` where
+`baseKey` is the server UDP key or a pending crypt-ping challenge. Envy does
+**not** store a server UDP key today (`HostCache` keeps `m_nUDPFlags` only),
+so that path cannot be enabled safely without key state and synthetic vectors.
+
+Size check against a runtime sample of **19-byte** UDP replies timed with
+`CManagedSearch::ExecuteDonkeyMesh` (global search to `HostCache.eDonkey`,
+not Gnutella):
+
+| Candidate | Clear minimum | Obfuscated minimum (pad 0) | Fits 19 bytes? |
+| --- | ---: | ---: | --- |
+| `OP_GLOBSERVSTATRES` (0x97) | 14 (`E3 97` + challenge + users + files) | 22 | **No** |
+| Clear `OP_GLOBFOUNDSOURCES` (0x9B) with count 0 | 19 (`E3 9B` + hash 16 + count 1) | n/a | Yes **if** clear protocol byte — would already dispatch |
+| Obfuscated empty sources | 19 | 27 | **No** |
+| Kad2 NodeID-key reply | HELLO_RES ≫ 19 clear; +16 crypt/verify overhead | ≫ 19 | **No** for this size |
+
+Without a captured synthetic vector that decrypts under a known key to a
+validated opcode, leave unknown 19-byte datagrams unknown. Do not guess a
+protocol from length alone. Remaining #431 work: server/client ED2K UDP
+obfuscation with key state, not Kad receive (covered by inbound
+`KadUdpDeobfuscate`).
+
 ---
 
 ## 🔐 Security Features

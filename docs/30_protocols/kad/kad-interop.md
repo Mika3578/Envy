@@ -240,9 +240,12 @@ the table.
 7. **Ping-verification for unkeyed publishes** (MyMule): hold the entry
    with bounded pending IPs/items/bytes; keep it only if the claimed
    address answers. Drop unkeyed publishes that carry no sender key.
-8. **No storer role without UDP keys, obfuscation, and a UDP firewall
-   tester.** Envy has none of these today. Until they exist, leaving
-   PUBLISH dropped unparsed (#526) is the safe default.
+8. **No storer role without UDP keys, outgoing obfuscation, and a working
+   UDP firewall check.** Inbound deobfuscation of encrypted Kad2 replies
+   exists (#431, `Envy/KadUdpObfuscation.h`), and a UDP firewall tester
+   helper exists (`KadUdpFirewallTester.h`), but outgoing Kad encryption
+   and the UDP verify keys (`KadUDPKeys.h`) do not. Until those exist,
+   leaving PUBLISH dropped unparsed (#526) is the safe default.
 
 ## Open questions
 
