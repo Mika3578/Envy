@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "UPnPFinder.h"
+#include "PortMappingConnectPolicy.h"
 #include "Network.h"
 
 #ifdef _DEBUG
@@ -95,14 +96,14 @@ void CUPnPFinder::ProcessAsyncFind(BSTR bsSearchType) noexcept
 	// We have to start the AsyncFind.
 	if ( ! m_pDeviceFinderCallback || ! m_pDeviceFinder )
 	{
-		Network.OnMapFailed();
+		Network.OnMapFailed(m_nDiscoveryPort);
 		return;
 	}
 
+	LONG handle = 0;
 	__try
 	{
-		hr = m_pDeviceFinder->CreateAsyncFind( bsSearchType, NULL,
-			m_pDeviceFinderCallback, &m_nAsyncFindHandle );
+		hr = m_pDeviceFinder->CreateAsyncFind(bsSearchType, NULL, m_pDeviceFinderCallback, &handle);
 	}
 	__except( EXCEPTION_EXECUTE_HANDLER )
 	{
@@ -111,10 +112,11 @@ void CUPnPFinder::ProcessAsyncFind(BSTR bsSearchType) noexcept
 
 	if ( FAILED( hr ) )
 	{
-		Network.OnMapFailed();
+		Network.OnMapFailed(m_nDiscoveryPort);
 		return;
 	}
 
+	m_nAsyncFindHandle = handle;
 	m_bAsyncFindRunning = true;
 	m_tLastEvent = GetTickCount();
 
@@ -137,7 +139,7 @@ void CUPnPFinder::ProcessAsyncFind(BSTR bsSearchType) noexcept
 		{
 		}
 		m_bAsyncFindRunning = false;
-		Network.OnMapFailed();
+		Network.OnMapFailed(m_nDiscoveryPort);
 	}
 }
 
@@ -187,6 +189,7 @@ void CUPnPFinder::StartDiscovery(bool bSecondTry)
 
 	StopAsyncFind();		// If AsyncFind is in progress, stop it
 	m_bSecondTry = bSecondTry;
+	m_nDiscoveryPort = Network.GetListenPort();
 
 	m_bPortIsFree = true;
 	//Network.m_bUPnPPortsForwarded = TRI_UNKNOWN;
@@ -292,7 +295,7 @@ bool CUPnPFinder::OnSearchComplete()
 	if ( m_pDevices.empty() )
 	{
 		if ( m_bSecondTry )
-			Network.OnMapFailed();
+			Network.OnMapFailed(m_nDiscoveryPort);
 		else
 			theApp.Message( MSG_INFO, L"Found no UPnP gateway devices - will retry with different parameters..." );
 		return false;	// No devices found
@@ -468,13 +471,8 @@ HRESULT CUPnPFinder::MapPort(const ServicePointer& service)
 		m_sLocalIP = GetLocalRoutableIP( service );
 		if ( ! m_sLocalIP.IsEmpty() )
 		{
-			const WORD nPort = Network.GetListenPort();
-			if (nPort)
-			{
-				DeleteExistingPortMappings(service);
-				CreatePortMappings(service, nPort);
-			}
-		//	Network.m_bUPnPDeviceConnected = TRI_TRUE;
+			CreatePortMappings(service, m_nDiscoveryPort);
+			//	Network.m_bUPnPDeviceConnected = TRI_TRUE;
 		}
 	}
 	else if ( _tcsistr( strResult, L"|VT_BSTR=Disconnected|" ) != NULL && m_bADSL && bPPP )
@@ -529,7 +527,7 @@ bool CUPnPFinder::IsAsyncFindRunning()
 			{
 			}
 			m_bAsyncFindRunning = false;
-			Network.OnMapFailed();
+			Network.OnMapFailed(m_nDiscoveryPort);
 		}
 	}
 	return m_bAsyncFindRunning;
@@ -595,133 +593,119 @@ CString CUPnPFinder::GetLocalRoutableIP(ServicePointer pService)
 	return strLocalIP;
 }
 
-// Walks through all port mappings and searches for "Envy" string.
-// Delete mappings owned by this host. A mapping owned by another host
-// can block the current listener port, which cannot change here.
-void CUPnPFinder::DeleteExistingPortMappings(ServicePointer pService)
+// Clean up entries created by this finder, even when a router reports
+// an unexpected internal port or client. Other applications' entries remain.
+void CUPnPFinder::DeleteExistingPortMappings(ServicePointer service)
 {
-	// Port mappings are numbered starting from 0 without gaps between;
-	// So, we will loop until we get an empty string or failure as a result.
-	CString strInArgs;
-	USHORT nEntry = 0;	// PortMappingNumberOfEntries is of type VT_UI2
-	if ( m_sLocalIP.IsEmpty() )
+	if (m_sMappingOwner.IsEmpty())
 		return;
 
-	HRESULT hr = S_OK;
-	CString strListenPort;
-	strListenPort.Format(L"|VT_UI2=%hu", Network.GetListenPort());
-
-	// ICS returns computer name instead of IP, thus we need to compare not IPs
-	CString strComputerName;
-	DWORD nMaxLen = MAX_COMPUTERNAME_LENGTH + 1;
-	GetComputerName( strComputerName.GetBuffer( nMaxLen ), &nMaxLen );
-	strComputerName.ReleaseBuffer();
-
-	CString strActionResult;
-	do
+	const CString ownerField = L"VT_BSTR=" + m_sMappingOwner;
+	for (USHORT index = 0; index <= 30;)
 	{
-		HRESULT hrDel = E_FAIL;
-		strInArgs.Format( L"|VT_UI2=%hu|", nEntry );
-		hr = InvokeAction( pService, L"GetGenericPortMappingEntry", strInArgs, strActionResult );
-
-		if ( SUCCEEDED( hr ) && ! strActionResult.IsEmpty() )
-		{
-			// It returned in the following format and order:
-			//
-			// VT_BSTR	RemoteHost = "" (any)
-			// VT_UI2	ExternalPort = 6346
-			// VT_BSTR	PortMappingProtocol = "TCP"
-			// VT_UI2	InternalPort = 6346
-			// VT_BSTR	InternalClient = "192.168.0.1"
-			// VT_BOOL	PortMappingEnabled = True
-			// VT_BSTR	PortMappingDescription = "Envy TCP"
-			// VT_UI4	PortMappingLeaseDuration = 0 (any)
-
-			// DeletePortMapping action takes 3 arguments:
-			//	RemoteHost, ExternalPort and PortMappingProtocol
-
-			CString strHost, strPort, strProtocol;
-
-			if ( _tcsistr( strActionResult, L"|VT_BSTR=Envy TCP|" ) != NULL ||
-				 _tcsistr( strActionResult, L"|VT_BSTR=Envy UDP|" ) != NULL )
-			{
-				CStringArray oTokens;
-				Split( strActionResult, L'|', oTokens );
-
-				if ( oTokens.GetCount() != 8 )
-					break;
-
-				strHost		= L'|' + oTokens[ 0 ];
-				strPort		= L'|' + oTokens[ 1 ];
-				strProtocol	= L'|' + oTokens[ 2 ] + L'|';
-
-				// Verify types
-				if ( _tcsistr( strHost, L"VT_BSTR" ) == NULL ||
-					 _tcsistr( strPort, L"VT_UI2" ) == NULL ||
-					 _tcsistr( strProtocol, L"VT_BSTR" ) == NULL )
-					break;
-
-				if ( _tcsstr( oTokens[ 4 ], m_sLocalIP ) != NULL ||
-					 _tcsistr( oTokens[ 4 ], (LPCTSTR)strComputerName ) != NULL )
-				{
-					CString str;
-					hrDel = InvokeAction( pService, L"DeletePortMapping",
-						strHost + strPort + strProtocol, str );
-					if ( FAILED( hrDel ) )
-						UPnPMessage( hrDel );
-					else
-						theApp.Message( MSG_DEBUG, L"Old port mapping deleted: %s", (LPCTSTR)strPort + strProtocol );
-				}
-				else if (strPort == strListenPort)
-				{
-					m_bPortIsFree = false;
-					theApp.Message(MSG_DEBUG, L"UPnP listener port %s already maps to %s.",
-					               (LPCTSTR)oTokens[1], (LPCTSTR)oTokens[4]);
-				}
-			}
-		}
-
-		if ( FAILED( hrDel ) )
-			nEntry++;			// Entries are pushed from bottom to top after success
-		if ( nEntry > 30 )
-		{
-			// FIXME: This is a sanitize check since some routers respond to invalid
-			// GetGenericPortMappingEntry indices. Proper implementation would query
-			// the actual port mapping count using GetPortMappingNumberOfEntries(),
-			// but this requires extensive testing across different UPnP device models.
-			theApp.Message( MSG_INFO, L"UPnP GetGenericPortMappingEntry maximum count exceeded, quitting." );
+		CString lookup, result;
+		lookup.Format(L"|VT_UI2=%hu|", index);
+		if (FAILED(InvokeAction(service, L"GetGenericPortMappingEntry", lookup, result)) || result.IsEmpty())
 			break;
+
+		CStringArray fields;
+		Split(result, L'|', fields);
+		if (fields.GetSize() == 8 && fields[6] == ownerField &&
+		    fields[0].Left(8) == L"VT_BSTR=" && fields[1].Left(7) == L"VT_UI2=" &&
+		    (fields[2] == L"VT_BSTR=TCP" || fields[2] == L"VT_BSTR=UDP"))
+		{
+			const CString key = L"|" + fields[0] + L"|" + fields[1] + L"|" + fields[2] + L"|";
+			result.Empty();
+			if (SUCCEEDED(InvokeAction(service, L"DeletePortMapping", key, result)))
+				continue; // The following mapping now has the same index.
 		}
+		++index;
 	}
-	while ( SUCCEEDED( hr ) && ! strActionResult.IsEmpty() );
 }
 
-// Creates TCP and UDP port mappings
-void CUPnPFinder::CreatePortMappings(ServicePointer pService, WORD nPort)
+void CUPnPFinder::CreatePortMappings(ServicePointer service, WORD port)
 {
-	if (m_sLocalIP.IsEmpty() || !m_bPortIsFree || Network.GetListenPort() != nPort)
+	if (m_sLocalIP.IsEmpty() || m_sMappingOwner.IsEmpty() || !m_bPortIsFree)
 		return;
 
-	CString strPort, strInArgs, strResult;
+	WCHAR host[MAX_COMPUTERNAME_LENGTH + 1] = {};
+	DWORD hostLength = _countof(host);
+	GetComputerName(host, &hostLength);
+	const CString ownerField = L"VT_BSTR=" + m_sMappingOwner;
 
-	LPCTSTR szFormatString = L"|VT_BSTR=|VT_UI2=%s|VT_BSTR=%s|VT_UI2=%s|VT_BSTR=%s|VT_BOOL=True|VT_BSTR=%s at %s:%s|VT_UI4=0|";
+	const auto makeKey = [port](PortMappingProtocol protocol)
+	{
+		CString key;
+		key.Format(L"|VT_BSTR=|VT_UI2=%hu|VT_BSTR=%s|", port, protocol == PortMappingProtocol::Udp ? L"UDP" : L"TCP");
+		return key;
+	};
+	const auto read = [&](const CString& key, CStringArray& fields)
+	{
+		CString result;
+		const HRESULT hr = InvokeAction(service, L"GetSpecificPortMappingEntry", key, result);
+		if (SUCCEEDED(hr))
+			Split(result, L'|', fields);
+		return hr;
+	};
+	const auto matches = [&](const CStringArray& fields)
+	{
+		if (fields.GetSize() != 5 || fields[0].Left(7) != L"VT_UI2=" || fields[1].Left(8) != L"VT_BSTR=")
+			return false;
+		const CString client = fields[1].Mid(8);
+		return PortMappingEndpointMatches(port, _ttoi(fields[0].Mid(7)),
+		                                  client == m_sLocalIP || (*host && client.CompareNoCase(host) == 0),
+		                                  fields[2].CompareNoCase(L"VT_BOOL=True") == 0 || fields[2] == L"VT_BOOL=1");
+	};
 
-	strPort.Format(L"%hu", nPort);
+	const auto remove = [&](PortMappingProtocol protocol)
+	{
+		const CString key = makeKey(protocol);
+		CStringArray fields;
+		if (SUCCEEDED(read(key, fields)) && fields.GetSize() == 5 && fields[3] == ownerField)
+		{
+			CString result;
+			const HRESULT hr = InvokeAction(service, L"DeletePortMapping", key, result);
+			if (FAILED(hr))
+				UPnPMessage(hr);
+		}
+	};
+	const auto map = [&](PortMappingProtocol protocol) -> PortMappingStep
+	{
+		const CString key = makeKey(protocol);
+		CStringArray fields;
+		const HRESULT found = read(key, fields);
+		if (SUCCEEDED(found))
+		{
+			const bool usable = matches(fields);
+			if (!usable)
+				m_bPortIsFree = false;
+			return { usable, false };
+		}
 
-	// First map UDP if some buggy router overwrites TCP on top
-	strInArgs.Format( szFormatString, strPort, L"UDP", strPort, m_sLocalIP, CLIENT_NAME L" UDP", m_sLocalIP, strPort );
-	HRESULT hr = InvokeAction( pService, L"AddPortMapping", strInArgs, strResult );
-	if ( FAILED( hr ) )
-		return (void)UPnPMessage( hr );
+		// 714 is NoSuchEntryInArray. An inconclusive read must not overwrite
+		// an existing mapping owned by another application.
+		const HRESULT notFound = UPNP_E_ACTION_SPECIFIC_BASE + (714 - FAULT_ACTION_SPECIFIC_BASE);
+		if (found != notFound)
+			return { false, false };
 
-	strInArgs.Format( szFormatString, strPort, L"TCP", strPort, m_sLocalIP, CLIENT_NAME L" TCP", m_sLocalIP, strPort );
-	hr = InvokeAction( pService, L"AddPortMapping", strInArgs, strResult );
-	if ( FAILED( hr ) )
-		return (void)UPnPMessage( hr );
+		CString targets, result;
+		targets.Format(L"VT_UI2=%hu|VT_BSTR=%s|VT_BOOL=True|%s|VT_UI4=0|",
+		               port, m_sLocalIP.GetString(), ownerField.GetString());
+		const HRESULT added = InvokeAction(service, L"AddPortMapping", key + targets, result);
+		if (FAILED(added))
+		{
+			UPnPMessage(added);
+			return { false, false };
+		}
+		fields.RemoveAll();
+		return { SUCCEEDED(read(key, fields)) && matches(fields), true };
+	};
 
-	// Publish before allowing the network thread to begin another discovery.
-	Network.OnMapSuccess(nPort);
-	m_bAsyncFindRunning = false;
+	// Some routers overwrite a TCP rule when UDP is added afterwards.
+	if (TryPortMappingPair(PortMappingProtocol::Udp, map, remove, [&]
+	                       { return PortMappingMatchesListener(Network.GetListenPort(), port); }, [&]
+	                       { return Network.OnMapSuccess(port); }))
+		m_bAsyncFindRunning = false;
 }
 
 // Invoke the action for the selected service.
@@ -1029,27 +1013,39 @@ void CUPnPFinder::DestroyVars(const INT_PTR nCount, VARIANT*** pppVars)
 //	CDeviceFinderCallback
 //
 
+bool CUPnPFinder::IsCurrentDiscovery(LONG handle) const
+{
+	return m_bAsyncFindRunning && handle == m_nAsyncFindHandle &&
+	       PortMappingMatchesListener(Network.GetListenPort(), m_nDiscoveryPort);
+}
+
 // Called when a device is added
 // nFindData--AsyncFindHandle; pDevice--COM interface pointer of the device being added
-HRESULT CDeviceFinderCallback::DeviceAdded(LONG /*nFindData*/, IUPnPDevice* pDevice)
+HRESULT CDeviceFinderCallback::DeviceAdded(LONG nFindData, IUPnPDevice* pDevice)
 {
-//	ATLTRACE2( atlTraceCOM, 1, L"Device Added\n" );
+	if (!m_instance.IsCurrentDiscovery(nFindData))
+		return S_OK;
+	//	ATLTRACE2( atlTraceCOM, 1, L"Device Added\n" );
 	m_instance.AddDevice( pDevice, true );
 	return S_OK;
 }
 
 // Called when a device is removed
 // nFindData--AsyncFindHandle; bsUDN--UDN of the device being removed
-HRESULT CDeviceFinderCallback::DeviceRemoved(LONG /*nFindData*/, BSTR bsUDN)
+HRESULT CDeviceFinderCallback::DeviceRemoved(LONG nFindData, BSTR bsUDN)
 {
-//	ATLTRACE2( atlTraceCOM, 1, "Device Removed: %s\n", bsUDN );
+	if (!m_instance.IsCurrentDiscovery(nFindData))
+		return S_OK;
+	//	ATLTRACE2( atlTraceCOM, 1, "Device Removed: %s\n", bsUDN );
 	m_instance.RemoveDevice( bsUDN );
 	return S_OK;
 }
 
 // Called when the search is complete; nFindData--AsyncFindHandle
-HRESULT CDeviceFinderCallback::SearchComplete(LONG /*nFindData*/)
+HRESULT CDeviceFinderCallback::SearchComplete(LONG nFindData)
 {
+	if (!m_instance.IsCurrentDiscovery(nFindData))
+		return S_OK;
 	// StopAsyncFind must be here, do not move to OnSearchComplete
 	// Otherwise, "Service died" message is shown,
 	// and it means that the service still was active.

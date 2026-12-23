@@ -19,6 +19,7 @@
 #pragma once
 
 #include "UPnP.h"
+#include "PortMappingConnectPolicy.h"
 #include "ThreadImpl.h"
 
 class CMiniUPnP : public CUPnP, public CThreadImpl
@@ -41,7 +42,8 @@ protected:
 	CStringA	m_sExternalAddress;
 
 	// Map+verify one protocol (TCP or UDP). On failure leaves *pnCommandResult set.
-	bool MapAndVerifyProtocol(LPCSTR pszProtocol, WORD nPort, const char* pszInternalIP, int& nCommandResult);
+	PortMappingStep MapAndVerifyProtocol(PortMappingProtocol protocol, WORD nPort, const char* pszInternalIP, int& nCommandResult);
+	void RemoveOwnedMapping(PortMappingProtocol protocol);
 	// Map TCP then UDP for one local/external port; cleans up on partial failure.
 	bool TryMapPortPair(WORD nPort, const char* pszInternalIP, int& nCommandResult);
 	// Retry transient mapping failures for the bound TCP/UDP port.

@@ -211,8 +211,8 @@ public:
 	void		OnQueryHits(CQueryHit* pHits);			// Add query hit to queue
 	BOOL		OnPush(const Hashes::Guid& oGUID, CConnection* pConnection);	// Handle push for downloads, chat, and browse
 
-	void OnMapSuccess(WORD nMappedPort, LPCTSTR pszExternalAddress = nullptr); // UPnP success (called by UPnP-services)
-	void 		OnMapFailed(); 		// UPnP error (called by UPnP-services)
+	bool OnMapSuccess(WORD nMappedPort, LPCTSTR pszExternalAddress = nullptr); // UPnP success (called by UPnP-services)
+	void OnMapFailed(WORD nAttemptedPort);                                     // UPnP error (called by UPnP-services)
 
 	void		MapPorts(); 		// Create TCP/UDP port mappings
 	void		DeletePorts();		// Remove TCP/UDP port mappings

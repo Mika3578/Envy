@@ -91,8 +91,121 @@ static bool test_queued_mapping_ignores_previous_discovery_result()
 	    && PortMappingProgressFromUPnP(false, true, true) == PortMappingProgress::Pending;
 }
 
+namespace
+{
+struct TestMapping
+{
+	bool create = true;
+	bool owned = true;
+	bool sameClient = true;
+	long port = 4662;
+	bool readable = true;
+};
+
+struct TestPortPair
+{
+	TestMapping tcp, udp;
+	std::uint16_t activePort = 4662;
+	int calls = 0;
+	int changePortAfter = 0;
+	bool accept = true;
+	bool tcpRemoved = false;
+	bool udpRemoved = false;
+
+	bool Run(PortMappingProtocol first = PortMappingProtocol::Tcp)
+	{
+		return TryPortMappingPair(first,
+		    [&](PortMappingProtocol protocol) {
+			    const auto& entry = protocol == PortMappingProtocol::Tcp ? tcp : udp;
+			    if (++calls == changePortAfter)
+				    activePort = 4663;
+			    return PortMappingStep{entry.readable && PortMappingEndpointMatches(4662, entry.port, entry.sameClient, true),
+			                           entry.create};
+		    },
+		    [&](PortMappingProtocol protocol) {
+			    const auto& entry = protocol == PortMappingProtocol::Tcp ? tcp : udp;
+			    if (PortMappingIsOwned<char>("Envy attempt GUID", entry.owned ? "Envy attempt GUID" : "another app"))
+				    (protocol == PortMappingProtocol::Tcp ? tcpRemoved : udpRemoved) = true;
+		    },
+		    [&] { return PortMappingMatchesListener(activePort, 4662); },
+		    [&] { return accept; });
+	}
+};
+}
+
+static bool test_failed_tcp_readback_rolls_back_tcp_only()
+{
+	TestPortPair pair;
+	pair.tcp.readable = false;
+	return !pair.Run() && pair.calls == 1 && pair.tcpRemoved && !pair.udpRemoved;
+}
+
+static bool test_udp_add_failure_rolls_back_tcp()
+{
+	TestPortPair pair;
+	pair.udp.create = false;
+	pair.udp.readable = false;
+	return !pair.Run() && pair.calls == 2 && pair.tcpRemoved && !pair.udpRemoved;
+}
+
+static bool test_udp_verification_failure_does_not_remove_foreign_rule()
+{
+	TestPortPair pair;
+	pair.udp.sameClient = false;
+	pair.udp.owned = false;
+	return !pair.Run() && pair.tcpRemoved && !pair.udpRemoved &&
+	       !PortMappingIsOwned<char>("", "") &&
+	       !PortMappingIsOwned<char>("Envy attempt GUID", "Envy attempt GUID other");
+}
+
+static bool test_wrong_internal_port_rolls_back_both_owned_rules()
+{
+	TestPortPair pair;
+	pair.udp.port = 4663;
+	return !pair.Run() && pair.tcpRemoved && pair.udpRemoved;
+}
+
+static bool test_wrong_internal_client_rolls_back_owned_rule()
+{
+	TestPortPair pair;
+	pair.tcp.sameClient = false;
+	return !pair.Run() && pair.calls == 1 && pair.tcpRemoved && !pair.udpRemoved;
+}
+
+static bool test_port_changes_while_second_mapping_is_created()
+{
+	TestPortPair pair;
+	pair.changePortAfter = 2;
+	return !pair.Run() && pair.tcpRemoved && pair.udpRemoved;
+}
+
+static bool test_publish_rejection_preserves_borrowed_mapping()
+{
+	TestPortPair pair;
+	pair.tcp.create = false;
+	pair.tcp.owned = false;
+	pair.accept = false;
+	return !pair.Run() && !pair.tcpRemoved && pair.udpRemoved;
+}
+
+static bool test_legacy_udp_first_rolls_back_on_tcp_failure()
+{
+	TestPortPair pair;
+	pair.tcp.readable = false;
+	pair.tcp.create = false;
+	return !pair.Run(PortMappingProtocol::Udp) && !pair.tcpRemoved && pair.udpRemoved;
+}
+
 void register_port_mapping_connect_policy_tests(TestSuite& suite)
 {
+	suite.add_test("UPnP rollback: failed TCP read-back", test_failed_tcp_readback_rolls_back_tcp_only);
+	suite.add_test("UPnP rollback: UDP add failure", test_udp_add_failure_rolls_back_tcp);
+	suite.add_test("UPnP rollback: foreign rule survives verification failure", test_udp_verification_failure_does_not_remove_foreign_rule);
+	suite.add_test("UPnP rollback: wrong internal port", test_wrong_internal_port_rolls_back_both_owned_rules);
+	suite.add_test("UPnP rollback: wrong internal client", test_wrong_internal_client_rolls_back_owned_rule);
+	suite.add_test("UPnP rollback: active port changed mid-attempt", test_port_changes_while_second_mapping_is_created);
+	suite.add_test("UPnP rollback: publication rejected", test_publish_rejection_preserves_borrowed_mapping);
+	suite.add_test("UPnP rollback: legacy UDP-first order", test_legacy_udp_first_rolls_back_on_tcp_failure);
 	suite.add_test("PortMappingConnectPolicy: queued mapping waits for its own discovery", test_queued_mapping_ignores_previous_discovery_result);
 	suite.add_test("PortMappingConnectPolicy: result belongs to active listener", test_mapping_result_matches_the_bound_port);
 	suite.add_test("PortMappingConnectPolicy: no second wait after wrap", test_refresh_after_tick_wrap_does_not_defer_login);

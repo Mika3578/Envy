@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 constexpr std::uint32_t PORT_MAPPING_LOGIN_WAIT_MS = 40u * 1000u;
 
@@ -45,6 +46,53 @@ inline PortMappingProgress PortMappingProgressFromUPnP(bool bMapped, bool bFaile
 inline bool PortMappingMatchesListener(std::uint16_t activePort, std::uint16_t mappedPort) noexcept
 {
 	return activePort != 0 && activePort == mappedPort;
+}
+
+inline bool PortMappingEndpointMatches(std::uint16_t requestedPort, long internalPort,
+                                       bool sameClient, bool enabled) noexcept
+{
+	return requestedPort != 0 && internalPort == requestedPort && sameClient && enabled;
+}
+
+template<typename Char>
+inline bool PortMappingIsOwned(std::basic_string_view<Char> owner, std::basic_string_view<Char> description) noexcept
+{
+	return !owner.empty() && owner == description;
+}
+
+enum class PortMappingProtocol
+{
+	Tcp,
+	Udp
+};
+
+struct PortMappingStep
+{
+	bool usable;
+	bool created;
+};
+
+// A successful Add followed by a failed read-back still needs rollback.
+// Each backend checks ownership again before removing a created entry.
+template<typename Map, typename Remove, typename IsCurrent, typename Accept>
+bool TryPortMappingPair(PortMappingProtocol first, Map map, Remove remove, IsCurrent isCurrent, Accept accept)
+{
+	if (!isCurrent())
+		return false;
+
+	const auto second = first == PortMappingProtocol::Tcp ? PortMappingProtocol::Udp : PortMappingProtocol::Tcp;
+	const auto firstStep = map(first);
+	if (firstStep.usable && isCurrent())
+	{
+		const auto secondStep = map(second);
+		if (secondStep.usable && isCurrent() && accept())
+			return true;
+		if (secondStep.created)
+			remove(second);
+	}
+	if (firstStep.created)
+		remove(first);
+	return false;
 }
 
 // tWaitStart is the tick at which mapping started for the current listen port,

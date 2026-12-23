@@ -19,6 +19,7 @@
 #pragma once
 
 #include "UPnP.h"
+#include <atomic>
 
 
 class CUPnPFinder : public CUPnP
@@ -41,6 +42,7 @@ public:
 	void AddDevice(DevicePointer pDevice, bool bAddChilds, int nLevel = 0);
 	void RemoveDevice(CComBSTR bsUDN);
 	bool OnSearchComplete();
+	bool IsCurrentDiscovery(LONG handle) const;
 
 	static CString translateUPnPResult(HRESULT hr);
 	static HRESULT UPnPMessage(HRESULT hr);
@@ -100,8 +102,9 @@ private:
 	CComPtr< IUPnPDeviceFinderCallback >	m_pDeviceFinderCallback;
 	FinderPointer							m_pDeviceFinder;
 
-	LONG	m_nAsyncFindHandle;
-	bool	m_bAsyncFindRunning;
+	std::atomic<LONG> m_nAsyncFindHandle;
+	std::atomic<WORD> m_nDiscoveryPort{ 0 };
+	std::atomic<bool> m_bAsyncFindRunning;
 	bool	m_bPortIsFree;
 	CString m_sLocalIP;
 	CString m_sExternalIP;

@@ -1657,12 +1657,12 @@ bool CNetwork::IsAwaitingPortMapping() const
 	return PortMappingDefersServerLogin(Settings.Connection.EnableUPnP, m_tPortMappingWait.load(), GetTickCount64(), eProgress);
 }
 
-void CNetwork::OnMapSuccess(WORD nMappedPort, LPCTSTR pszExternalAddress)
+bool CNetwork::OnMapSuccess(WORD nMappedPort, LPCTSTR pszExternalAddress)
 {
 	ULONGLONG tWait = m_tPortMappingWait.load();
 	if (!Settings.Connection.EnableUPnP || m_bPortMappingQueued ||
 	    !PortMappingMatchesListener(GetListenPort(), nMappedPort))
-		return;
+		return false;
 
 	if (pszExternalAddress)
 		AcquireLocalAddress(pszExternalAddress);
@@ -1676,11 +1676,13 @@ void CNetwork::OnMapSuccess(WORD nMappedPort, LPCTSTR pszExternalAddress)
 	m_tPortMappingWait.compare_exchange_strong(tWait, 0);
 	m_bUPnPPortsForwarded = TRI_TRUE;
 	m_tUPnPMap = GetTickCount();
+	return true;
 }
 
-void CNetwork::OnMapFailed()
+void CNetwork::OnMapFailed(WORD nAttemptedPort)
 {
-	if (!Settings.Connection.EnableUPnP || m_bPortMappingQueued || !GetListenPort())
+	if (!Settings.Connection.EnableUPnP || m_bPortMappingQueued ||
+	    !PortMappingMatchesListener(GetListenPort(), nAttemptedPort))
 		return;
 
 	theApp.Message( MSG_ERROR, L"UPnP port mapping failed. (Method %u).", m_nUPnPTier );
