@@ -22,6 +22,8 @@
 #include <windows.h>
 
 #include "../HashLib/HashLib.h"
+#include "../Envy/Ed2kHashsetPolicy.h"
+#include "../Envy/ID3.h"
 #include <array>
 #include <cstring>
 #include <cstdio>
@@ -355,6 +357,37 @@ static bool test_ed2k_small_file() {
 	return true;
 }
 
+static bool test_ed2k_virtual_mp3_id3_boundary()
+{
+	static_assert(sizeof(ID3V1) == 128);
+	constexpr auto expectedAudioSize = kEd2kHashsetPartSize - 64;
+	ID3V1 footer{};
+	std::memcpy(footer.szTag, ID3V1_TAG, sizeof(footer.szTag));
+	std::vector<uint8> file(static_cast<size_t>(expectedAudioSize) + sizeof(footer), 0x42);
+	std::memcpy(file.data() + expectedAudioSize, &footer, sizeof(footer));
+
+	ID3V1 onDiskFooter{};
+	std::memcpy(&onDiskFooter, file.data() + file.size() - sizeof(onDiskFooter), sizeof(onDiskFooter));
+	const auto advertisedSize = Id3v1AudioSize(onDiskFooter, file.size());
+	if (advertisedSize != expectedAudioSize)
+		return false;
+
+	CED2K virtualFile;
+	virtualFile.BeginFile(advertisedSize);
+	virtualFile.AddToFile(file.data(), static_cast<uint32>(advertisedSize));
+	if (!virtualFile.FinishFile() || virtualFile.GetBlockCount() != 1)
+		return false;
+
+	CED2K physicalFile;
+	physicalFile.BeginFile(file.size());
+	physicalFile.AddToFile(file.data(), static_cast<uint32>(file.size()));
+	if (!physicalFile.FinishFile() || physicalFile.GetBlockCount() != 2)
+		return false;
+
+	return Ed2kHashsetCanAnswer(advertisedSize, virtualFile.GetBlockCount()) &&
+	       !Ed2kHashsetCanAnswer(file.size(), virtualFile.GetBlockCount());
+}
+
 static bool test_ed2k_consistency() {
 	// Hashing the same data twice must yield the same root hash.
 	std::vector<uint8> data(1024 * 100, 0xAB);
@@ -518,6 +551,7 @@ void register_hashlib_tests(TestSuite& suite) {
 
 	// ED2K
 	suite.add_test("ED2K - small file == MD4",       test_ed2k_small_file);
+	suite.add_test("ED2K - virtual MP3 ID3 part boundary", test_ed2k_virtual_mp3_id3_boundary);
 	suite.add_test("ED2K - consistency",             test_ed2k_consistency);
 	suite.add_test("ED2K - incremental chunks",      test_ed2k_incremental);
 

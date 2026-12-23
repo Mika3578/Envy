@@ -18,6 +18,9 @@
 
 #pragma once
 
+#include <cstdint>
+#include <cstring>
+
 #pragma pack(1)
 
 typedef struct
@@ -220,3 +223,11 @@ LPCTSTR CLibraryBuilderInternals::pszID3Genre[] =
 #define ID3_GENRES	148
 
 #pragma pack()
+
+// Size of the audio range after a verified ID3v1 footer is excluded.
+inline std::uint64_t Id3v1AudioSize(const ID3V1& footer, std::uint64_t size) noexcept
+{
+	if (size > sizeof(footer) && std::memcmp(footer.szTag, ID3V1_TAG, sizeof(footer.szTag)) == 0)
+		return size - sizeof(footer);
+	return size;
+}
