@@ -20,6 +20,11 @@ struct TestUploadHash
 		nValue = 0;
 	}
 
+	bool isValid() const
+	{
+		return nValue != 0;
+	}
+
 	friend bool validAndEqual(TestUploadHash oLeft, TestUploadHash oRight)
 	{
 		return oLeft.nValue != 0 && oLeft.nValue == oRight.nValue;
@@ -76,6 +81,59 @@ bool TestDeferredUdpReaskOnlySilencesPendingFile()
 	});
 	return bReportedMissing && !oRequest.HandleReask(oPending, 111, 60, noRank);
 }
+bool TestDeferredUploadSurvivesClientMerge()
+{
+	Ed2kDeferredUploadRequest<TestUploadHash> oSurvivor;
+	Ed2kDeferredUploadRequest<TestUploadHash> oOther;
+	const TestUploadHash oOlder{1};
+	const TestUploadHash oNewer{2};
+	const auto noRank = [] { return false; };
+	const auto nBusy = Ed2kResolveFileRequestOutcome(false, false, false);
+
+	oOther.Dispatch(nBusy, oOlder, 100, noRank);
+	oSurvivor.MergeFrom(oOther, 105, 60);
+	if (!oSurvivor.HandleReask(oOlder, 106, 60, noRank))
+		return false;
+
+	oOther.Dispatch(nBusy, oNewer, 110, noRank);
+	oSurvivor.MergeFrom(oOther, 111, 60);
+	if (!oSurvivor.HandleReask(oNewer, 112, 60, noRank) ||
+	    oSurvivor.HandleReask(oOlder, 112, 60, noRank))
+		return false;
+
+	oOther.Dispatch(nBusy, oOlder, 100, noRank);
+	oSurvivor.MergeFrom(oOther, 113, 60);
+	if (!oSurvivor.HandleReask(oNewer, 114, 60, noRank) ||
+	    oSurvivor.HandleReask(oNewer, 170, 60, noRank))
+		return false;
+
+	oSurvivor.Clear();
+	oSurvivor.MergeFrom(oOther, 171, 60);
+	return !oSurvivor.HandleReask(oOlder, 171, 60, noRank);
+}
+
+bool TestDeferredUploadReleaseAndReplacement()
+{
+	Ed2kDeferredUploadRequest<TestUploadHash> oRequest;
+	const TestUploadHash oPending{1};
+	const TestUploadHash oActive{2};
+	const auto noRank = [] { return false; };
+	const auto nBusy = Ed2kResolveFileRequestOutcome(false, false, false);
+
+	oRequest.Dispatch(nBusy, oPending, 100, noRank);
+	oRequest.Cancel(oActive);
+	if (!oRequest.HandleReask(oPending, 101, 60, noRank))
+		return false;
+
+	oRequest.Cancel(oPending);
+	if (oRequest.HandleReask(oPending, 102, 60, noRank))
+		return false;
+
+	oRequest.Dispatch(nBusy, oPending, 103, noRank);
+	const auto nFound = Ed2kResolveFileRequestOutcome(true, true, false);
+	return oRequest.Dispatch(nFound, oActive, 104, [] { return true; }) &&
+	       !oRequest.HandleReask(oPending, 105, 60, noRank);
+}
 } // namespace
 
 // Shared file with a free Library lock answers normally.
@@ -109,6 +167,8 @@ void register_ed2k_file_request_outcome_smoke_tests( TestSuite& suite )
 {
 	suite.add_test("ed2k_busy_queue_request_preserves_rank", TestBusyQueueRequestPreservesRank);
 	suite.add_test("ed2k_deferred_udp_reask_only_silences_pending_file", TestDeferredUdpReaskOnlySilencesPendingFile);
+	suite.add_test("ed2k_deferred_upload_survives_client_merge", TestDeferredUploadSurvivesClientMerge);
+	suite.add_test("ed2k_deferred_upload_release_and_replacement", TestDeferredUploadReleaseAndReplacement);
 	suite.add_test( "ed2k_file_request_shared_available_answers",
 		test_outcome_shared_available_answers );
 	suite.add_test( "ed2k_file_request_download_answers",

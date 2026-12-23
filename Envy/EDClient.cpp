@@ -628,6 +628,9 @@ void CEDClient::Merge(CEDClient* pClient)
 		pClient->m_pUploadTransfer = NULL;
 	}
 
+	m_oDeferredUploadRequest.MergeFrom(pClient->m_oDeferredUploadRequest, GetTickCount(),
+	                                   Settings.eDonkey.DequeueTime * 1000u);
+
 	// Make sure chat/comments values are carried over
 	if ( ! m_bOpenChat )			m_bOpenChat = pClient->m_bOpenChat;
 	if ( ! m_bCommentSent )			m_bCommentSent = pClient->m_bCommentSent;
@@ -1233,8 +1236,13 @@ BOOL CEDClient::OnPacket(CEDPacket* pPacket)
 		case ED2K_C2C_QUEUEREQUEST:
 			return OnQueueRequest( pPacket );
 		case ED2K_C2C_QUEUERELEASE:
-			m_oDeferredUploadRequest.Clear();
-			if ( m_pUploadTransfer ) m_pUploadTransfer->OnQueueRelease( pPacket );
+			if (m_pUploadTransfer)
+			{
+				m_oDeferredUploadRequest.Cancel(m_pUploadTransfer->m_oED2K);
+				m_pUploadTransfer->OnQueueRelease(pPacket);
+			}
+			else
+				m_oDeferredUploadRequest.Clear();
 			return TRUE;
 		case ED2K_C2C_REQUESTPARTS:
 			if ( m_pUploadTransfer ) m_pUploadTransfer->OnRequestParts( pPacket );

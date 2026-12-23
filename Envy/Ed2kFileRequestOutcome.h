@@ -36,8 +36,7 @@ public:
 			return false;
 		}
 
-		if (validAndEqual(m_oHash, oHash))
-			Clear();
+		Clear();
 		return apply();
 	}
 
@@ -45,6 +44,20 @@ public:
 	bool HandleReask(const Hash& oHash, unsigned int tNow, unsigned int nTimeout, SendRank sendRank) const
 	{
 		return sendRank() || (validAndEqual(m_oHash, oHash) && tNow - m_tDeferred < nTimeout);
+	}
+
+	void MergeFrom(const Ed2kDeferredUploadRequest& oOther, unsigned int tNow, unsigned int nTimeout)
+	{
+		const unsigned int nAge = tNow - oOther.m_tDeferred;
+		if (oOther.m_oHash.isValid() && nAge < nTimeout &&
+		    (!m_oHash.isValid() || nAge < tNow - m_tDeferred))
+			*this = oOther;
+	}
+
+	void Cancel(const Hash& oHash)
+	{
+		if (validAndEqual(m_oHash, oHash))
+			Clear();
 	}
 
 	void Clear()
