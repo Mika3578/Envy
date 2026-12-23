@@ -357,6 +357,22 @@ static bool test_ed2k_small_file() {
 	return true;
 }
 
+static bool test_ed2k_id3v1_footer_boundaries()
+{
+	ID3V1 footer{};
+	std::memcpy(footer.szTag, ID3V1_TAG, sizeof(footer.szTag));
+	constexpr auto nFooterBytes = sizeof(ID3V1);
+
+	if (Id3v1AudioSize(footer, nFooterBytes - 1) != nFooterBytes - 1 ||
+	    Id3v1AudioSize(footer, nFooterBytes) != nFooterBytes ||
+	    Id3v1AudioSize(footer, nFooterBytes + 1) != 1)
+		return false;
+
+	footer.szTag[0] = '?';
+	constexpr auto nDiskBytes = kEd2kHashsetPartSize + 64;
+	return Id3v1AudioSize(footer, nDiskBytes) == nDiskBytes;
+}
+
 static bool test_ed2k_virtual_mp3_id3_boundary()
 {
 	static_assert(sizeof(ID3V1) == 128);
@@ -551,6 +567,7 @@ void register_hashlib_tests(TestSuite& suite) {
 
 	// ED2K
 	suite.add_test("ED2K - small file == MD4",       test_ed2k_small_file);
+	suite.add_test("ED2K - ID3v1 footer size and marker", test_ed2k_id3v1_footer_boundaries);
 	suite.add_test("ED2K - virtual MP3 ID3 part boundary", test_ed2k_virtual_mp3_id3_boundary);
 	suite.add_test("ED2K - consistency",             test_ed2k_consistency);
 	suite.add_test("ED2K - incremental chunks",      test_ed2k_incremental);
