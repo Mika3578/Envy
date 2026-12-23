@@ -143,7 +143,7 @@ Recalculated from production units (not opcode constants alone). The harness
 | SecureIdent RSA | 0 | not implemented | n/a | n/a | #75 |
 | CryptLayer TCP obfuscation | 0 | not implemented | n/a | n/a | #121 |
 | Ext Multipacket | 0 | not implemented | n/a | n/a | #129 |
-| Source Exchange v1/v2 | 2 / bit | implemented | evidence hooks | unverified | IPv4-only wire |
+| Source Exchange SX1 v3 / SX2 | 3 / SX2 bit 1 | implemented | evidence hooks | unverified | hybrid HighIDs on SX1 v3 and SX2 v3/v4; IPv4-only wire |
 | Large files | 1 | implemented | evidence hooks | unverified | I64 parts |
 | Compressed receive | nibble 1 | implemented | evidence hooks | unverified | inflate path |
 | Compressed send | nibble 1 | **implemented** (#252) | evidence hooks | unverified | `Ed2kCompressedUpload.h` |

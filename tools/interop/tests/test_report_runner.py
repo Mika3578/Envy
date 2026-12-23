@@ -16,6 +16,7 @@ if str(_INTEROP_ROOT) not in sys.path:
 
 from envy_interop.config import ConfigError, HarnessConfig
 from envy_interop.constants import (
+    ENVY_ADVERTISED,
     ENVY_CAPABILITY_MATRIX,
     ENVY_IMPLEMENTED,
     ENVY_KNOWN_ADVERTISE_DEBT,
@@ -69,6 +70,15 @@ class CapabilityTruthTests(unittest.TestCase):
         self.assertEqual(row["harness"], HarnessState.EVIDENCE_HOOKS.value)
         self.assertEqual(row["evidence"], EvidenceState.UNVERIFIED.value)
 
+    def test_source_exchange_matrix_matches_hello(self) -> None:
+        row = ENVY_CAPABILITY_MATRIX["source_exchange"]
+        self.assertEqual(row["advertised"], ENVY_ADVERTISED["source_exchange"])
+        self.assertEqual(row["advertised"], 3)
+        self.assertEqual(ENVY_ADVERTISED["source_exchange2"], 1)
+        self.assertIn("SourceEx2", row["cite"])
+        self.assertIn("v3/v4", row["cite"])
+        self.assertEqual(row["evidence"], EvidenceState.UNVERIFIED.value)
+
     def test_buddy_not_marked_implemented(self) -> None:
         self.assertFalse(ENVY_IMPLEMENTED["buddy"])
         self.assertEqual(
@@ -92,7 +102,7 @@ class HelloGoldenTests(unittest.TestCase):
         self.assertEqual(parsed.features1["aich"], 0)
         self.assertEqual(parsed.features1["secureident"], 0)
         self.assertEqual(parsed.features1["compression"], 1)
-        self.assertEqual(parsed.features1["source_exchange"], 2)
+        self.assertEqual(parsed.features1["source_exchange"], 3)
         self.assertEqual(parsed.features1["unicode"], 1)
         self.assertEqual(parsed.features2["large_files"], 1)
         self.assertEqual(parsed.features2["source_exchange2"], 1)
@@ -104,7 +114,7 @@ class HelloGoldenTests(unittest.TestCase):
         self.assertEqual(evidence["opcode"], 0x01)
         self.assertEqual(evidence["userhash_len"], 16)
         self.assertEqual(evidence["compression_version"], 1)
-        self.assertEqual(evidence["source_exchange_version"], 2)
+        self.assertEqual(evidence["source_exchange_version"], 3)
         self.assertEqual(evidence["extended_request_version"], 2)
         self.assertEqual(evidence["unicode"], 1)
         self.assertEqual(evidence["large_files"], 1)
@@ -121,6 +131,7 @@ class HelloGoldenTests(unittest.TestCase):
         parsed = parse_hello_tcp(bytes.fromhex(meta["tcp_frame_hex"]))
         self.assertEqual(parsed.opcode, 0x4C)
         self.assertFalse(parsed.is_hello)
+        self.assertEqual(parsed.features1["source_exchange"], 3)
         self.assertEqual(parsed.features1["extended_request"], 2)
 
     def test_malformed_hello_too_short(self) -> None:

@@ -33,6 +33,7 @@
 #include "EDClient.h"
 #include "EDClients.h"
 #include "EDPacket.h"
+#include "Ed2kSourceAddressPolicy.h"
 #include "FragmentBar.h"
 #include "FragmentedFile.h"
 #include "Neighbours.h"
@@ -140,13 +141,16 @@ CDownloadSource::CDownloadSource(const CDownload* pDownload, const CQueryHit* pH
 // CDownloadSource construction from eDonkey source transfer
 
 CDownloadSource::CDownloadSource(const CDownload* pDownload, DWORD nClientID,
-	WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID)
-	: m_oAvailable		( pDownload->m_nSize )
-	, m_oPastFragments	( pDownload->m_nSize )
+                                 WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID,
+                                 BOOL bHighId)
+    : m_oAvailable(pDownload->m_nSize)
+    , m_oPastFragments(pDownload->m_nSize)
 {
 	Construct( pDownload );
 
-	if ( ( m_bPushOnly = CEDPacket::IsLowID( nClientID ) ) != FALSE )
+	// bHighId is set when the wire form already classified a HighID. The
+	// decoded s_addr of an address ending in .0 otherwise matches IsLowID.
+	if ((m_bPushOnly = Ed2kDownloadSourceIsPushOnly(bHighId, nClientID)) != FALSE)
 	{
 		m_sURL.Format( L"ed2kftp://%lu@%s:%hu/%s/%I64u/",
 			nClientID,
@@ -866,11 +870,10 @@ BOOL CDownloadSource::CheckDonkey(const CEDClient* pClient)
 	if ( m_oGUID && pClient->m_oGUID )
 		return m_oGUID == pClient->m_oGUID;
 
-	if ( m_bPushOnly )
-		return	m_pServerAddress.S_un.S_addr == pClient->m_pServer.sin_addr.S_un.S_addr &&
-				m_pAddress.S_un.S_addr == pClient->m_nClientID;
-
-	return m_pAddress.S_un.S_addr == pClient->m_pHost.sin_addr.S_un.S_addr;
+	return Ed2kClientRoutesMatch(
+	    m_bPushOnly != FALSE, m_pAddress.S_un.S_addr, m_pServerAddress.S_un.S_addr,
+	    pClient->m_bLowId, pClient->m_bLowId ? pClient->m_nClientID : pClient->m_pHost.sin_addr.S_un.S_addr,
+	    pClient->m_pServer.sin_addr.S_un.S_addr);
 }
 
 //////////////////////////////////////////////////////////////////////

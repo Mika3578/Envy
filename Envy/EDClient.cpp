@@ -28,6 +28,7 @@
 #include "SecureIdentPolicy.h"
 #include "Ed2kHelloCapabilities.h"
 #include "Ed2kLowIdCallback.h"
+#include "Ed2kSourceAddressPolicy.h"
 #include "Ed2kMuleInfoWire.h"
 #include "EDNeighbour.h"
 #include "FileIdentifier.h"
@@ -407,7 +408,9 @@ CEDClient::CEDClient()
     , m_pEdPrev(NULL)
     , m_pEdNext(NULL)
 
+    , m_pServer{}
     , m_nClientID(0ul)
+    , m_bLowId(false)
     , m_nUDP(0u)
 
     // Client ID and version
@@ -491,8 +494,7 @@ CEDClient::~CEDClient()
 
 DWORD CEDClient::GetID() const
 {
-	return CEDPacket::IsLowID( m_nClientID ) ? m_nClientID :
-		( Network.IsConnected() ? Network.m_pHost.sin_addr.s_addr : 0 );
+	return m_bLowId ? m_nClientID : (Network.IsConnected() ? Network.m_pHost.sin_addr.s_addr : 0);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -503,6 +505,7 @@ BOOL CEDClient::ConnectTo(DWORD nClientID, WORD nClientPort, IN_ADDR* pServerAdd
 	ASSERT( m_nClientID == 0 );
 
 	m_nClientID = nClientID;
+	m_bLowId = Ed2kClientIdUsesLowIdCallback(nClientID, nClientPort);
 	m_oGUID = oGUID;
 
 	m_pHost.sin_family		= AF_INET;
@@ -534,14 +537,10 @@ BOOL CEDClient::Equals(CEDClient* pClient)
 	if ( m_oGUID && pClient->m_oGUID )
 		return m_oGUID == pClient->m_oGUID;
 
-	if ( CEDPacket::IsLowID( m_nClientID ) &&
-		 CEDPacket::IsLowID( pClient->m_nClientID ) )
-	{
-		return	m_pServer.sin_addr.S_un.S_addr == pClient->m_pServer.sin_addr.S_un.S_addr &&
-				m_nClientID == pClient->m_nClientID;
-	}
-
-	return m_pHost.sin_addr.S_un.S_addr == pClient->m_pHost.sin_addr.S_un.S_addr;
+	return Ed2kClientRoutesMatch(
+	    m_bLowId, m_bLowId ? m_nClientID : m_pHost.sin_addr.S_un.S_addr, m_pServer.sin_addr.S_un.S_addr,
+	    pClient->m_bLowId, pClient->m_bLowId ? pClient->m_nClientID : pClient->m_pHost.sin_addr.S_un.S_addr,
+	    pClient->m_pServer.sin_addr.S_un.S_addr);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -566,7 +565,7 @@ BOOL CEDClient::Connect()
 		}
 	}
 
-	if ( CEDPacket::IsLowID( m_nClientID ) )
+	if (m_bLowId)
 	{
 		if ( ! Neighbours.PushDonkey( m_nClientID, m_pServer.sin_addr, htons( m_pServer.sin_port ) ) )
 			return FALSE;
@@ -1562,6 +1561,9 @@ BOOL CEDClient::OnHello(CEDPacket* pPacket)
 
 	m_nClientID			= pPacket->ReadLongLE();
 	m_pHost.sin_port	= htons( pPacket->ReadShortLE() );
+	// An actual LowID can advertise a listening port in Hello. As in eMule,
+	// a low-range ID equal to the remote socket IPv4 is a .0 HighID.
+	m_bLowId = Ed2kHelloClientIdIsLowId(m_nClientID, m_pHost.sin_addr.S_un.S_addr);
 
 	DWORD nCount = pPacket->ReadLongLE();
 
@@ -2217,7 +2219,7 @@ BOOL CEDClient::OnFileStatusRequest(CEDPacket* pPacket)
 				pReply->WriteByte( 0 );
 
 				m_nUpSize = pFile->GetSize();
-				if ( ! CEDPacket::IsLowID( m_nClientID ) )
+				if (!m_bLowId)
 					pFile->AddAlternateSource( GetSourceURL() );
 
 				bOk = TRUE;
@@ -2233,7 +2235,11 @@ BOOL CEDClient::OnFileStatusRequest(CEDPacket* pPacket)
 			m_nUpSize = pDownload->m_nSize;
 
 			if ( ! pDownload->IsMoving() && ! pDownload->IsCompleted() )
-				pDownload->AddSourceED2K( m_nClientID, htons( m_pHost.sin_port ), m_pServer.sin_addr.S_un.S_addr, htons( m_pServer.sin_port ), m_oGUID );
+			{
+				pDownload->AddSourceED2K(m_nClientID, htons(m_pHost.sin_port),
+				                         m_pServer.sin_addr.S_un.S_addr, htons(m_pServer.sin_port),
+				                         m_oGUID, !m_bLowId);
+			}
 
 			bOk = TRUE;
 		}
@@ -3149,7 +3155,11 @@ BOOL CEDClient::OnSourceRequest(CEDPacket* pPacket)
 
 			if ( pSource->m_nProtocol == PROTOCOL_ED2K && pSource->m_bReadContent )
 			{
-				pReply->WriteLongLE( pSource->m_pAddress.S_un.S_addr );
+				// SX1 answers are encoded for the requesting peer's advertised
+				// SX1 version (eMule CreateSrcInfoPacket). Version >= 3 uses
+				// hybrid HighIDs. Push-only sources store a LowID number.
+				pReply->WriteLongLE(Ed2kSourceEx2ClientIdToWire(
+				    pSource->m_pAddress.S_un.S_addr, (BYTE)m_bEmSources, pSource->m_bPushOnly));
 				pReply->WriteShortLE( pSource->m_nPort );
 				pReply->WriteLongLE( pSource->m_pServerAddress.S_un.S_addr );
 				pReply->WriteShortLE( (WORD)pSource->m_nServerPort );
@@ -3213,14 +3223,20 @@ BOOL CEDClient::OnSourceAnswer(CEDPacket* pPacket)
 
 		while ( nCount-- > 0 )
 		{
-			DWORD nClientID		= pPacket->ReadLongLE();
+			// aMule AddClientSources decodes SX1 with the sender's advertised
+			// version. A v1/v2 peer still emits ED2K-order HighIDs.
+			// Classify LowID on the wire value before hybrid HighIDs are
+			// converted back to s_addr; a HighID ending in .0 then looks LowID.
+			const DWORD nWireClientID = pPacket->ReadLongLE();
+			const BOOL bHighId = !Ed2kSourceEx2WireClientIdIsLowId(nWireClientID);
+			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(nWireClientID, (BYTE)m_bEmSources);
 			WORD nClientPort	= pPacket->ReadShortLE();
 			DWORD nServerIP		= pPacket->ReadLongLE();
 			WORD nServerPort	= pPacket->ReadShortLE();
 
 			Hashes::Guid oGUID;
 			if ( m_bEmSources >= 2 ) pPacket->Read( oGUID );
-			pDownload->AddSourceED2K( nClientID, nClientPort, nServerIP, nServerPort, oGUID );
+			pDownload->AddSourceED2K(nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId);
 		}
 	}
 
@@ -3282,7 +3298,8 @@ BOOL CEDClient::OnSourceRequest2(CEDPacket* pPacket)
 
 			if (pSource->m_nProtocol == PROTOCOL_ED2K && pSource->m_bReadContent)
 			{
-				pReply->WriteLongLE(pSource->m_pAddress.S_un.S_addr);
+				pReply->WriteLongLE(Ed2kSourceEx2ClientIdToWire(
+				    pSource->m_pAddress.S_un.S_addr, nAnswerVersion, pSource->m_bPushOnly));
 				pReply->WriteShortLE(pSource->m_nPort);
 				pReply->WriteLongLE(pSource->m_pServerAddress.S_un.S_addr);
 				pReply->WriteShortLE((WORD)pSource->m_nServerPort);
@@ -3369,7 +3386,9 @@ BOOL CEDClient::OnSourceAnswer2(CEDPacket* pPacket)
 
 		for (WORD i = 0; i < nCount; ++i)
 		{
-			DWORD nClientID = pPacket->ReadLongLE();
+			const DWORD nWireClientID = pPacket->ReadLongLE();
+			const BOOL bHighId = !Ed2kSourceEx2WireClientIdIsLowId(nWireClientID);
+			DWORD nClientID = Ed2kSourceEx2ClientIdFromWire(nWireClientID, nVersion);
 			WORD nClientPort = pPacket->ReadShortLE();
 			DWORD nServerIP = pPacket->ReadLongLE();
 			WORD nServerPort = pPacket->ReadShortLE();
@@ -3381,7 +3400,7 @@ BOOL CEDClient::OnSourceAnswer2(CEDPacket* pPacket)
 			if (nVersion >= 4)
 				(void)pPacket->ReadByte();
 
-			pDownload->AddSourceED2K(nClientID, nClientPort, nServerIP, nServerPort, oGUID);
+			pDownload->AddSourceED2K(nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId);
 		}
 	}
 	else
@@ -3402,7 +3421,7 @@ CString CEDClient::GetSourceURL()
 
 	CString str;
 
-	if ( CEDPacket::IsLowID( m_nClientID ) )
+	if (m_bLowId)
 	{
 		str.Format( L"ed2kftp://%lu@%s:%hu/%s/%I64u/",
 			m_nClientID,

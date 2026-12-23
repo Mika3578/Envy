@@ -23,6 +23,7 @@
 #include "EDClient.h"
 #include "EDPacket.h"
 #include "Ed2kLockOrder.h"
+#include "Ed2kSourceAddressPolicy.h"
 #include "Kademlia.h"
 #include "Transfers.h"
 
@@ -182,9 +183,13 @@ CEDClient* CEDClients::Connect(DWORD nClientID, WORD nClientPort, IN_ADDR* pServ
 		if ( IsFull() )
 			return NULL;
 
-		if ( CEDPacket::IsLowID( nClientID ) )
+		if (Ed2kClientIdUsesLowIdCallback(nClientID, nClientPort))
 		{
 			if ( pServerAddress == NULL || nServerPort == 0 )
+				return NULL;
+
+			// Callback server must be a routable unicast address.
+			if (Ed2kIpv4IsAlwaysReserved(pServerAddress->s_addr) || Network.IsReserved(pServerAddress))
 				return NULL;
 
 			pClient = GetByID( nClientID, pServerAddress, oGUID );
@@ -192,6 +197,10 @@ CEDClient* CEDClients::Connect(DWORD nClientID, WORD nClientPort, IN_ADDR* pServ
 		else
 		{
 			if ( Security.IsDenied( (IN_ADDR*)&nClientID ) )
+				return NULL;
+
+			// HighID is dialed as IPv4; refuse multicast / IANA reserved.
+			if (Ed2kIpv4IsAlwaysReserved(nClientID) || Network.IsReserved((IN_ADDR*)&nClientID))
 				return NULL;
 
 			pClient = GetByID( nClientID, NULL, oGUID );
@@ -225,12 +234,13 @@ CEDClient* CEDClients::GetByIP(const IN_ADDR* pAddress) const
 
 CEDClient* CEDClients::GetByID(DWORD nClientID, IN_ADDR* pServer, const Hashes::Guid& oGUID) const
 {
+	const bool bLowId = pServer != NULL;
+	const DWORD nServer = pServer ? pServer->S_un.S_addr : 0;
+
 	for ( CEDClient* pClient = m_pFirst; pClient; pClient = pClient->m_pEdNext )
 	{
-		if ( pServer && pClient->m_pServer.sin_addr.S_un.S_addr != pServer->S_un.S_addr )
-			continue;
-
-		if ( pClient->m_nClientID == nClientID )
+		if (Ed2kClientRoutesMatch(bLowId, nClientID, nServer,
+		                          pClient->m_bLowId, pClient->m_nClientID, pClient->m_pServer.sin_addr.S_un.S_addr))
 		{
 			if ( ! oGUID || validAndEqual( pClient->m_oGUID, oGUID ) )
 				return pClient;

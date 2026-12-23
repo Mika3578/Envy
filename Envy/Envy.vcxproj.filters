@@ -2066,6 +2066,9 @@
     <ClInclude Include="Ed2kHashsetPolicy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Ed2kSourceAddressPolicy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="DcHublistSources.h">
       <Filter>Header Files</Filter>
     </ClInclude>

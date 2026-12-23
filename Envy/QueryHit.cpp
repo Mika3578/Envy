@@ -25,6 +25,7 @@
 #include "G1Packet.h"
 #include "G2Packet.h"
 #include "EDPacket.h"
+#include "Ed2kSourceAddressPolicy.h"
 #include "DCPacket.h"
 #include "DcNmdcText.h"
 #include "HostCache.h"
@@ -46,6 +47,17 @@
 static char THIS_FILE[] = __FILE__;
 #define new DEBUG_NEW
 #endif	// Debug
+
+// Server ClientIDs are ED2K s_addr. LowID keeps the peer TCP port, so
+// reserved checks apply only to non-LowID HighIDs. ClientID 0 is kept for
+// the nAddress == 0 hit state and is not treated as reserved here.
+static BOOL Ed2kQueryHitIsReservedHighId(const CQueryHit* pHit)
+{
+	const DWORD nAddress = pHit->m_pAddress.S_un.S_addr;
+	if (nAddress == 0 || Ed2kServerClientIdIsLowId(nAddress))
+		return FALSE;
+	return Ed2kIpv4IsAlwaysReserved(nAddress) || Network.IsReserved(&pHit->m_pAddress);
+}
 
 
 //////////////////////////////////////////////////////////////////////
@@ -734,6 +746,8 @@ CQueryHit* CQueryHit::FromEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServe
 				if ( ! pHit->m_pVendor ) pHit->m_pVendor = VendorCache.m_pNull;
 
 				pHit->ReadEDPacket( pPacket, pServer, bUnicode );
+				if (Ed2kQueryHitIsReservedHighId(pHit))
+					continue;
 				pHit->Resolve();
 
 				if ( pHit->m_bPush == TRI_TRUE )
@@ -770,6 +784,8 @@ CQueryHit* CQueryHit::FromEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServe
 					pHit->m_pVendor = VendorCache.m_pNull;
 
 				pHit->ReadEDAddress( pPacket, pServer );
+				if (Ed2kQueryHitIsReservedHighId(pHit))
+					continue;
 				pHit->Resolve();
 
 				if ( pFirstHit )
@@ -1944,10 +1960,15 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 {
 	DWORD nAddress = m_pAddress.S_un.S_addr = pPacket->ReadLongLE();
-	if ( ! CEDPacket::IsLowID( nAddress ) && Security.IsDenied( (IN_ADDR*)&nAddress ) )
-		AfxThrowUserException();
-
 	m_nPort = pPacket->ReadShortLE();
+	// HighID only: LowID values are numeric client IDs, not dialable IPv4.
+	// Server LowID still carries the peer TCP port. Denied HighIDs still
+	// abort the packet. Reserved HighIDs are skipped by the caller after
+	// this record is consumed so later hits stay intact.
+	if (nAddress != 0 &&
+	    !Ed2kServerClientIdIsLowId(nAddress) &&
+	    Security.IsDenied((IN_ADDR*)&nAddress))
+		AfxThrowUserException();
 
 	// Set country code from IP address (for display in search results)
 	m_sCountry = theApp.GetCountryCode( m_pAddress );
@@ -1968,8 +1989,8 @@ void CQueryHit::ReadEDAddress(CEDPacket* pPacket, const SOCKADDR_IN* pServer)
 		m_bResolveURL = FALSE;
 		m_bPush = TRI_UNKNOWN;
 	}
-	else if ( CEDPacket::IsLowID( nAddress ) ||
-		Network.IsFirewalledAddress( (IN_ADDR*)&nAddress ) || ! m_nPort )
+	else if (Ed2kServerClientIdIsLowId(nAddress) ||
+	         Network.IsFirewalledAddress((IN_ADDR*)&nAddress) || !m_nPort)
 	{
 		m_bPush = TRI_TRUE;
 	}

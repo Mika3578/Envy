@@ -21,6 +21,7 @@
 #include "Envy.h"
 #include "DownloadWithSources.h"
 #include "DownloadSource.h"
+#include "Ed2kSourceAddressPolicy.h"
 #include "DownloadTransfer.h"
 #include "DownloadGroups.h"
 #include "Download.h"
@@ -450,9 +451,9 @@ BOOL CDownloadWithSources::AddSourceHit(const CEnvyURL& oURL, BOOL bForce, int n
 //////////////////////////////////////////////////////////////////////
 // CDownloadWithSources add miscellaneous sources
 
-BOOL CDownloadWithSources::AddSourceED2K(DWORD nClientID, WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID)
+BOOL CDownloadWithSources::AddSourceED2K(DWORD nClientID, WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID, BOOL bHighId)
 {
-	return AddSourceInternal( new CDownloadSource( (CDownload*)this, nClientID, nClientPort, nServerIP, nServerPort, oGUID ) );
+	return AddSourceInternal(new CDownloadSource((CDownload*)this, nClientID, nClientPort, nServerIP, nServerPort, oGUID, bHighId));
 }
 
 BOOL CDownloadWithSources::AddSourceBT(const Hashes::BtGuid& oGUID, const IN_ADDR* pAddress, WORD nPort, BOOL bIgnoreLocalIP)
@@ -578,6 +579,19 @@ BOOL CDownloadWithSources::AddSourceInternal(CDownloadSource* pSource)
 			return FALSE;
 		}
 
+		// ED2K HighID dial targets only. Non-ED2K callers keep their own
+		// local-address policy (AddSourceBT bIgnoreLocalIP). LowID/push
+		// sources skip this branch so numeric LowIDs are not treated as 0/8.
+		// Self-IP stays in the block below so IgnoreOwnIP remains reachable.
+		if (pSource->m_nProtocol == PROTOCOL_ED2K &&
+		    (Ed2kIpv4IsAlwaysReserved(pSource->m_pAddress.s_addr) ||
+		     Network.IsReserved(&pSource->m_pAddress) ||
+		     Network.IsFirewalledAddress(&pSource->m_pAddress, FALSE)))
+		{
+			delete pSource;
+			return FALSE;
+		}
+
 		// Reject if source is the local IP/port
 		if ( Network.IsSelfIP( pSource->m_pAddress ) )
 		{
@@ -592,8 +606,9 @@ BOOL CDownloadWithSources::AddSourceInternal(CDownloadSource* pSource)
 	}
 	else if ( pSource->m_nProtocol == PROTOCOL_ED2K )
 	{
-		// Reject invalid server IPs (Sometimes ed2k sends invalid 0.x.x.x sources)
-		if ( pSource->m_pServerAddress.S_un.S_un_b.s_b1 == 0 )
+		// Reject invalid or reserved callback-server IPs (push path dials the server)
+		if (Ed2kIpv4IsAlwaysReserved(pSource->m_pServerAddress.s_addr) ||
+		    Network.IsReserved(&pSource->m_pServerAddress))
 		{
 			delete pSource;
 			return FALSE;
