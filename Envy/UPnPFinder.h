@@ -74,7 +74,7 @@ private:
 	void	StartPortMapping();
 	HRESULT	MapPort(const ServicePointer& service);
 	void	DeleteExistingPortMappings(ServicePointer pService);
-	void	CreatePortMappings(ServicePointer pService, WORD nPort);
+	void CreatePortMappings(ServicePointer pService, WORD nPort);
 	HRESULT SaveServices(CComPtr< IEnumUnknown >, const LONG nTotalItems);
 
 	HRESULT InvokeAction(ServicePointer pService, CComBSTR action, LPCTSTR pszInArgString, CString& strResult);

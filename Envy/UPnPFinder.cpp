@@ -469,10 +469,10 @@ HRESULT CUPnPFinder::MapPort(const ServicePointer& service)
 		if ( ! m_sLocalIP.IsEmpty() )
 		{
 			const WORD nPort = Network.GetListenPort();
-			if ( nPort )
+			if (nPort)
 			{
-				DeleteExistingPortMappings( service );
-				CreatePortMappings( service, nPort );
+				DeleteExistingPortMappings(service);
+				CreatePortMappings(service, nPort);
 			}
 		//	Network.m_bUPnPDeviceConnected = TRI_TRUE;
 		}
@@ -609,7 +609,7 @@ void CUPnPFinder::DeleteExistingPortMappings(ServicePointer pService)
 
 	HRESULT hr = S_OK;
 	CString strListenPort;
-	strListenPort.Format( L"|VT_UI2=%hu", Network.GetListenPort() );
+	strListenPort.Format(L"|VT_UI2=%hu", Network.GetListenPort());
 
 	// ICS returns computer name instead of IP, thus we need to compare not IPs
 	CString strComputerName;
@@ -672,11 +672,11 @@ void CUPnPFinder::DeleteExistingPortMappings(ServicePointer pService)
 					else
 						theApp.Message( MSG_DEBUG, L"Old port mapping deleted: %s", (LPCTSTR)strPort + strProtocol );
 				}
-				else if ( strPort == strListenPort )
+				else if (strPort == strListenPort)
 				{
 					m_bPortIsFree = false;
-					theApp.Message( MSG_DEBUG, L"UPnP listener port %s already maps to %s.",
-						(LPCTSTR)oTokens[ 1 ], (LPCTSTR)oTokens[ 4 ] );
+					theApp.Message(MSG_DEBUG, L"UPnP listener port %s already maps to %s.",
+					               (LPCTSTR)oTokens[1], (LPCTSTR)oTokens[4]);
 				}
 			}
 		}
@@ -699,14 +699,14 @@ void CUPnPFinder::DeleteExistingPortMappings(ServicePointer pService)
 // Creates TCP and UDP port mappings
 void CUPnPFinder::CreatePortMappings(ServicePointer pService, WORD nPort)
 {
-	if ( m_sLocalIP.IsEmpty() || ! m_bPortIsFree || Network.GetListenPort() != nPort )
+	if (m_sLocalIP.IsEmpty() || !m_bPortIsFree || Network.GetListenPort() != nPort)
 		return;
 
 	CString strPort, strInArgs, strResult;
 
 	LPCTSTR szFormatString = L"|VT_BSTR=|VT_UI2=%s|VT_BSTR=%s|VT_UI2=%s|VT_BSTR=%s|VT_BOOL=True|VT_BSTR=%s at %s:%s|VT_UI4=0|";
 
-	strPort.Format( L"%hu", nPort );
+	strPort.Format(L"%hu", nPort);
 
 	// First map UDP if some buggy router overwrites TCP on top
 	strInArgs.Format( szFormatString, strPort, L"UDP", strPort, m_sLocalIP, CLIENT_NAME L" UDP", m_sLocalIP, strPort );
@@ -720,7 +720,7 @@ void CUPnPFinder::CreatePortMappings(ServicePointer pService, WORD nPort)
 		return (void)UPnPMessage( hr );
 
 	// Publish before allowing the network thread to begin another discovery.
-	Network.OnMapSuccess( nPort );
+	Network.OnMapSuccess(nPort);
 	m_bAsyncFindRunning = false;
 }
 

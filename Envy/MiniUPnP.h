@@ -41,11 +41,11 @@ protected:
 	CStringA	m_sExternalAddress;
 
 	// Map+verify one protocol (TCP or UDP). On failure leaves *pnCommandResult set.
-	bool MapAndVerifyProtocol( LPCSTR pszProtocol, WORD nPort, const char* pszInternalIP, int& nCommandResult );
+	bool MapAndVerifyProtocol(LPCSTR pszProtocol, WORD nPort, const char* pszInternalIP, int& nCommandResult);
 	// Map TCP then UDP for one local/external port; cleans up on partial failure.
-	bool TryMapPortPair( WORD nPort, const char* pszInternalIP, int& nCommandResult );
+	bool TryMapPortPair(WORD nPort, const char* pszInternalIP, int& nCommandResult);
 	// Retry transient mapping failures for the bound TCP/UDP port.
-	bool TryMapWithPortRetries( WORD nPort, const char* pszInternalIP, int& nCommandResult );
+	bool TryMapWithPortRetries(WORD nPort, const char* pszInternalIP, int& nCommandResult);
 
 	void OnRun();
 };

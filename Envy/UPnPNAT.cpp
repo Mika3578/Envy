@@ -98,7 +98,7 @@ bool CUPnPNAT::IsAsyncFindRunning()
 void CUPnPNAT::OnRun()
 {
 	const WORD nPort = Network.GetListenPort();
-	if ( ! nPort )
+	if (!nPort)
 		return;
 
 	BOOL bSuccess = FALSE;
@@ -169,11 +169,11 @@ void CUPnPNAT::OnRun()
 	else
 		theApp.Message( MSG_DEBUG, L"UPnP failed to connect to UPnPNAT subsystem, error %d.", hr );
 
-	if ( ! IsThreadEnabled() || Network.GetListenPort() != nPort )
+	if (!IsThreadEnabled() || Network.GetListenPort() != nPort)
 		return;
 
 	if ( bSuccess )
-		Network.OnMapSuccess( nPort, m_sExternalAddress );
+		Network.OnMapSuccess(nPort, m_sExternalAddress);
 	else
 		Network.OnMapFailed();
 }
@@ -195,8 +195,8 @@ WORD CUPnPNAT::MapPort(IStaticPortMappingCollection* pCollection, LPCWSTR szLoca
 	}
 
 	CComBSTR bstrInternalClient;
-	if ( FAILED( pMapping->get_InternalClient( &bstrInternalClient ) ) ||
-		 CString( bstrInternalClient ).CompareNoCase( szLocalIP ) != 0 )
+	if (FAILED(pMapping->get_InternalClient(&bstrInternalClient)) ||
+	    CString(bstrInternalClient).CompareNoCase(szLocalIP) != 0)
 		return 0;
 
 	CComBSTR bstrAddress;

@@ -758,10 +758,10 @@ bool CNetwork::PreRun()
 	if ( Settings.Connection.InPort == 0 )	// Random port
 		Settings.Connection.InPort = Network.RandomPort();
 
-	Resolve( Settings.Connection.InHost, 0, &m_pHost );
-	m_pHost.sin_port = htons( static_cast<WORD>( Settings.Connection.InPort ) );
+	Resolve(Settings.Connection.InHost, 0, &m_pHost);
+	m_pHost.sin_port = htons(static_cast<WORD>(Settings.Connection.InPort));
 
-//	if ( IsFirewalled() )	// ToDo: Temp disable ?
+	//	if ( IsFirewalled() )	// ToDo: Temp disable ?
 	if ( Settings.Connection.FirewallState == CONNECTION_FIREWALLED )
 		theApp.Message( MSG_INFO, IDS_NETWORK_FIREWALLED );
 
@@ -806,12 +806,12 @@ void CNetwork::OnRun()
 			// Advance/refresh NAT only after sockets are bound; never block listen/neighbours.
 			if ( Settings.Connection.EnableUPnP && bListen && ! bUPnPBusy )
 			{
-				if ( m_bPortMappingQueued )
+				if (m_bPortMappingQueued)
 				{
 					m_bPortMappingQueued = false;
 					MapPorts();
 				}
-				else if ( m_bUPnPPortsForwarded == TRI_FALSE )
+				else if (m_bUPnPPortsForwarded == TRI_FALSE)
 				{
 					// Try another UPnP method tier
 					if ( m_nUPnPTier < UPNP_MAX )
@@ -845,7 +845,7 @@ void CNetwork::OnRun()
 						// Change port to random
 						const WORD nPort = RandomPort();
 						Settings.Connection.InPort = nPort;
-						m_pHost.sin_port = htons( nPort );
+						m_pHost.sin_port = htons(nPort);
 
 						oLock.Unlock();
 
@@ -857,7 +857,7 @@ void CNetwork::OnRun()
 					bListen = true;
 					// A previous listener's discovery must finish before this one's starts.
 					m_bPortMappingQueued = Settings.Connection.EnableUPnP;
-					m_nListenPort = ntohs( m_pHost.sin_port );
+					m_nListenPort = ntohs(m_pHost.sin_port);
 
 					Neighbours.Connect();
 
@@ -1660,12 +1660,12 @@ bool CNetwork::IsAwaitingPortMapping() const
 void CNetwork::OnMapSuccess(WORD nMappedPort, LPCTSTR pszExternalAddress)
 {
 	ULONGLONG tWait = m_tPortMappingWait.load();
-	if ( ! Settings.Connection.EnableUPnP || m_bPortMappingQueued ||
-		 ! PortMappingMatchesListener( GetListenPort(), nMappedPort ) )
+	if (!Settings.Connection.EnableUPnP || m_bPortMappingQueued ||
+	    !PortMappingMatchesListener(GetListenPort(), nMappedPort))
 		return;
 
-	if ( pszExternalAddress )
-		AcquireLocalAddress( pszExternalAddress );
+	if (pszExternalAddress)
+		AcquireLocalAddress(pszExternalAddress);
 
 	if ( m_nUPnPTier )
 		theApp.Message( MSG_INFO, L"UPnP port mapping succeeded. (Method %u).", m_nUPnPTier );
@@ -1673,14 +1673,14 @@ void CNetwork::OnMapSuccess(WORD nMappedPort, LPCTSTR pszExternalAddress)
 		theApp.Message( MSG_INFO, L"UPnP port mapping succeeded." );
 
 	// Success ends this wait, including across subsequent refreshes.
-	m_tPortMappingWait.compare_exchange_strong( tWait, 0 );
+	m_tPortMappingWait.compare_exchange_strong(tWait, 0);
 	m_bUPnPPortsForwarded = TRI_TRUE;
 	m_tUPnPMap = GetTickCount();
 }
 
 void CNetwork::OnMapFailed()
 {
-	if ( ! Settings.Connection.EnableUPnP || m_bPortMappingQueued || ! GetListenPort() )
+	if (!Settings.Connection.EnableUPnP || m_bPortMappingQueued || !GetListenPort())
 		return;
 
 	theApp.Message( MSG_ERROR, L"UPnP port mapping failed. (Method %u).", m_nUPnPTier );
