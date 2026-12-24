@@ -1628,7 +1628,14 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 
 void CKademlia::OnTcpFirewallCheckAck(const SOCKADDR_IN* pHost)
 {
-	if (!m_bInitialized || !pHost)
+	if (!pHost)
+		return;
+
+	// ED2K packet handling holds Transfers (and EDClients) first. UDP and
+	// timer paths hold m_pKadSection while mutating m_firewall.
+	CSingleLock oLock(&m_pKadSection, TRUE);
+	KadSectionHoldScope oHold;
+	if (!m_bInitialized)
 		return;
 
 	const DWORD ipHost = ntohl(pHost->sin_addr.s_addr);
@@ -1754,7 +1761,10 @@ void CKademlia::SendFirewalledRequest(const KadContact& contact)
 		return;
 
 	pPacket->WriteShortLE(m_firewall.OurTcpPort());
-	AddOutstandingRequest(KAD_REQUEST_FIREWALL_CHECK, addr);
+	// Correlation lives in KadFirewallCheck slots. FIREWALLED_RES/ACK never
+	// consume m_outstandingRequests, and that map holds only 10 entries, so
+	// a probe recorded here would sit until timeout and could evict a
+	// bootstrap, hello, or search request.
 	SendPacket(&addr, pPacket);
 	pPacket->Release();
 

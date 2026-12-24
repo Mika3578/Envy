@@ -22,8 +22,10 @@
 // calling CKademlia::OnPacket; OnPacket acquires the section itself.
 //
 // Outstanding-request helpers take m_pKadSection. Callers that already
-// hold Transfers (SearchSource) keep Transfers → Kad. Packet/timer
-// callers hold Kad only (or neither, after OnTimer/Init release).
+// hold Transfers (SearchSource, ED2K OP_KAD_FWTCPCHECK_ACK) keep
+// Transfers → Kad. Packet/timer callers hold Kad only (or neither,
+// after OnTimer/Init release). TCP firewall ACK mutates m_firewall
+// under m_pKadSection so it cannot race UDP FIREWALLED_* handling.
 //
 // This file is part of Envy (getenvy.com) (C) 2016-2026
 // SPDX-License-Identifier: AGPL-3.0-or-later

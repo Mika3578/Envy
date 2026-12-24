@@ -271,7 +271,7 @@ Envy constants `KADEMLIA2_FIREWALLED_REQ` (0x50) / `KADEMLIA2_FIREWALLED_RES` (0
 - `FIREWALLED_ACK_RES` (0x59): empty UDP ACK, **deprecated for Kad ≥ 7** in favor of ED2K TCP `OP_KAD_FWTCPCHECK_ACK` (0xA8). Envy accepts both toward TCP Open; it does **not** open a TCP connect-back in this slice.
 - `FIREWALLED_RES` updates public-IP observation only. TCP Open requires two independent ACKs (`IncFirewalled`-style). UDP reachability is a separate tester (`FWCHECKUDPREQ` / `KADEMLIA2_FIREWALLUDP`) and is **not** implemented.
 
-**Envy:** `Envy/KadFirewallCheck.h`, `Envy/Kademlia.cpp` (`OnFirewalledRequest` / `OnFirewalledResponse` / `OnFirewalledAck`), `CEDClient` handles empty 0xA8. State is Kad-specific and does not write `Network.IsFirewalled()`.
+**Envy:** `Envy/KadFirewallCheck.h`, `Envy/Kademlia.cpp` (`OnFirewalledRequest` / `OnFirewalledResponse` / `OnFirewalledAck`), `CEDClient` handles empty 0xA8. State is Kad-specific and does not write `Network.IsFirewalled()`. Outbound `FIREWALLED_REQ` is correlated by `KadFirewallCheck` slots rather than the shared Kad outstanding-request map, because `FIREWALLED_RES`/`ACK` never consume that map. TCP 0xA8 updates the same state under `m_pKadSection`.
 
 **Wire-format impact:** ENVY now consumes/emits the existing Kad2/Kad1 `FIREWALLED_REQ` and `FIREWALLED_RES` (and consumes ACK 0x59 / 0xA8). No proprietary extension.
 

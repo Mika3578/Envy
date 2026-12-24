@@ -10,6 +10,7 @@
 //
 
 #include "../test_framework.h"
+#include "../test_source_scan.h"
 #include "../../Envy/KadLockOrder.h"
 #include "../../Envy/KadSearchResDelivery.h"
 
@@ -458,6 +459,62 @@ static bool test_missing_production_source_is_rejected()
 	return !read_repo_file("Envy/ThisKadLockSourceDoesNotExist.cpp", unused);
 }
 
+// Firewall probes are correlated by KadFirewallCheck. Recording them in
+// the shared outstanding map cannot be undone by FIREWALLED_RES/ACK.
+static bool test_firewall_probe_skips_shared_outstanding_map()
+{
+	std::string kad;
+	if (!read_repo_file("Envy/Kademlia.cpp", kad))
+		return false;
+	const std::string send = region_between(kad, "void CKademlia::SendFirewalledRequest", "void CKademlia::CollectFirewallCheckCandidates");
+	if (send.empty())
+		return false;
+	// Scan code only: the explanatory comment names m_outstandingRequests.
+	const std::string code = test_source_scan::StripCommentsAndStrings(send);
+	static const char* const kForbidden[] = {
+		"m_outstandingRequests",
+		"AddOutstandingRequest",
+		"IsRequestOutstanding",
+		"MatchOutstandingRequest",
+		"RemoveOutstandingRequest",
+		"KAD_REQUEST_FIREWALL_CHECK",
+	};
+	for (const char* token : kForbidden)
+	{
+		if (code.find(token) != std::string::npos)
+			return false;
+	}
+	return code.find("KadFwTryBeginOutboundAfterPacketAlloc") != std::string::npos;
+}
+
+// TCP 0xA8 arrives on the ED2K transfers path and must take the Kad
+// section before touching m_firewall.
+static bool test_tcp_firewall_ack_takes_kad_lock()
+{
+	std::string kad;
+	if (!read_repo_file("Envy/Kademlia.cpp", kad))
+		return false;
+	const std::string ack = region_between(kad, "void CKademlia::OnTcpFirewallCheckAck", "void CKademlia::OnFirewalledRequest");
+	if (ack.empty())
+		return false;
+	const std::string code = test_source_scan::StripCommentsAndStrings(ack);
+	const size_t lock = code.find("CSingleLock oLock(&m_pKadSection, TRUE);");
+	if (lock == std::string::npos)
+		return false;
+	// The lock must stay held for the whole handler: no early release.
+	if (code.find("Unlock(", lock) != std::string::npos)
+		return false;
+	if (code.find("m_firewall.OnTcpFirewallCheckAck") == std::string::npos)
+		return false;
+	// Every m_firewall access, not just the first, must follow the lock.
+	for (size_t pos = code.find("m_firewall"); pos != std::string::npos; pos = code.find("m_firewall", pos + 1))
+	{
+		if (pos < lock)
+			return false;
+	}
+	return true;
+}
+
 void register_kad_transfers_lock_order_smoke_tests(TestSuite& suite)
 {
 	suite.add_test("kad_lock_order_transfers_before_kad", test_kad_lock_order_transfers_before_kad);
@@ -472,6 +529,8 @@ void register_kad_transfers_lock_order_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_production_transfers_lock_path", test_production_kad_transfers_lock_path);
 	suite.add_test("kad_delivery_does_not_take_edclients", test_kad_delivery_does_not_take_edclients);
 	suite.add_test("kad_missing_production_source_is_rejected", test_missing_production_source_is_rejected);
+	suite.add_test("kad_firewall_probe_skips_shared_outstanding_map", test_firewall_probe_skips_shared_outstanding_map);
+	suite.add_test("kad_tcp_firewall_ack_takes_kad_lock", test_tcp_firewall_ack_takes_kad_lock);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_kad_transfers_lock_order_smoke_tests);
