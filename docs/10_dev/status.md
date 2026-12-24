@@ -1,7 +1,7 @@
 # Envy implementation status
 
 Status: active
-Last updated: 2026-10-20
+Last updated: 2026-12-19
 Scope: Evidence-based protocol and architecture status for Envy on `develop`.
 Source of truth: Envy source under `Envy/`, tests under `tests/`, and the documents linked below. External projects are references only.
 
@@ -37,7 +37,7 @@ Avoid “complete” / “fully compatible” unless live interop evidence exist
 | Portable platform abstraction | not implemented | aMule, aria2-next | planned |
 | ED2K basic interop | partial / unverified live | eMule Community, aMule | implemented (full baseline) |
 | Kad2 | partial / unverified live | eMule Community, aMule | interoperable |
-| SecureIdent RSA | not implemented | eMule Community (secondary: aMule) | implemented |
+| SecureIdent RSA | partial / Hello 0, unverified live | eMule Community (secondary: aMule) | implemented |
 | IPv6 | partial | eMule AI, eMule Qt, eMule eSE | dual-stack |
 | Headless daemon | not implemented | aMule, eMule Qt, aria2-next | planned |
 | REST / JSON-RPC | not implemented (HTML Remote is not this API) | eMule Qt, aria2-next | planned (`/api/v1`, D-017) |
@@ -61,7 +61,7 @@ Avoid “complete” / “fully compatible” unless live interop evidence exist
 - Handshake, transfer, Source Exchange v1/v2, large-file I64 packets, and many eMule opcodes are present in `Envy/EDClient.cpp` / `Envy/EDPacket.h`.
 - Source Exchange remains **IPv4-only on-wire** (`docs/30_protocols/ed2k/SOURCE_EXCHANGE_INTEROP_NOTES.md`).
 - Capability advertisement rule: Envy must advertise an eMule capability only when it is implemented and tested (`docs/DEVELOPMENT_PLAN.md`). Helpers live in `Envy/Ed2kHelloCapabilities.h` / `Envy/SecureIdentPolicy.h`.
-- Honest-by-default Hello bits (advertise 0 until wired): AICH, SecureIdent, CryptLayer MiscOptions2 (TCP obfuscation unimplemented — `#121`; Hello bits must not start PUBLICKEY packet crypto), and Ext Multipacket (MiscOptions2 bit 5, `#129`, `Ed2kExtMultipacketAdvertised()`). Legacy MultiPacket (`0x92`/`0x93`) and Ext Multipacket (`0xA4`) C2C handlers are absent; Ext2 handlers are stubs that never `Send`. Compression Hello nibble remains advertised (`ED2K_VERSION_COMPRESSION`); send-side `COMPRESSEDPART` / `COMPRESSEDPART_I64` is implemented in `CUploadTransferED2K::DispatchNextChunk()` (`Ed2kCompressedUpload.h`) with peer-capability gating and eMule/aMule benefit fallback — live Envy ↔ eMule/aMule compressed transfer remains **unverified** until `#160`. Envy self-golden Hello/HelloAnswer TCP vectors live in `tests/test_ed2k_hello_golden.cpp` (`Ed2kHelloWire.h`) and `tools/interop/fixtures/golden/envy-self-*.json`; eMule/aMule capture slots are still empty.
+- Honest-by-default Hello bits (advertise 0 until wired and live-verified): AICH, SecureIdent, CryptLayer MiscOptions2 (TCP obfuscation unimplemented — `#121`; Hello bits must not start PUBLICKEY packet crypto), and Ext Multipacket (MiscOptions2 bit 5, `#129`, `Ed2kExtMultipacketAdvertised()`). Legacy MultiPacket (`0x92`/`0x93`) and Ext Multipacket (`0xA4`) C2C handlers are absent; Ext2 handlers are stubs that never `Send`. Compression Hello nibble remains advertised (`ED2K_VERSION_COMPRESSION`); send-side `COMPRESSEDPART` / `COMPRESSEDPART_I64` is implemented in `CUploadTransferED2K::DispatchNextChunk()` (`Ed2kCompressedUpload.h`) with peer-capability gating and eMule/aMule benefit fallback — live Envy ↔ eMule/aMule compressed transfer remains **unverified** until `#160`. Envy self-golden Hello/HelloAnswer TCP vectors live in `tests/test_ed2k_hello_golden.cpp` (`Ed2kHelloWire.h`) and `tools/interop/fixtures/golden/envy-self-*.json`; eMule/aMule capture slots are still empty.
 - **LowID / callback (partial):** Classic ED2K server push remains (`ED2K_C2S_CALLBACKREQUEST` / `S2C_CALLBACKREQUESTED` → `Neighbours.PushDonkey` / `CEDNeighbour::OnCallbackRequested` / `EDClients.PushTo`). Phase-1 eMule C2C baseline (#87): `PUBLICIP_REQ`/`PUBLICIP_ANSWER` (0x97/0x98) and Buddy-delivered `CALLBACK` (0x99, 38-byte layout) are handled with bounded state in `Ed2kLowIdCallback.h` / `CEDClient`. This is **not** complete firewalled support — `REASKCALLBACKTCP`, Buddy selection, `BUDDYPING`/`BUDDYPONG`, and direct UDP callback remain phase 2; the UDP firewall-check request path (0xA7) landed with #515. Live LowID interop is still expected via #160.
 - Live Envy ↔ eMule Community / aMule transfers remain **unverified**. Opt-in harness (`tools/interop/`, issue #160, harness v1.1) records production vs harness vs evidence states and prepares Windows live runs; Cursor Cloud validates Python dry-run/self-test only. The harness is evidence infrastructure, not an interoperability claim. Public P2P availability is never required PR CI.
 - P0 baseline before new ED2K extensions: Hello/HelloAnswer, MuleInfo, userhash, ClientID, HighID/LowID, callbacks, capability negotiation, compression, multipacket (only if implemented), search, Source Exchange, publish-as-source, upload/download, large files, and clean handling of unsupported extensions.
@@ -86,10 +86,12 @@ Avoid “complete” / “fully compatible” unless live interop evidence exist
 
 ### SecureIdent RSA
 
-- **Not implemented.** `ED2K_VERSION_SECUREID` is `0` (`Envy/EDPacket.h`).
-- Issue #75: do not advertise SecureIdent; never mark a peer verified; ignore inbound SecureIdent packets; keep ED2K transfer independent of SecureIdent.
-- Policy helpers: `Envy/SecureIdentPolicy.h`; smoke tests: `tests/test_secureident_policy_smoke.cpp`.
-- Real eMule RSA SecureIdent is a **P0/P1** workstream *after* the ED2K baseline. See `docs/DEVELOPMENT_PLAN.md`.
+- **Partial.** RSA-384 / SHA-1 / PKCS#1 handlers live in `Envy/Ed2kSecureIdent.*` and `CEDClient`. `ED2K_VERSION_SECUREID` stays `0` until live interop (`#160`).
+- Issue #75 constraints that still apply: do not advertise SecureIdent; never accept legacy MD5/non-zero payloads; keep ED2K transfer independent of SecureIdent.
+- Inbound `OP_SECIDENTSTATE`, `OP_PUBLICKEY`, and `OP_SIGNATURE` are handled. Envy does not start a challenge after EmuleInfo while advertisement is 0. An inbound challenge still requests the peer public key, because the RSA signature covers that key. A verified RSA signature sets the client state; credits (`#589`) are not updated yet.
+- Windows CNG rejects 384-bit RSA, so the implementation uses CryptoAPI. Signatures are big-endian on the wire.
+- Policy helpers: `Envy/SecureIdentPolicy.h`. Tests: `tests/test_secureident_policy_smoke.cpp`, `tests/modules/test_ed2k_secureident.cpp`.
+- Live Envy ↔ eMule/aMule SecureIdent remains **unverified**.
 
 Older documents that say SecureIdent is “active” or “complete” are **wrong**. Canonical correction is this file plus `docs/KNOWN_LIMITATIONS.md`.
 

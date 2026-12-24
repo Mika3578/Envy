@@ -24,6 +24,7 @@
 #include "CryptoProvider.h"
 #include "AICHManager.h"
 #include "Ed2kLowIdCallback.h"
+#include "Ed2kSecureIdent.h"
 
 class CEDPacket;
 class CDownload;
@@ -56,9 +57,16 @@ public:
 	DWORD		m_nEmCompatible;
 	DWORD		m_nSoftwareVersion;
 
-	// SecureID authentication (RSA SecureIdent not implemented — see SecureIdentPolicy.h / #75)
-	BYTE		m_nSecureIdent[6];		// Reserved challenge/response buffer for future RSA SecureIdent
-	DWORD		m_nSecureIdentState;	// ED2K_SECUREIDENT_STATE_*; verified only after real RSA
+	// SecureIdent RSA session. Hello advertisement stays 0 until live interop.
+	BYTE m_nSecureIdent[6];    // Unused legacy buffer; RSA state lives in the fields below
+	DWORD m_nSecureIdentState; // ED2K_SECUREIDENT_STATE_*; verified only after RSA verify
+	BYTE m_anSecureIdentPeerKey[ED2K_SECUREIDENT_MAX_PUBLIC_KEY];
+	BYTE m_nSecureIdentPeerKeyLen;
+	DWORD m_nSecureIdentChallengeFor;  // Challenge we sent; peer must sign it
+	DWORD m_nSecureIdentChallengeFrom; // Challenge the peer sent; we must sign it
+	BYTE m_nSecureIdentPeerState;      // Last OP_SECIDENTSTATE request from the peer
+	DWORD m_nSecureIdentSeenIp;        // Peer IPv4 of the last signature attempt
+	BOOL m_bSecureIdentSignatureSeen;
 
 	// CryptLayer support
 	BOOL		m_bCryptLayerActive;	// CryptLayer encryption is active
@@ -183,12 +191,16 @@ protected:
 	// SecureID methods
 	void	GenerateSecureIdent();
 	void	GenerateSecureIdentResponse();
-	BOOL	SendSecureIdentChallenge();
+	BOOL SendSecureIdentChallenge(BOOL bReply = FALSE);
 	BOOL	ProcessSecureIdentChallenge(CEDPacket* pPacket);
 	BOOL	SendSecureIdentResponse();
 	BOOL	ProcessSecureIdentResponse(CEDPacket* pPacket);
+	BOOL ProcessSecureIdentPublicKey(CEDPacket* pPacket);
+	BOOL SendSecureIdentPublicKey();
 	BOOL	VerifySecureIdentResponse(const BYTE* response) const;
 	BOOL	VerifySecureIdent() const;
+	DWORD SecureIdentLocalId() const;
+	BOOL SecureIdentPeerHasIPv4() const;
 
 protected:
 	BOOL	OnPacket(CEDPacket* pPacket);

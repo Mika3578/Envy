@@ -508,18 +508,16 @@ to improve authentication and eMule credit-system compatibility.
 ### Future RSA SecureIdent (separate workstream)
 1. Baseline ED2K interoperability with eMule/aMule without SecureIdent.
 2. Confirm Envy works correctly when SecureIdent is unsupported/unavailable.
-3. Implement real eMule SecureIdent (not the removed MD5 stub).
-4. Remote public-key handling (`ED2K_C2C_PUBLICKEY` / peer key store).
-5. Local private-key generation/persistence if required by the protocol.
-6. Protocol-correct SecureIdent challenge (`ED2K_C2C_SECIDENTSTATE`).
-7. RSA signature generation (`ED2K_C2C_SIGNATURE`).
-8. RSA signature verification against the peer public key.
-9. Correct binding of identity / userhash / challenge / peer context.
-10. Explicit SecureIdent state machine: unsupported, unavailable/incomplete,
-    unverified, verified, failed.
-11. Rejection tests: invalid signature, wrong key, wrong challenge, replay,
-    response from another client.
-12. Live interop tests: Envy ↔ eMule, Envy ↔ aMule, ideally eMule ↔ Envy ↔ aMule.
+3. [x] Implement real eMule SecureIdent (not the removed MD5 stub). Handlers are in place; Hello advertisement stays 0.
+4. [x] Remote public-key handling (`ED2K_C2C_PUBLICKEY` / peer key store).
+5. [x] Local private-key generation/persistence (`secureident.key`, DPAPI).
+6. [x] Protocol-correct SecureIdent challenge (`ED2K_C2C_SECIDENTSTATE`). Envy does not start a challenge after EmuleInfo while advertisement is 0. An inbound challenge still requests the peer public key.
+7. [x] RSA signature generation (`ED2K_C2C_SIGNATURE`).
+8. [x] RSA signature verification against the peer public key.
+9. [x] Challenge and v2 ChallengeIP binding. User-hash credit binding remains `#589`.
+10. [x] Session states: none, challenging, responding, verified.
+11. [x] Rejection tests: invalid signature, wrong key, wrong challenge, malformed packets.
+12. [ ] Live interop tests: Envy ↔ eMule, Envy ↔ aMule, ideally eMule ↔ Envy ↔ aMule.
 
 Protocol references for that future work: specifications first (eDonkey
 paper, aMule ED2K wiki, ED2K URI spec), then eMule Community as de-facto
