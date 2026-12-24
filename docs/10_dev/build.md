@@ -134,6 +134,19 @@ representative first-party file and run cppcheck against it to validate
 suppression-list **parsing** (syntax / match on that file); that probe does
 not prove every suppression entry is narrowly scoped.
 
+### Workflow security scans (`scorecard.yml`, `zizmor.yml`)
+
+`scorecard.yml` runs OpenSSF Scorecard on pushes to `develop`, weekly and on
+branch-protection changes, and uploads SARIF to code scanning under the
+`scorecard` category. Results are not published to the public Scorecard API.
+Scorecard remains advisory.
+
+`zizmor.yml` scans workflows and local actions for every pull request targeting
+`develop` or `main` and every push to `develop`. The pinned binary wheel is
+verified against `.github/zizmor.requirements.txt`. A missing analysis or
+failed SARIF upload fails the job. Protect develop evaluates zizmor results
+through GitHub code scanning alongside CodeQL, Gitleaks and SonarCloud.
+
 ## 🔧 Secondary Build: CMake (Limited)
 
 ### Current Status
