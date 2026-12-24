@@ -30,6 +30,8 @@
 #include "KadSearchSourceRequest.h"
 #include "Security.h"
 #include "Network.h"
+#include "QueryHit.h"
+#include "VendorCache.h"
 #include <array>
 #include <algorithm>
 #include <vector>
@@ -421,11 +423,14 @@ BOOL CKademlia::OnPacket(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 		// Copy candidates while the Kad section is held, then release it
 		// before taking Transfers.m_pSection. The transfers thread holds
 		// Transfers first and then takes m_pKadSection via SearchSource.
+		// Keyword hits are delivered to the search UI on the same unlock.
 		std::vector<KadPendingSourceDelivery> pending;
-		ProcessSearchResponseDelivery(pHost, pPacket, pending);
+		std::vector<KadPendingKeywordDelivery> keywords;
+		ProcessSearchResponseDelivery(pHost, pPacket, pending, keywords);
 		oHold.Release();
 		oLock.Unlock();
 		OnSearchResponse(pending);
+		DeliverKeywordResults(keywords);
 		return TRUE;
 	}
 
@@ -1387,10 +1392,10 @@ void CKademlia::OnSearchResponse(const std::vector<KadPendingSourceDelivery>& pe
 //////////////////////////////////////////////////////////////////////
 // Search initiation (send to closest contacts)
 
-void CKademlia::SearchKeyword(const KadId& keywordHash)
+bool CKademlia::SearchKeyword(const KadId& keywordHash, const BYTE* pSearchGuid)
 {
-	if (!m_bInitialized)
-		return;
+	if (!m_bInitialized || !pSearchGuid)
+		return false;
 
 	CSingleLock oLock(&m_pKadSection, TRUE);
 	KadSectionHoldScope oHold;
@@ -1400,20 +1405,21 @@ void CKademlia::SearchKeyword(const KadId& keywordHash)
 	if (closest.empty())
 	{
 		theApp.Message(MSG_DEBUG, L"Kad2: No contacts for keyword search");
-		return;
+		return false;
 	}
 
 	m_outstandingSearches.Expire(GetTickCount());
-	if (!m_outstandingSearches.Register(KadSearchKind::Keyword, keywordHash, GetTickCount()))
+	if (!m_outstandingSearches.RegisterKeyword(keywordHash, pSearchGuid, GetTickCount()))
 	{
-		theApp.Message(MSG_DEBUG, L"Kad2: Outstanding keyword search map full");
-		return;
+		theApp.Message(MSG_DEBUG, L"Kad2: Keyword search target unavailable");
+		return false;
 	}
 
 	theApp.Message(MSG_DEBUG, L"Kad2: Starting keyword search, querying %d contacts", closest.size());
 
 	for (const auto& contact : closest)
 		SendSearchKeyRequest(contact, keywordHash);
+	return true;
 }
 
 void CKademlia::SearchSource(const KadId& fileHash, QWORD nFileSize)
@@ -1453,7 +1459,15 @@ void CKademlia::SendSearchKeyRequest(const KadContact& contact, const KadId& tar
 	CEDPacket* pPacket = CEDPacket::New(KADEMLIA2_SEARCH_KEY_REQ, ED2K_PROTOCOL_KAD);
 	if (!pPacket) return;
 
-	pPacket->Write(targetId, KAD_ID_SIZE);
+	// Kad2 version >= 3: <Target 16><StartPos uint16 LE>. Start 0 asks from
+	// the beginning; a search-terms tree is not sent in this slice.
+	BYTE body[KAD_SEARCH_KEY_REQ_BODY_SIZE];
+	if (KadEncodeSearchKeyRequest(body, sizeof(body), targetId, 0) != sizeof(body) ||
+	    !pPacket->Write(body, sizeof(body)))
+	{
+		pPacket->Release();
+		return;
+	}
 
 	sockaddr_in addr;
 	KadContactGetSockAddr(contact, addr);
@@ -1544,7 +1558,8 @@ void CKademlia::DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCan
 }
 
 void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket,
-                                              std::vector<KadPendingSourceDelivery>& pending)
+                                              std::vector<KadPendingSourceDelivery>& pending,
+                                              std::vector<KadPendingKeywordDelivery>& keywords)
 {
 	// KADEMLIA2_SEARCH_RES (eMule/aMule):
 	//   <SenderID 16><TargetID 16><Count 2>
@@ -1561,17 +1576,13 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 	BYTE senderId[KAD_ID_SIZE];
 	BYTE targetId[KAD_ID_SIZE];
 	WORD nCount = 0;
-	std::vector<KadSourceCandidate> entries;
 
-	if (!KadParseSearchResBody(pBody, nRemaining, senderId, targetId, nCount, &entries))
+	if (!KadParseSearchResBody(pBody, nRemaining, senderId, targetId, nCount, nullptr, true))
 	{
 		theApp.Message(MSG_DEBUG, L"Kad2: Rejecting malformed SEARCH_RES from %s",
 		               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)));
 		return;
 	}
-
-	// Consume the body so the packet position stays consistent.
-	pPacket->Seek(nRemaining, CPacket::seekCurrent);
 
 	const DWORD now = GetTickCount();
 	m_outstandingSearches.Expire(now);
@@ -1598,6 +1609,7 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 	    disp == KadSearchResDisposition::RejectMismatchedTarget ||
 	    !bPeerAsked)
 	{
+		pPacket->Seek(nRemaining, CPacket::seekCurrent);
 		theApp.Message(MSG_DEBUG,
 		               L"Kad2: Ignoring SEARCH_RES from %s (disp=%u peerAsked=%d count=%u)",
 		               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)),
@@ -1608,14 +1620,45 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 	theApp.Message(MSG_DEBUG, L"Kad2: Search response from %s with %u results (kind=%u)",
 	               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)), nCount, (unsigned)searchCtx.kind);
 
-	if (disp == KadSearchResDisposition::IgnoreKeywordResults)
+	if (disp == KadSearchResDisposition::DeliverKeywordResults)
 	{
-		// Keyword hits must never become download sources.
+		std::vector<KadKeywordHit> hits;
+		if (!KadParseKeywordSearchResBody(pBody, nRemaining, senderId, targetId, nCount, &hits))
+		{
+			pPacket->Seek(nRemaining, CPacket::seekCurrent);
+			theApp.Message(MSG_DEBUG, L"Kad2: Rejecting malformed keyword SEARCH_RES from %s",
+			               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)));
+			return;
+		}
+		pPacket->Seek(nRemaining, CPacket::seekCurrent);
+
+		for (const auto& hit : hits)
+		{
+			if (!m_outstandingSearches.NoteKeywordHit(targetId, hit.fileHash, now))
+				continue;
+			KadPendingKeywordDelivery item;
+			memcpy(item.searchGuid, searchCtx.searchGuid.data(), KAD_ID_SIZE);
+			item.hit = hit;
+			keywords.push_back(item);
+		}
 		return;
 	}
 
 	if (disp != KadSearchResDisposition::DeliverSources)
+	{
+		pPacket->Seek(nRemaining, CPacket::seekCurrent);
 		return;
+	}
+
+	std::vector<KadSourceCandidate> entries;
+	if (!KadParseSearchResBody(pBody, nRemaining, senderId, targetId, nCount, &entries))
+	{
+		pPacket->Seek(nRemaining, CPacket::seekCurrent);
+		theApp.Message(MSG_DEBUG, L"Kad2: Rejecting malformed SEARCH_RES from %s",
+		               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)));
+		return;
+	}
+	pPacket->Seek(nRemaining, CPacket::seekCurrent);
 
 	for (const auto& cand : entries)
 	{
@@ -1624,6 +1667,67 @@ void CKademlia::ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacke
 		item.cand = cand;
 		pending.push_back(item);
 	}
+}
+
+void CKademlia::DeliverKeywordResults(const std::vector<KadPendingKeywordDelivery>& pending)
+{
+	// Keyword hits are file-search results. The answering Kad node is not
+	// a download source for the file.
+	if (pending.empty())
+		return;
+	if (KadSectionHeldByThisThread())
+	{
+		ASSERT(!KadSectionHeldByThisThread());
+		return;
+	}
+
+	CQueryHit* pFirst = nullptr;
+	CQueryHit* pLast = nullptr;
+
+	for (const auto& item : pending)
+	{
+		Hashes::Ed2kHash oED2K;
+		memcpy(&oED2K[0], item.hit.fileHash, KAD_ID_SIZE);
+		oED2K.validate();
+		if (!oED2K)
+			continue;
+
+		Hashes::Guid oSearchID;
+		memcpy(&oSearchID[0], item.searchGuid, KAD_ID_SIZE);
+		oSearchID.validate();
+		if (!oSearchID)
+			continue;
+
+		CString sName = UTF8Decode(item.hit.filenameUtf8.c_str(),
+		                           static_cast<int>(item.hit.filenameUtf8.size()));
+		if (sName.IsEmpty())
+			continue;
+
+		CQueryHit* pHit = new CQueryHit(PROTOCOL_ED2K, oSearchID);
+		pHit->m_oED2K = oED2K;
+		pHit->m_sName = sName;
+		// Leave m_sURL empty and do not Resolve(): the Kad responder is not
+		// a file source, and AddSourceHit only adds a URL source when set.
+		pHit->m_pVendor = VendorCache.Lookup("ED2K");
+		if (!pHit->m_pVendor)
+			pHit->m_pVendor = VendorCache.m_pNull;
+		if (item.hit.fileSize != 0)
+		{
+			pHit->m_bSize = TRUE;
+			pHit->m_nSize = item.hit.fileSize;
+		}
+		else
+			pHit->m_nSize = SIZE_UNKNOWN;
+		pHit->SetHitSources(item.hit.availability);
+
+		if (pFirst)
+			pLast = pLast->m_pNext = pHit;
+		else
+			pFirst = pLast = pHit;
+	}
+
+	if (pFirst)
+		Network.OnQueryHits(pFirst);
 }
 
 void CKademlia::OnTcpFirewallCheckAck(const SOCKADDR_IN* pHost)

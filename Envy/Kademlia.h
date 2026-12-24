@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include "KadRoutingTable.h"
 #include "KadSearchResDelivery.h"
+#include "KadKeywordSearch.h"
 #include "KadLockOrder.h"
 #include "KadFirewallCheck.h"
 #include "KadUdpFirewallTester.h"
@@ -130,6 +131,19 @@ struct KadPendingSourceDelivery
 	}
 };
 
+// Keyword SEARCH_RES hits copied while m_pKadSection is held.
+// Delivery goes to the search UI, never to AddSourceED2K.
+struct KadPendingKeywordDelivery
+{
+	BYTE searchGuid[KAD_ID_SIZE];
+	KadKeywordHit hit;
+
+	KadPendingKeywordDelivery()
+	{
+		memset(searchGuid, 0, KAD_ID_SIZE);
+	}
+};
+
 class CKademlia
 {
 public:
@@ -208,8 +222,10 @@ public:
 	// already-requested IPs.
 	DWORD UdpFirewallCheckRound() const { return m_udpFirewall.Round(); }
 
-	// Search for keyword results in DHT
-	void SearchKeyword(const KadId& keywordHash);
+	// Search for keyword results in DHT. pSearchGuid is the Envy search ID
+	// that receives matching SEARCH_RES file hits. Returns false when the
+	// search was not started (no contacts, map full, or target already owned).
+	bool SearchKeyword(const KadId& keywordHash, const BYTE* pSearchGuid);
 
 	// Search for file sources in DHT (FileSize required on SEARCH_SOURCE_REQ).
 	void SearchSource(const KadId& fileHash, QWORD nFileSize);
@@ -290,8 +306,10 @@ private:
 
 	// SEARCH_RES → ED2K source delivery (impl at EOF of Kademlia.cpp).
 	void DeliverSourceCandidate(const BYTE* pFileHash, const KadSourceCandidate& cand);
+	void DeliverKeywordResults(const std::vector<KadPendingKeywordDelivery>& pending);
 	void ProcessSearchResponseDelivery(const SOCKADDR_IN* pHost, CEDPacket* pPacket,
-	                                   std::vector<KadPendingSourceDelivery>& pending);
+	                                   std::vector<KadPendingSourceDelivery>& pending,
+	                                   std::vector<KadPendingKeywordDelivery>& keywords);
 	// Outstanding searches: target hash + kind + expiry; no CDownload*.
 	KadOutstandingSearchMap m_outstandingSearches;
 

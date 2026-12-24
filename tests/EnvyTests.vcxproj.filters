@@ -110,6 +110,9 @@
     <ClCompile Include="test_kad_search_res_delivery_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test_kad_keyword_search_smoke.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="test_kad_search_source_request_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

@@ -117,6 +117,10 @@ public:
 	{
 		return m_nHitSources;
 	}
+	inline void SetHitSources(DWORD nSources)
+	{
+		m_nHitSources = nSources;
+	}
 	inline BOOL IsRated() const
 	{
 		return ( m_nRating || ! m_sComments.IsEmpty() );

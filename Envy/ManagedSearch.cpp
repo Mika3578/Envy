@@ -36,6 +36,9 @@
 #include "EDPacket.h"
 #include "DCPacket.h"
 #include "EDClients.h"
+#include "Kademlia.h"
+#include "KadKeywordSearch.h"
+#include "Strings.h"
 
 
 #ifdef _DEBUG
@@ -69,23 +72,24 @@ IMPLEMENT_DYNAMIC(CManagedSearch, CComObject)
 // CManagedSearch construction
 
 CManagedSearch::CManagedSearch(CQuerySearch* pSearch, int nPriority)
-	: m_pSearch		( pSearch ? pSearch : new CQuerySearch() )
-	, m_nPriority	( nPriority )
-	, m_bAllowG2	( TRUE )
-	, m_bAllowG1	( TRUE )
-	, m_bAllowED2K	( TRUE )
-	, m_bAllowDC	( TRUE )
-	, m_bActive		( FALSE )
-	, m_bReceive	( TRUE )
-	, m_nHits		( 0 )
-	, m_nHubs		( 0 )
-	, m_nLeaves		( 0 )
-	, m_nQueryCount	( 0 )
-	, m_tLastG1		( 0 )
-	, m_tLastG2		( 0 )
-	, m_tLastED2K	( 0 )
-	, m_tMoreResults( 0 )
-	, m_tExecute	( 0 )
+    : m_pSearch(pSearch ? pSearch : new CQuerySearch())
+    , m_nPriority(nPriority)
+    , m_bAllowG2(TRUE)
+    , m_bAllowG1(TRUE)
+    , m_bAllowED2K(TRUE)
+    , m_bAllowDC(TRUE)
+    , m_bActive(FALSE)
+    , m_bReceive(TRUE)
+    , m_nHits(0)
+    , m_nHubs(0)
+    , m_nLeaves(0)
+    , m_nQueryCount(0)
+    , m_tLastG1(0)
+    , m_tLastG2(0)
+    , m_tLastED2K(0)
+    , m_tMoreResults(0)
+    , m_tExecute(0)
+    , m_bKadKeywordStarted(FALSE)
 {
 	m_dwRef = 0;
 }
@@ -163,6 +167,7 @@ void CManagedSearch::Start()
 		m_tExecute		= 0;
 		m_tLastED2K		= 0;
 		m_tMoreResults	= 0;
+		m_bKadKeywordStarted = FALSE;
 		m_nQueryCount	= 0;
 		m_pNodes.RemoveAll();
 	}
@@ -240,6 +245,11 @@ BOOL CManagedSearch::Execute(int nPriorityClass)
 		bSuccess |= ExecuteDonkeyMesh( tTicks, tSecs );
 		m_tLastED2K = tTicks;
 	}
+
+	// Kad keyword search is independent of ED2K server walk. Retry until
+	// Kad has contacts; a started search owns the keyword target.
+	if (MaybeSearchKadKeywords())
+		bSuccess = TRUE;
 
 	if ( bSuccess ) m_nQueryCount++;
 
@@ -649,6 +659,49 @@ BOOL CManagedSearch::ExecuteG2Mesh(const DWORD /*tTicks*/, const DWORD tSecs)
 
 //////////////////////////////////////////////////////////////////////
 // CManagedSearch execute the search on eDonkey2000 servers
+
+BOOL CManagedSearch::MaybeSearchKadKeywords()
+{
+	ASSUME_LOCK(SearchManager.m_pSection);
+
+	if (m_bKadKeywordStarted || !m_pSearch)
+		return FALSE;
+	if (!Settings.eDonkey.Enabled || !Settings.eDonkey.EnableKad)
+		return FALSE;
+	if (!m_bAllowED2K || !Kademlia.IsInitialized())
+		return FALSE;
+	// Hash searches already have an identity; Kad source lookup is separate.
+	if (m_pSearch->m_oED2K || m_pSearch->m_sSearch.IsEmpty())
+		return FALSE;
+
+	CString sSearch = m_pSearch->m_sSearch;
+	sSearch.MakeLower();
+	const CStringA sUtf8 = UTF8Encode(sSearch);
+
+	char szKeyword[256] = {};
+	size_t nKeywordLen = 0;
+	if (!KadSelectFirstKeywordUtf8(sUtf8, static_cast<size_t>(sUtf8.GetLength()),
+	                               szKeyword, sizeof(szKeyword), nKeywordLen))
+		return FALSE;
+
+	BYTE oKeywordHash[16] = {};
+	if (!KadHashKeywordUtf8(szKeyword, nKeywordLen, oKeywordHash))
+		return FALSE;
+
+	if (!m_pSearch->m_oGUID)
+		return FALSE;
+
+	KadId oTarget = {};
+	CopyMemory(oTarget, oKeywordHash, 16);
+	if (!Kademlia.SearchKeyword(oTarget, &m_pSearch->m_oGUID[0]))
+		return FALSE;
+
+	m_bKadKeywordStarted = TRUE;
+	return TRUE;
+}
+
+//////////////////////////////////////////////////////////////////////
+// CManagedSearch execute the search on the eDonkey2000 mesh
 
 BOOL CManagedSearch::ExecuteDonkeyMesh(const DWORD /*tTicks*/, const DWORD tSecs)
 {
