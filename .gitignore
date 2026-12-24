@@ -465,3 +465,6 @@ tools/interop/artifacts/
 /PROMPTS/
 /AUDITS/
 /RESEARCH/
+
+# Local CMake user overrides (see CMakeUserPresets.json.example)
+CMakeUserPresets.json

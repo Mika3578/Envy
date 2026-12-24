@@ -28,12 +28,33 @@ Maintainer-only. Agents must not apply it (PR workflow in `AGENTS.md`);
 it is the switch the maintainer uses to run real Windows validation on a
 stabilized PR before marking it Ready.
 
+## Live taxonomy families (verified 2026-12-17 via Labels API)
+
+In addition to the automation consumers above, the live repository currently
+exposes issue-triage families such as:
+
+- `area:*` — e.g. `api`, `architecture`, `build`, `ci/cd`, `crash`, `diagnostics`,
+  `docs`, `library`, `network`, `portability`, `privacy`, `process`, `release`,
+  `search`, `settings`, `tests`, `transfers`, `ui`
+- `protocol:*` — `adc`, `ed2k`, `gnutella`, `kad`, `nmdc`
+- `status: triage-open` / `triage-in-progress` / `triage-already-fixed`
+- `type:*` — `performance`, `security`, `task`
+- `os:*` — `windows`, `win32`, `x64`, `arm64`, `linux`, `macos`
+
+Full documentation / settings reconciliation is owned by open Drafts
+[#708](https://github.com/Mika3578/Envy/pull/708) and
+[#723](https://github.com/Mika3578/Envy/pull/723). Prefer those PRs over
+adding parallel label docs. Agents generate a four-group backlog report with
+`scripts/triage-report.ps1` → `.local/scratchpad/triage_report.md` (gitignored);
+never close issues without maintainer confirmation.
+
 ## Not currently defined
 
 The following labels were previously recommended but do not exist in the
 repository and no automation reads them: `risk: low|medium|high`,
 `needs: local-vs-build`, `blocked: toolchain`, `area: ci`, `area: protocols`,
-`area: security`, `area: docs`, `work-in-progress`, `blocked`,
-`ready-for-review`, `needs-triage`, `breaking-change`. If one is needed,
+`area: security`, `work-in-progress`, `blocked`,
+`ready-for-review`, `needs-triage`, `breaking-change`.
+(`area: docs` now exists live as `area: docs`.) If a missing label is needed,
 add it to `.github/settings.yml` first (with a color and description), then
 reference it here.
