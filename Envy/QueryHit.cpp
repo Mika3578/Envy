@@ -1868,19 +1868,24 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 
 		if ( m_pSchema->CheckURI( CSchema::uriAudio ) )
 		{
-			// Audio
+			if (!strCodec.IsEmpty() && m_pSchema->GetMember(L"codec"))
+				m_pXML->AddAttribute(L"codec", strCodec);
+
+			// Baseline fields for legacy audio schema packs
 			if ( nLength > 0 )
 				m_pXML->AddAttribute( L"seconds", Str( nLength ) );
 
 			if ( ! strBitrate.IsEmpty() )
 				m_pXML->AddAttribute( L"bitrate", strBitrate );
 
-			if (!strCodec.IsEmpty())
-				m_pXML->AddAttribute(L"codec", strCodec);
+			// Audio.xsd has no codec attribute, so ED2K_FT_CODEC is not kept here.
 		}
 		else if ( m_pSchema->CheckURI( CSchema::uriVideo ) )
 		{
-			// Video
+			if (!strBitrate.IsEmpty() && m_pSchema->GetMember(L"bitrate"))
+				m_pXML->AddAttribute(L"bitrate", strBitrate);
+
+			// Baseline fields for legacy video schema packs
 			if ( nLength > 0 )
 			{
 				CString strLength;
@@ -1888,8 +1893,8 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 				m_pXML->AddAttribute( L"minutes", strLength );
 			}
 
-			if (!strBitrate.IsEmpty())
-				m_pXML->AddAttribute(L"bitrate", strBitrate);
+			// Video.xsd has no bitrate attribute, so ED2K_FT_BITRATE is
+			// not kept here.
 
 			if (!strCodec.IsEmpty())
 				m_pXML->AddAttribute( L"codec", strCodec );
@@ -1897,7 +1902,7 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 		// else Detect other schemas' metadata?
 
 		if ( ! strTitle.IsEmpty() )
-			m_pXML->AddAttribute( L"title", strArtist );
+			m_pXML->AddAttribute(L"title", strTitle);
 
 		if ( ! strArtist.IsEmpty() )
 			m_pXML->AddAttribute( L"artist", strArtist );

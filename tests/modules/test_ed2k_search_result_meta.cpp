@@ -157,6 +157,15 @@ static bool test_read_ed_packet_stores_validated_metadata()
 	       body.find("//\t\tm_pXML->AddAttribute( L\"codec\", strCodec );") == std::string::npos;
 }
 
+static bool test_title_artist_and_optional_schema_members()
+{
+	const std::string body = function_body(read_query_hit(), "void CQueryHit::ReadEDPacket(");
+	return body.find("AddAttribute(L\"title\", strTitle)") != std::string::npos &&
+	       body.find("AddAttribute( L\"artist\", strArtist )") != std::string::npos &&
+	       body.find("GetMember(L\"codec\")") != std::string::npos &&
+	       body.find("GetMember(L\"bitrate\")") != std::string::npos;
+}
+
 static bool test_serialize_uses_version_2_only()
 {
 	const std::string content = read_query_hit();
@@ -220,6 +229,7 @@ static bool test_partial_warning_scales_before_narrowing()
 
 void register_ed2k_search_result_meta_tests(TestSuite& suite)
 {
+	suite.add_test("ed2k_meta_title_artist_schema", test_title_artist_and_optional_schema_members);
 	suite.add_test("ed2k_meta_native_size", test_native_file_size_keeps_all_bits);
 	suite.add_test("ed2k_meta_split_size", test_split_file_size_in_either_order);
 	suite.add_test("ed2k_meta_invalid_size", test_invalid_and_conflicting_size_tags);

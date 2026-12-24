@@ -1379,7 +1379,6 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="Ed2kLowIdCallback.h" />
     <ClInclude Include="Ed2kKadSettingsPolicy.h" />
     <ClInclude Include="Ed2kHashsetPolicy.h" />
-    <ClInclude Include="Ed2kSearchResultMeta.h" />
     <ClInclude Include="DcHublistSources.h" />
     <ClInclude Include="TransferConnectionCapacity.h" />
     <ClInclude Include="TransferSettingsLimits.h" />
@@ -1463,6 +1462,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="QueryHashGroup.h" />
     <ClInclude Include="QueryHashMaster.h" />
     <ClInclude Include="QueryHashTable.h" />
+    <ClInclude Include="Ed2kSearchResultMeta.h" />
     <ClInclude Include="QueryHit.h" />
     <ClInclude Include="QueryKeys.h" />
     <ClInclude Include="QuerySearch.h" />

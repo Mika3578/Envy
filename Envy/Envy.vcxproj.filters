@@ -2063,9 +2063,6 @@
     <ClInclude Include="Ed2kHashsetPolicy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Ed2kSearchResultMeta.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="DcHublistSources.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -2166,6 +2163,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="QueryHashTable.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Ed2kSearchResultMeta.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="QueryHit.h">
