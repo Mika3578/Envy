@@ -19,7 +19,10 @@
 #pragma once
 
 #include "UPnP.h"
+#include "PortMappingConnectPolicy.h"
 #include "ThreadImpl.h"
+#include <string>
+#include <vector>
 
 class CMiniUPnP : public CUPnP, public CThreadImpl
 {
@@ -34,19 +37,28 @@ public:
 	virtual bool IsAsyncFindRunning();
 
 protected:
-	WORD		m_nExternalTCPPort;
-	WORD		m_nExternalUDPPort;
+	struct OwnedMapping
+	{
+		std::string controlURL;
+		std::string serviceType;
+		WORD port;
+		PortMappingProtocol protocol;
+	};
+	std::vector<OwnedMapping> m_ownedMappings;
 	CStringA	m_sControlURL;
 	CStringA	m_sServiceType;
 	CStringA	m_sExternalAddress;
 
 	// Map+verify one protocol (TCP or UDP). On failure leaves *pnCommandResult set.
-	// pszInternalIP is in/out for GetSpecificPortMappingEntry (MiniUPnPc intClient).
-	bool MapAndVerifyProtocol( LPCSTR pszProtocol, WORD nPort, char* pszInternalIP, int& nCommandResult );
+	PortMappingStep MapAndVerifyProtocol(PortMappingProtocol protocol, WORD nPort, const char* pszInternalIP, int& nCommandResult);
+	bool IsCurrentMapping(const OwnedMapping& mapping, WORD port) const;
+	bool TryRemoveMapping(const OwnedMapping& mapping);
+	void RemoveOwnedMapping(WORD port, PortMappingProtocol protocol);
+	void CleanOwnedMappings(WORD keepPort);
 	// Map TCP then UDP for one local/external port; cleans up on partial failure.
-	bool TryMapPortPair( WORD nPort, char* pszInternalIP, bool bRandomPort, int& nCommandResult );
-	// Up to 5 mapping attempts with sleep + sequential/random port advance.
-	bool TryMapWithPortRetries( char* pszInternalIP, int& nCommandResult );
+	bool TryMapPortPair(WORD nPort, const char* pszInternalIP, int& nCommandResult);
+	// Retry transient mapping failures for the bound TCP/UDP port.
+	bool TryMapWithPortRetries(WORD nPort, const char* pszInternalIP, int& nCommandResult);
 
 	void OnRun();
 };

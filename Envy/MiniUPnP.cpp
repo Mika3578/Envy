@@ -206,11 +206,7 @@ namespace
 // clang-format on
 
 
-CMiniUPnP::CMiniUPnP()
-	: m_nExternalTCPPort	( 0 )
-	, m_nExternalUDPPort	( 0 )
-{
-}
+CMiniUPnP::CMiniUPnP() = default;
 
 CMiniUPnP::~CMiniUPnP()
 {
@@ -227,31 +223,87 @@ void CMiniUPnP::StopAsyncFind()
 	CloseThread();
 }
 
+namespace
+{
+constexpr int UpnpMappingNotFound = 714;
+
+struct MiniUPnPMapping
+{
+	char client[16] = {};
+	char port[6] = {};
+	char description[80] = {};
+	char enabled[4] = {};
+
+	bool Matches(const char* expectedClient, WORD expectedPort) const
+	{
+		return PortMappingEndpointMatches(expectedPort, atoi(port), strcmp(client, expectedClient) == 0,
+		                                  enabled[0] != '0' && _stricmp(enabled, "false") != 0);
+	}
+};
+
+const char* MiniProtocolName(PortMappingProtocol protocol)
+{
+	return protocol == PortMappingProtocol::Udp ? "UDP" : "TCP";
+}
+
+int ReadMiniMapping(const char* control, const char* service, const char* port,
+                    const char* protocol, MiniUPnPMapping& mapping)
+{
+	return UPNP_GetSpecificPortMappingEntry(control, service, port, protocol, nullptr,
+	                                        mapping.client, mapping.port, mapping.description, mapping.enabled, nullptr);
+}
+}
+
+bool CMiniUPnP::IsCurrentMapping(const OwnedMapping& mapping, WORD port) const
+{
+	return mapping.port == port && mapping.controlURL == m_sControlURL.GetString() &&
+	       mapping.serviceType == m_sServiceType.GetString();
+}
+
+bool CMiniUPnP::TryRemoveMapping(const OwnedMapping& mapping)
+{
+	CStringA portText;
+	portText.Format("%u", mapping.port);
+	const char* name = MiniProtocolName(mapping.protocol);
+	MiniUPnPMapping entry;
+	const int read = ReadMiniMapping(mapping.controlURL.c_str(), mapping.serviceType.c_str(), portText, name, entry);
+	if (read == UpnpMappingNotFound)
+		return true;
+	if (read != UPNPCOMMAND_SUCCESS)
+	{
+		theApp.Message(MSG_DEBUG, L"UPnP could not confirm ownership of %hs port %u: %d.", name, mapping.port, read);
+		return false;
+	}
+
+	const CStringA owner{ CW2A(m_sMappingOwner) };
+	if (!PortMappingIsOwned<char>(owner.GetString(), entry.description))
+		return true;
+
+	const int removed = UPNP_DeletePortMapping(mapping.controlURL.c_str(), mapping.serviceType.c_str(), portText, name, nullptr);
+	if (removed == UPNPCOMMAND_SUCCESS || removed == UpnpMappingNotFound)
+		return true;
+
+	theApp.Message(MSG_DEBUG, L"UPnP failed to unmap %hs port %u: %d.", name, mapping.port, removed);
+	return false;
+}
+
+void CMiniUPnP::RemoveOwnedMapping(WORD port, PortMappingProtocol protocol)
+{
+	const auto mapping = std::find_if(m_ownedMappings.begin(), m_ownedMappings.end(), [&](const OwnedMapping& entry)
+	                                  { return entry.protocol == protocol && IsCurrentMapping(entry, port); });
+	if (mapping != m_ownedMappings.end() && TryRemoveMapping(*mapping))
+		m_ownedMappings.erase(mapping);
+}
+
+void CMiniUPnP::CleanOwnedMappings(WORD keepPort)
+{
+	CleanOwnedPortMappings(m_ownedMappings, keepPort, [&](const OwnedMapping& entry)
+	                       { return TryRemoveMapping(entry); });
+}
+
 void CMiniUPnP::DeletePorts()
 {
-	CStringA sPort;
-
-	if ( m_nExternalTCPPort )
-	{
-		sPort.Format( "%u", m_nExternalTCPPort );
-		int result = UPNP_DeletePortMapping( m_sControlURL, m_sServiceType, sPort, "TCP", 0 );
-		if ( result == UPNPCOMMAND_SUCCESS )
-			theApp.Message( MSG_DEBUG, L"UPnP successfully unmapped TCP port %u.", m_nExternalTCPPort );
-		else
-			theApp.Message( MSG_DEBUG, L"UPnP failed to unmap TCP port %u, error %d.", m_nExternalTCPPort, result );
-		m_nExternalTCPPort = 0;
-	}
-
-	if ( m_nExternalUDPPort )
-	{
-		sPort.Format( "%u", m_nExternalUDPPort );
-		int result = UPNP_DeletePortMapping( m_sControlURL, m_sServiceType, sPort, "UDP", 0 );
-		if ( result == UPNPCOMMAND_SUCCESS )
-			theApp.Message( MSG_DEBUG, L"UPnP successfully unmapped UDP port %u.", m_nExternalUDPPort );
-		else
-			theApp.Message( MSG_DEBUG, L"UPnP failed to unmap UDP port %u, error %d.", m_nExternalUDPPort, result );
-		m_nExternalUDPPort = 0;
-	}
+	CleanOwnedMappings(0);
 }
 
 bool CMiniUPnP::IsAsyncFindRunning()
@@ -259,108 +311,77 @@ bool CMiniUPnP::IsAsyncFindRunning()
 	return IsThreadAlive();
 }
 
-bool CMiniUPnP::MapAndVerifyProtocol( LPCSTR pszProtocol, WORD nPort, char* pszInternalIP, int& nCommandResult )
+PortMappingStep CMiniUPnP::MapAndVerifyProtocol(PortMappingProtocol protocol, WORD nPort,
+                                                const char* pszInternalIP, int& nCommandResult)
 {
+	const CStringA owner{ CW2A(m_sMappingOwner) };
+	if (owner.IsEmpty())
+		return { false, false };
+
 	CStringA sPort;
-	sPort.Format( "%u", nPort );
-
-	CString strInfo;
-	strInfo.Format( L"%s at %s:%u",
-		( pszProtocol && _stricmp( pszProtocol, "UDP" ) == 0 ) ? CLIENT_NAME L" UDP" : CLIENT_NAME L" TCP",
-		(LPCTSTR)CA2T( pszInternalIP ),
-		nPort );
-
-	nCommandResult = UPNP_AddPortMapping(
-		m_sControlURL, m_sServiceType, sPort, sPort, pszInternalIP,
-		(LPCSTR)CT2A( strInfo ), pszProtocol, nullptr, nullptr );
-	if ( nCommandResult != UPNPCOMMAND_SUCCESS )
+	sPort.Format("%u", nPort);
+	const char* name = MiniProtocolName(protocol);
+	MiniUPnPMapping entry;
+	nCommandResult = ReadMiniMapping(m_sControlURL, m_sServiceType, sPort, name, entry);
+	if (nCommandResult == UPNPCOMMAND_SUCCESS)
 	{
-		theApp.Message( MSG_DEBUG,
-			L"UPnP failed to map %hs port %u: %d (%s).",
-			pszProtocol, nPort, nCommandResult, (LPCTSTR)MiniUPnPErrorText( nCommandResult ) );
-		return false;
+		const bool usable = entry.Matches(pszInternalIP, nPort);
+		if (!usable && PortMappingIsOwned<char>(owner.GetString(), entry.description))
+			RemoveOwnedMapping(nPort, protocol);
+		return { usable, false };
+	}
+	if (nCommandResult != UpnpMappingNotFound)
+		return { false, false };
+
+	const auto tracked = std::find_if(m_ownedMappings.begin(), m_ownedMappings.end(), [&](const OwnedMapping& record)
+	                                  { return record.protocol == protocol && IsCurrentMapping(record, nPort); });
+	if (tracked == m_ownedMappings.end())
+		m_ownedMappings.push_back({ m_sControlURL.GetString(), m_sServiceType.GetString(), nPort, protocol });
+
+	nCommandResult = UPNP_AddPortMapping(m_sControlURL, m_sServiceType, sPort, sPort,
+	                                     pszInternalIP, owner, name, nullptr, nullptr);
+	if (nCommandResult != UPNPCOMMAND_SUCCESS)
+	{
+		theApp.Message(MSG_DEBUG, L"UPnP failed to map %hs port %u: %d (%s).",
+		               name, nPort, nCommandResult, (LPCTSTR)MiniUPnPErrorText(nCommandResult));
+		return { false, false };
 	}
 
-	char sRealPort[ 6 ] = {};
-	nCommandResult = UPNP_GetSpecificPortMappingEntry(
-		m_sControlURL, m_sServiceType, sPort, pszProtocol, nullptr,
-		pszInternalIP, sRealPort, nullptr, nullptr, nullptr );
-	if ( nCommandResult != UPNPCOMMAND_SUCCESS )
-	{
-		theApp.Message( MSG_DEBUG,
-			L"UPnP failed to get mapped %hs port %u: %d (%s).",
-			pszProtocol, nPort, nCommandResult, (LPCTSTR)MiniUPnPErrorText( nCommandResult ) );
-		return false;
-	}
-
-	const WORD nMapped = static_cast< WORD >( atoi( sRealPort ) );
-	if ( _stricmp( pszProtocol, "UDP" ) == 0 )
-		m_nExternalUDPPort = nMapped;
-	else
-		m_nExternalTCPPort = nMapped;
-
-	theApp.Message( MSG_DEBUG, L"UPnP successfully mapped %hs port %u.", pszProtocol, nMapped );
-	return true;
+	entry = {};
+	nCommandResult = ReadMiniMapping(m_sControlURL, m_sServiceType, sPort, name, entry);
+	const bool usable = nCommandResult == UPNPCOMMAND_SUCCESS && entry.Matches(pszInternalIP, nPort);
+	if (!usable)
+		theApp.Message(MSG_DEBUG, L"UPnP could not verify %hs port %u: %d.", name, nPort, nCommandResult);
+	return { usable, true };
 }
 
-bool CMiniUPnP::TryMapPortPair( WORD nPort, char* pszInternalIP, bool bRandomPort, int& nCommandResult )
+bool CMiniUPnP::TryMapPortPair(WORD nPort, const char* pszInternalIP, int& nCommandResult)
 {
-	if ( ! MapAndVerifyProtocol( "TCP", nPort, pszInternalIP, nCommandResult ) )
-		return false;
-
-	if ( ! MapAndVerifyProtocol( "UDP", nPort, pszInternalIP, nCommandResult ) )
-	{
-		DeletePorts();
-		return false;
-	}
-
-	const bool bMapped = ( m_nExternalTCPPort != 0 ) &&
-		( m_nExternalTCPPort == m_nExternalUDPPort ) &&
-		( m_nExternalTCPPort == nPort );
-	if ( ! bMapped )
-	{
-		DeletePorts();
-		return false;
-	}
-
-	Network.AcquireLocalAddress( (LPCTSTR)CA2T( m_sExternalAddress ), nPort );
-	Settings.Connection.InPort = nPort;
-	Settings.Connection.RandomPort = bRandomPort;
-	return true;
+	return TryPortMappingPair(PortMappingProtocol::Tcp, [&](PortMappingProtocol protocol)
+	                          { return MapAndVerifyProtocol(protocol, nPort, pszInternalIP, nCommandResult); }, [&](PortMappingProtocol protocol)
+	                          { RemoveOwnedMapping(nPort, protocol); }, [&]
+	                          { return IsThreadEnabled() && PortMappingMatchesListener(Network.GetListenPort(), nPort); }, [&]
+	                          { return Network.OnMapSuccess(nPort, (LPCTSTR)CA2T(m_sExternalAddress)); });
 }
 
-static void MiniUPnPAdvanceMappingRetryPort( WORD& nPort, bool& bRandomPort )
+bool CMiniUPnP::TryMapWithPortRetries(WORD nPort, const char* pszInternalIP, int& nCommandResult)
 {
-	if ( ! bRandomPort && ( nPort < 1024 || nPort >= 65535 ) )
-		bRandomPort = true;
-
-	if ( ! bRandomPort )
-		nPort++;
-	else
-		nPort = Network.RandomPort();
-}
-
-bool CMiniUPnP::TryMapWithPortRetries( char* pszInternalIP, int& nCommandResult )
-{
-	WORD nPort = static_cast< WORD >( Settings.Connection.InPort );
-	bool bRandomPort = Settings.Connection.RandomPort != FALSE;
-
-	if ( nPort == 0 )
-		nPort = Network.RandomPort();
-
 	for ( int i = 0; i < 5 && IsThreadEnabled(); ++i )
 	{
-		if ( TryMapPortPair( nPort, pszInternalIP, bRandomPort, nCommandResult ) )
+		if (TryMapPortPair(nPort, pszInternalIP, nCommandResult))
 			return true;
 
 		Sleep( 200 );
-		MiniUPnPAdvanceMappingRetryPort( nPort, bRandomPort );
 	}
 	return false;
 }
 
 void CMiniUPnP::OnRun()
 {
+	const WORD nPort = Network.GetListenPort();
+	if (!nPort)
+		return;
+
 	BOOL bSuccess = FALSE;
 	int error = 0;
 	// -1 means discovery returned no device list, so no later MiniUPnPc op ran.
@@ -584,8 +605,12 @@ void CMiniUPnP::OnRun()
 		m_sExternalAddress.ReleaseBuffer();
 		if ( result == UPNPCOMMAND_SUCCESS && ! m_sExternalAddress.IsEmpty() )
 		{
-			if ( TryMapWithPortRetries( internalIPAddress, result ) )
+			if (TryMapWithPortRetries(nPort, internalIPAddress, result))
 				bSuccess = TRUE;
+
+			// A gateway that no longer answers cannot block mapping on its replacement.
+			// Keep its ownership records and retry cleanup on later refreshes.
+			CleanOwnedMappings(nPort);
 		}
 		else
 		{
@@ -614,12 +639,13 @@ void CMiniUPnP::OnRun()
 		}
 	}
 
-	if ( bSuccess )
-		Network.OnMapSuccess();
-	else
+	if (!IsThreadEnabled() || Network.GetListenPort() != nPort)
+		return;
+
+	if (!bSuccess)
 	{
-		if ( IsThreadEnabled() && result != -1 && ! MiniUPnPIgdResultMeansNoUsableIgd( result ) )
+		if (result != -1 && !MiniUPnPIgdResultMeansNoUsableIgd(result))
 			theApp.Message( MSG_ERROR, L"UPnP MiniUPnPc backend failed after discovery (last command result %d).", result );
-		Network.OnMapFailed();
+		Network.OnMapFailed(nPort);
 	}
 }

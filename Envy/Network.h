@@ -21,6 +21,8 @@
 #include "ThreadImpl.h"
 #include "Settings.h"
 
+#include <atomic>
+
 class CBuffer;
 class CPacket;
 class CG2Packet;
@@ -67,7 +69,7 @@ public:
 	volatile bool	m_bConnected;				// Network has finished initializing and is connected
 	BOOL			m_bAutoConnect;
 	DWORD			m_tStartedConnecting;		// Time Envy started trying to connect
-	TRISTATE		m_bUPnPPortsForwarded;		// UPnP values are assigned when the discovery is complete
+	std::atomic<TRISTATE> m_bUPnPPortsForwarded; // Published by asynchronous discovery callbacks
 
 protected:
 	mutable CCriticalSection m_pHostAddressSection;
@@ -76,6 +78,9 @@ protected:
 
 	DWORD			m_nUPnPTier;				// UPnP tier number (0..UPNP_MAX)
 	DWORD			m_tUPnPMap;					// Time of last UPnP port mapping
+	std::atomic<WORD> m_nListenPort{ 0 };       // Shared TCP/UDP port after both listeners start
+	std::atomic<bool> m_bPortMappingQueued{ false }; // Previous discovery may still be finishing
+	std::atomic<ULONGLONG> m_tPortMappingWait{ 0 };  // Bind-time tick, cleared on teardown or success
 
 	typedef struct
 	{
@@ -179,6 +184,7 @@ public:
 	bool		IsStable() const;
 	DWORD		GetStableTime() const;
 	BOOL		ReadyToTransfer(DWORD tNow) const;		// Are we ready to start downloading?
+	bool IsAwaitingPortMapping() const;                 // Defer ED2K server login until UPnP has a result (bounded)
 
 	void		Disconnect();
 	BOOL		Connect(BOOL bAutoConnect = FALSE);
@@ -193,6 +199,7 @@ public:
 	BOOL		IsFirewalledAddress(const IN_ADDR* pAddress, BOOL bIncludeSelf = FALSE, BOOL bIgnoreLocalIP = static_cast<BOOL>(Settings.Connection.IgnoreLocalIP)) const;
 	WORD		RandomPort() const;
 	WORD		GetPort() const;
+	WORD GetListenPort() const { return m_nListenPort.load(); }
 	void		CreateID(Hashes::Guid& oID);
 
 	BOOL		GetNodeRoute(const Hashes::Guid& oGUID, CNeighbour** ppNeighbour, SOCKADDR_IN* pEndpoint);
@@ -204,8 +211,8 @@ public:
 	void		OnQueryHits(CQueryHit* pHits);			// Add query hit to queue
 	BOOL		OnPush(const Hashes::Guid& oGUID, CConnection* pConnection);	// Handle push for downloads, chat, and browse
 
-	void 		OnMapSuccess();		// UPnP success (called by UPnP-services)
-	void 		OnMapFailed(); 		// UPnP error (called by UPnP-services)
+	bool OnMapSuccess(WORD nMappedPort, LPCTSTR pszExternalAddress = nullptr); // UPnP success (called by UPnP-services)
+	void OnMapFailed(WORD nAttemptedPort);                                     // UPnP error (called by UPnP-services)
 
 	void		MapPorts(); 		// Create TCP/UDP port mappings
 	void		DeletePorts();		// Remove TCP/UDP port mappings

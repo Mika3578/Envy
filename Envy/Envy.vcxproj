@@ -1357,6 +1357,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="DcAdcGetValidate.h" />
     <ClInclude Include="DcMaxedOutValidate.h" />
     <ClInclude Include="NetworkJobValidate.h" />
+    <ClInclude Include="PortMappingConnectPolicy.h" />
     <ClInclude Include="XmlParseValidate.h" />
     <ClInclude Include="DownloadTransferHttpValidate.h" />
     <ClInclude Include="SecureIdentPolicy.h" />

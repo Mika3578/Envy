@@ -49,45 +49,111 @@ void CUPnPNAT::StopAsyncFind()
 	CloseThread();
 }
 
+namespace
+{
+LPCWSTR NatProtocolName(PortMappingProtocol protocol)
+{
+	return protocol == PortMappingProtocol::Udp ? L"UDP" : L"TCP";
+}
+
+// NATUPnP can report E_FAIL for a missing key or an unavailable gateway.
+// Only a complete enumeration proves absence when direct lookup fails.
+HRESULT ReadNatMapping(IStaticPortMappingCollection* collection, WORD port,
+                       const CComBSTR& protocol, CComPtr<IStaticPortMapping>& entry)
+{
+	entry.Release();
+	if (SUCCEEDED(collection->get_Item(port, protocol, &entry)) && entry)
+		return S_OK;
+	entry.Release();
+
+	CComPtr<IUnknown> unknown;
+	HRESULT hr = collection->get__NewEnum(&unknown);
+	if (FAILED(hr))
+		return hr;
+	CComQIPtr<IEnumVARIANT> enumerator(unknown);
+	if (!enumerator)
+		return E_NOINTERFACE;
+
+	// UPnP exposes the mapping table size as a 16-bit value.
+	for (unsigned index = 0; index <= UINT16_MAX; ++index)
+	{
+		CComVariant value;
+		ULONG fetched = 0;
+		hr = enumerator->Next(1, &value, &fetched);
+		if (hr == S_FALSE && !fetched)
+			return S_FALSE;
+		if (hr != S_OK || fetched != 1)
+			return FAILED(hr) ? hr : E_FAIL;
+
+		IUnknown* object = value.vt == VT_DISPATCH ? value.pdispVal : (value.vt == VT_UNKNOWN ? value.punkVal : nullptr);
+		CComQIPtr<IStaticPortMapping> candidate(object);
+		long candidatePort = 0;
+		CComBSTR candidateProtocol;
+		if (!candidate || FAILED(candidate->get_ExternalPort(&candidatePort)) ||
+		    FAILED(candidate->get_Protocol(&candidateProtocol)))
+			return E_FAIL;
+		if (candidatePort == port && CString(candidateProtocol).CompareNoCase(protocol) == 0)
+		{
+			entry = candidate;
+			return S_OK;
+		}
+	}
+	return E_FAIL;
+}
+}
+
+void CUPnPNAT::RemoveOwnedMapping(IStaticPortMappingCollection* collection, PortMappingProtocol protocol)
+{
+	WORD& port = protocol == PortMappingProtocol::Udp ? m_nExternalUDPPort : m_nExternalTCPPort;
+	if (!port)
+		return;
+
+	const CComBSTR name(NatProtocolName(protocol));
+	CComPtr<IStaticPortMapping> entry;
+	const HRESULT read = ReadNatMapping(collection, port, name, entry);
+	if (read == S_FALSE)
+	{
+		port = 0;
+		return;
+	}
+	CComBSTR description;
+	if (FAILED(read) || !entry || FAILED(entry->get_Description(&description)))
+	{
+		theApp.Message(MSG_DEBUG, L"UPnP could not confirm ownership of %s port %u.", NatProtocolName(protocol), port);
+		return;
+	}
+	const CString reported(description);
+	if (!PortMappingIsOwned<wchar_t>(m_sMappingOwner.GetString(), reported.GetString()))
+	{
+		port = 0;
+		return;
+	}
+
+	const HRESULT removed = collection->Remove(port, name);
+	if (SUCCEEDED(removed))
+		port = 0;
+	else
+		theApp.Message(MSG_DEBUG, L"UPnP failed to unmap %s port %u, error %d.", NatProtocolName(protocol), port, removed);
+}
+
 void CUPnPNAT::DeletePorts()
 {
-	if ( m_nExternalTCPPort || m_nExternalUDPPort )
+	if (!m_nExternalTCPPort && !m_nExternalUDPPort)
+		return;
+
+	CComPtr<IUPnPNAT> nat;
+	HRESULT hr = nat.CoCreateInstance(__uuidof(UPnPNAT));
+	CComPtr<IStaticPortMappingCollection> collection;
+	if (SUCCEEDED(hr) && nat)
+		hr = nat->get_StaticPortMappingCollection(&collection);
+	if (FAILED(hr) || !collection)
 	{
-		CComPtr< IUPnPNAT > pNat;
-		HRESULT hr = pNat.CoCreateInstance( __uuidof( UPnPNAT ) );
-		if ( SUCCEEDED( hr ) && pNat )
-		{
-			// Retrieve the mappings collection
-			CComPtr< IStaticPortMappingCollection >	pCollection;
-			hr = pNat->get_StaticPortMappingCollection( &pCollection );
-			if ( SUCCEEDED( hr ) && pCollection )
-			{
-				// Unmap
-				if ( m_nExternalTCPPort )
-				{
-					hr = pCollection->Remove( m_nExternalTCPPort, CComBSTR( L"TCP" ) );
-					if ( SUCCEEDED( hr ) )
-						theApp.Message( MSG_DEBUG, L"UPnP successfully unmapped TCP port %u.", m_nExternalTCPPort );
-					else
-						theApp.Message( MSG_DEBUG, L"UPnP failed to unmap TCP port %u, error %d.", m_nExternalTCPPort, hr );
-					m_nExternalTCPPort = 0;
-				}
-				if ( m_nExternalUDPPort )
-				{
-					hr = pCollection->Remove( m_nExternalUDPPort, CComBSTR( L"UDP" ) );
-					if ( SUCCEEDED( hr ) )
-						theApp.Message( MSG_DEBUG, L"UPnP successfully unmapped UDP port %u.", m_nExternalUDPPort );
-					else
-						theApp.Message( MSG_DEBUG, L"UPnP failed to unmap UDP port %u, error %d.", m_nExternalUDPPort, hr );
-					m_nExternalUDPPort = 0;
-				}
-			}
-			else
-				theApp.Message( MSG_DEBUG, L"UPnP failed to get mapping collection, error %d.", hr );
-		}
-		else
-			theApp.Message( MSG_DEBUG, L"UPnP failed to connect to UPnPNAT subsystem, error %d.", hr );
+		theApp.Message(MSG_DEBUG, L"UPnP failed to get mapping collection, error %d.", hr);
+		return;
 	}
+
+	RemoveOwnedMapping(collection, PortMappingProtocol::Tcp);
+	RemoveOwnedMapping(collection, PortMappingProtocol::Udp);
 }
 
 bool CUPnPNAT::IsAsyncFindRunning()
@@ -97,6 +163,10 @@ bool CUPnPNAT::IsAsyncFindRunning()
 
 void CUPnPNAT::OnRun()
 {
+	const WORD nPort = Network.GetListenPort();
+	if (!nPort)
+		return;
+
 	BOOL bSuccess = FALSE;
 
 	CComPtr< IUPnPNAT > pNat;
@@ -130,46 +200,16 @@ void CUPnPNAT::OnRun()
 				IP_ADAPTER_INFO& pInfo = *(PIP_ADAPTER_INFO)pAdapterInfo.get();
 				CString strLocalIP( (LPCSTR)( pInfo.IpAddressList.IpAddress.String ) );
 
-				WORD nPort = (WORD)Settings.Connection.InPort;
-				bool bRandomPort = Settings.Connection.RandomPort;
-
-				if ( nPort == 0 ) // random port
-					nPort = Network.RandomPort();
-
-				// Try to map both ports
-				CString strInfo;
-				for ( int i = 0; i < 5 && IsThreadEnabled(); ++i )
+				for (int i = 0; i < 5 && IsThreadEnabled(); ++i)
 				{
-					strInfo.Format( L"%s at %s:%u", CLIENT_NAME L" TCP", (LPCTSTR)strLocalIP, nPort );
-					m_nExternalTCPPort = MapPort( pCollection, strLocalIP, nPort, L"TCP", strInfo );
-					if ( m_nExternalTCPPort )
-						theApp.Message( MSG_DEBUG, L"UPnP successfully mapped TCP port %u.", m_nExternalTCPPort );
-
-					strInfo.Format( L"%s at %s:%u", CLIENT_NAME L" UDP", strLocalIP, nPort );
-					m_nExternalUDPPort = MapPort( pCollection, strLocalIP, nPort, L"UDP", strInfo );
-					if ( m_nExternalUDPPort )
-						theApp.Message( MSG_DEBUG, L"UPnP successfully mapped UDP port %u.", m_nExternalUDPPort );
-
-					bSuccess =  ( m_nExternalTCPPort != 0 ) &&
-								( m_nExternalUDPPort != 0 ) &&
-								( m_nExternalTCPPort == m_nExternalUDPPort ) &&
-								( m_nExternalTCPPort == nPort );
-					if ( bSuccess )
-					{
-						Network.AcquireLocalAddress( m_sExternalAddress, nPort );
-
-						Settings.Connection.InPort = nPort;
-						Settings.Connection.RandomPort = bRandomPort;
+					bSuccess = TryPortMappingPair(PortMappingProtocol::Tcp, [&](PortMappingProtocol protocol)
+					                              { return MapPort(pCollection, strLocalIP, nPort, protocol); }, [&](PortMappingProtocol protocol)
+					                              { RemoveOwnedMapping(pCollection, protocol); }, [&]
+					                              { return IsThreadEnabled() && PortMappingMatchesListener(Network.GetListenPort(), nPort); }, [&]
+					                              { return Network.OnMapSuccess(nPort, m_sExternalAddress.IsEmpty() ? nullptr : m_sExternalAddress.GetString()); });
+					if (bSuccess || !PortMappingMatchesListener(Network.GetListenPort(), nPort))
 						break;
-					}
-
-					DeletePorts();
-
-					Sleep( 200 );
-
-					// Change port to random
-					nPort = Network.RandomPort();
-					bRandomPort = true;
+					Sleep(200);
 				}
 			}
 			else
@@ -181,54 +221,62 @@ void CUPnPNAT::OnRun()
 	else
 		theApp.Message( MSG_DEBUG, L"UPnP failed to connect to UPnPNAT subsystem, error %d.", hr );
 
-	if ( bSuccess )
-		Network.OnMapSuccess();
-	else
-		Network.OnMapFailed();
+	if (!IsThreadEnabled() || Network.GetListenPort() != nPort)
+		return;
+
+	if (!bSuccess)
+		Network.OnMapFailed(nPort);
 }
 
-WORD CUPnPNAT::MapPort(IStaticPortMappingCollection* pCollection, LPCWSTR szLocalIP, WORD nPort, LPCWSTR szProtocol, LPCWSTR szDescription)
+PortMappingStep CUPnPNAT::MapPort(IStaticPortMappingCollection* collection, LPCWSTR localIP,
+                                  WORD port, PortMappingProtocol protocol)
 {
-	HRESULT hr;
+	if (m_sMappingOwner.IsEmpty())
+		return { false, false };
 
-	// Retrieving existing mapping
-	CComPtr< IStaticPortMapping > pMapping;
-	hr = pCollection->get_Item( nPort, CComBSTR( szProtocol ), &pMapping );
-	if ( FAILED( hr ) || ! pMapping )
+	WORD& ownedPort = protocol == PortMappingProtocol::Udp ? m_nExternalUDPPort : m_nExternalTCPPort;
+	if (ownedPort && ownedPort != port)
 	{
-		// Create new mapping
-		hr = pCollection->Add( nPort, CComBSTR( szProtocol ), nPort, CComBSTR( szLocalIP ),
-			VARIANT_TRUE, CComBSTR( szDescription ), &pMapping );
-		if ( FAILED( hr ) || ! pMapping )
-			return 0;
+		RemoveOwnedMapping(collection, protocol);
+		if (ownedPort)
+			return { false, false };
 	}
 
-	CComBSTR bstrAddress;
-	hr = pMapping->get_ExternalIPAddress( &bstrAddress );
-	m_sExternalAddress = bstrAddress;
+	const CComBSTR name(NatProtocolName(protocol));
+	CComPtr<IStaticPortMapping> entry;
+	const HRESULT lookup = ReadNatMapping(collection, port, name, entry);
+	if (FAILED(lookup))
+		return { false, false };
 
-	long nExternalPort = 0;
-	hr = pMapping->get_ExternalPort( &nExternalPort );
-
-	// Checking port number
-	long nInternalPort = 0;
-	hr = pMapping->get_InternalPort( &nInternalPort );
-	if ( FAILED( hr ) || (WORD)nInternalPort != nPort )
+	bool created = false;
+	if (lookup == S_FALSE)
 	{
-		hr = pMapping->EditInternalPort( nPort );
-		if ( FAILED( hr ) )
-			return (WORD)nExternalPort;
+		const HRESULT add = collection->Add(port, name, port, CComBSTR(localIP),
+		                                    VARIANT_TRUE, CComBSTR(m_sMappingOwner), &entry);
+		if (FAILED(add))
+			return { false, false };
+		ownedPort = port;
+		created = true;
+		if (ReadNatMapping(collection, port, name, entry) != S_OK)
+			return { false, true };
 	}
 
-	// Checking enable state
-	VARIANT_BOOL bEnabled = VARIANT_FALSE;
-	hr = pMapping->get_Enabled( &bEnabled );
-	if ( FAILED( hr ) || bEnabled == VARIANT_FALSE )
-	{
-		hr = pMapping->Enable( VARIANT_TRUE );
-		if ( FAILED( hr ) )
-			return (WORD)nExternalPort;
-	}
+	CComBSTR client;
+	long externalPort = 0, internalPort = 0;
+	VARIANT_BOOL enabled = VARIANT_FALSE;
+	const bool usable = entry && SUCCEEDED(entry->get_InternalClient(&client)) &&
+	                    SUCCEEDED(entry->get_ExternalPort(&externalPort)) && externalPort == port &&
+	                    SUCCEEDED(entry->get_InternalPort(&internalPort)) && SUCCEEDED(entry->get_Enabled(&enabled)) &&
+	                    PortMappingEndpointMatches(port, internalPort, CString(client).CompareNoCase(localIP) == 0, enabled == VARIANT_TRUE);
 
-	return (WORD)nExternalPort;
+	if (usable)
+	{
+		CComBSTR address;
+		m_sExternalAddress.Empty();
+		if (SUCCEEDED(entry->get_ExternalIPAddress(&address)))
+			m_sExternalAddress = address;
+	}
+	else if (!created && ownedPort == port)
+		RemoveOwnedMapping(collection, protocol);
+	return { usable, created };
 }
