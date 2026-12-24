@@ -38,9 +38,10 @@
 - **Purpose**: Prevent memory growth from stale search tracking data
 
 #### `ManagedSearch::ExecuteDonkeyMesh()` (ManagedSearch.cpp)
-- **Modified**: Records search GUID after sending UDP search query
-- **Change**: Calls `EDClients.SetUDPSearchGUID()` with search GUID, server IP, port, and opcode
-- **Purpose**: Enable GUID tracking for UDP searches
+- Derive the server UDP port from a nonzero TCP port plus four, rejecting overflow.
+- Save the request opcode before handing the packet to `CDatagrams::Send`, which can release and recycle it before returning.
+- Record the search GUID against the expected reply (`SEARCHRESULT` or `FOUNDSOURCES`) only when the socket accepts the entire datagram. This does not establish delivery.
+- A failed socket attempt remains subject to the host throttle and can be retried later. Rejected search expressions do not consume the host throttle.
 
 #### `Datagrams::OnDatagram()` (Datagrams.cpp)
 - **Modified**: Routes concatenated ED2K UDP packets to specialized handler

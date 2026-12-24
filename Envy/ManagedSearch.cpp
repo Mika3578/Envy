@@ -34,6 +34,7 @@
 #include "G2Packet.h"
 #include "G1Packet.h"
 #include "EDPacket.h"
+#include "Ed2kUdpSearch.h"
 #include "DCPacket.h"
 #include "EDClients.h"
 
@@ -675,42 +676,40 @@ BOOL CManagedSearch::ExecuteDonkeyMesh(const DWORD /*tTicks*/, const DWORD tSecs
 		if ( m_pNodes.Lookup( pHost->m_pAddress.s_addr, tLastQuery ) )
 			continue;
 
-		// Set the last query time for this host for this search
-		m_pNodes.SetAt( pHost->m_pAddress.s_addr, tSecs );
+		const WORD nPort = Ed2kSearchUdpPort(pHost->m_nPort);
+		if (!nPort)
+			continue;
 
-		// Record the query time on the host, for all searches
-		pHost->m_tQuery = tSecs;
-
-		// Create a packet in the appropriate format
-		if ( CPacket* pPacket = m_pSearch->ToEDPacket( TRUE, pHost->m_nUDPFlags ) )
+		BOOL handedOff = FALSE;
+		const auto sendQuery = [&](CEDPacket* packet)
 		{
-			// Send the datagram if possible
-			if (Datagrams.Send(&pHost->m_pAddress, pHost->m_nPort + 4, pPacket, TRUE))
-			{
-				// Aggregate DEBUG only (no server endpoints in exported logs).
-				ManagedSearchDebugLogNoteEd2k(g_managedSearchDebugLog);
-				ManagedSearchDebugFlush(GetTickCount());
+			// Rate-limit attempts even when the socket fails. Only a
+			// completed send takes this server out of the search.
+			pHost->m_tQuery = tSecs;
+			SOCKADDR_IN endpoint = {};
+			endpoint.sin_family = AF_INET;
+			endpoint.sin_addr = pHost->m_pAddress;
+			endpoint.sin_port = htons(nPort);
+			BOOL socketSent = FALSE;
+			handedOff = Datagrams.Send(&endpoint, packet, TRUE, nullptr, TRUE, &socketSent);
+			return handedOff && socketSent;
+		};
+		const BYTE nOpcode = Ed2kSendUdpSearch(m_pSearch->ToEDPacket(TRUE, pHost->m_nUDPFlags), sendQuery);
+		if (!handedOff)
+			continue;
+		if (!nOpcode)
+			return FALSE; // One socket attempt per walk, including short writes.
 
-				// Record search GUID for UDP query tracking
-				// Determine opcode from packet type
-				BYTE nOpcode = 0;
-				if ( CEDPacket* pEDPacket = static_cast< CEDPacket* >( pPacket ) )
-				{
-					nOpcode = pEDPacket->m_nType;
-					// Record GUID for both SEARCHRESULT and FOUNDSOURCES responses
-					if ( nOpcode == ED2K_C2SG_SEARCHREQUEST || nOpcode == ED2K_C2SG_SEARCHREQUEST2 || nOpcode == ED2K_C2SG_SEARCHREQUEST3 )
-					{
-						EDClients.SetUDPSearchGUID( pHost->m_pAddress.s_addr, pHost->m_nPort + 4, ED2K_S2CG_SEARCHRESULT, m_pSearch->m_oGUID );
-					}
-					else if ( nOpcode == ED2K_C2SG_GETSOURCES || nOpcode == ED2K_C2SG_GETSOURCES2 )
-					{
-						EDClients.SetUDPSearchGUID( pHost->m_pAddress.s_addr, pHost->m_nPort + 4, ED2K_S2CG_FOUNDSOURCES, m_pSearch->m_oGUID );
-					}
-				}
+		m_pNodes.SetAt(pHost->m_pAddress.s_addr, tSecs);
+		ManagedSearchDebugLogNoteEd2k(g_managedSearchDebugLog);
+		ManagedSearchDebugFlush(GetTickCount());
 
-				return TRUE;
-			}
-		}
+		if (nOpcode == ED2K_C2SG_SEARCHREQUEST || nOpcode == ED2K_C2SG_SEARCHREQUEST2 || nOpcode == ED2K_C2SG_SEARCHREQUEST3)
+			EDClients.SetUDPSearchGUID(pHost->m_pAddress.s_addr, nPort, ED2K_S2CG_SEARCHRESULT, m_pSearch->m_oGUID);
+		else if (nOpcode == ED2K_C2SG_GETSOURCES || nOpcode == ED2K_C2SG_GETSOURCES2)
+			EDClients.SetUDPSearchGUID(pHost->m_pAddress.s_addr, nPort, ED2K_S2CG_FOUNDSOURCES, m_pSearch->m_oGUID);
+
+		return TRUE;
 	}
 
 	return FALSE;
