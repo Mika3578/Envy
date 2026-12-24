@@ -210,7 +210,12 @@ void CDiscoveryWnd::Update()
 		case CDiscoveryService::dsServerList:
 			if ( ! m_bShowServerList ) continue;
 			pItem = m_wndList.Add( pService );
-			pItem->Set( COL_TYPE, pService->m_nProtocolID == PROTOCOL_DC ? L"Hublist" : L"Server.met" );
+			if (pService->m_nProtocolID == PROTOCOL_DC)
+				pItem->Set(COL_TYPE, L"Hublist");
+			else if (pService->m_nProtocolID == PROTOCOL_KAD)
+				pItem->Set(COL_TYPE, L"Nodes.dat");
+			else
+				pItem->Set(COL_TYPE, L"Server.met");
 			pItem->SetImage( 4 );			// IDI_WEB_URL
 			break;
 		case CDiscoveryService::dsBlocked:
