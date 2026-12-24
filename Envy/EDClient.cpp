@@ -995,7 +995,7 @@ void CEDClient::SendUdpFirewallCheckRequest()
 void CEDClient::CancelUdpFirewallCheckClient()
 {
 	if (m_bUdpFwCheckClient && !m_bUdpFwCheckRequested)
-		Kademlia.CancelUdpFirewallCheckProbe(ntohl(m_pHost.sin_addr.s_addr));
+		Kademlia.CancelUdpFirewallCheckProbe(ntohl(m_pHost.sin_addr.s_addr), m_nUdpFwCheckRound);
 	m_bUdpFwCheckClient = FALSE;
 	m_nUdpFwCheckRound = 0;
 }

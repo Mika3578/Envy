@@ -199,7 +199,7 @@ public:
 		DWORD probeRound = 0;
 	};
 	bool TakePendingUdpFwDial(KadUdpFwDial& out);
-	void CancelUdpFirewallCheckProbe(DWORD ipHost);
+	void CancelUdpFirewallCheckProbe(DWORD ipHost, DWORD probeRound);
 	void OnUdpFirewallCheckClientClosed(DWORD ipHost, DWORD probeRound);
 	bool HasKadContactIp(DWORD ipHost);
 	// Advisory round id of the UDP firewall tester (bumped on kad start,
@@ -316,6 +316,7 @@ private:
 	void StartUdpFirewallNodeSearch(DWORD now);
 	void QueryNextUdpFirewallClient(DWORD now);
 	void ClearPendingUdpFwDials();
+	void DropStaleUdpFwDials();
 	bool IsUdpFirewallSearchTarget(const KadId& targetId, DWORD now) const;
 	void RememberUdpFirewallSearchTarget(const KadId& targetId, DWORD now);
 	void ExpireUdpFirewallSearchTargets(DWORD now);

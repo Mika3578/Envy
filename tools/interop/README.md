@@ -84,7 +84,7 @@ Examples:
 | `PASS` | Documented PASS criteria met (see `pass_criteria.py`) |
 | `FAIL` | Evidence present and wrong, or honesty-table regression |
 | `SKIP` | Gated (dry-run, missing binaries/tools, no evidence yet, external not opted in). **Not** “production missing”. |
-| `NOT_IMPLEMENTED` | Production behavior genuinely absent (Buddy, UDP firewall, …) |
+| `NOT_IMPLEMENTED` | Production behavior genuinely absent (Buddy, Kad callback, …) |
 
 A process being alive is a PASS only for explicit startup scenarios. Protocol
 scenarios require packet/log evidence.
@@ -154,7 +154,7 @@ Recalculated from production units (not opcode constants alone). The harness
 | Kad SEARCH_RES → ED2K | 0 | implemented (#251) | evidence hooks | unverified | `KadSearchResDelivery` |
 | Kad routing | 0 | implemented (#257) | evidence hooks | unverified | `KadRoutingTable` |
 | Kad TCP firewall | 0 | partial (#256) | evidence hooks | unverified | `KadFirewallCheck` |
-| Kad UDP firewall | 0 | not implemented | registered | n/a | |
+| Kad UDP firewall | 0 | implemented locally | registered only | unverified | `KadUdpFirewallTester.h` |
 | Buddy / FINDBUDDY | 0 | not implemented | registered | n/a | |
 | Kad callback | 0 | not implemented | registered | n/a | |
 | nodes.dat v1/v2/v3 | — | implemented (#254) | evidence hooks | local ≠ live | `KadNodesDat.h` |
@@ -168,7 +168,7 @@ verified. Do not change the advertised nibble from this harness.
 | --- | --- |
 | `phase1` | Deterministic + baseline live hooks |
 | `current` | phase1 + compression / LowID partial / Kad partial |
-| `deferred` | Buddy / REASK / UDP firewall / Kad callback (production absent) |
+| `deferred` | Buddy / REASK / Kad callback (production absent) |
 | `all` | Everything |
 
 ## Optional packet capture

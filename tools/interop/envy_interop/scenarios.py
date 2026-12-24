@@ -408,7 +408,17 @@ _add(
         phase="current",
     )
 )
-_add(_absent("kad_udp_firewall", "UDP firewall tester", capability_key="kad_udp_firewall"))
+_add(
+    _live(
+        "kad_udp_firewall",
+        "UDP firewall tester",
+        production=ProductionState.IMPLEMENTED,
+        harness=HarnessState.REGISTERED_ONLY,
+        capability_key="kad_udp_firewall",
+        phase="current",
+        external=True,
+    )
+)
 _add(_absent("kad_findbuddy", "FINDBUDDY", capability_key="buddy"))
 _add(_absent("kad_buddy_lifecycle", "Buddy lifecycle", capability_key="buddy"))
 _add(_absent("kad_callback", "Kad callback", capability_key="kad_callback"))
@@ -627,8 +637,10 @@ def handle_capability_honesty(ctx: RunContext, spec: ScenarioSpec) -> ScenarioRe
         return _fail(spec, "LowID PUBLICIP/CALLBACK baseline flags drifted", **observations)
     if not ENVY_IMPLEMENTED["kad_search_res_delivery"] or not ENVY_IMPLEMENTED["kad_search_source"]:
         return _fail(spec, "Kad SearchSource / SEARCH_RES flags drifted after #251/#261", **observations)
-    if ENVY_IMPLEMENTED["buddy"] or ENVY_IMPLEMENTED["kad_udp_firewall"] or ENVY_IMPLEMENTED["reaskcallbacktcp"]:
-        return _fail(spec, "Buddy/UDP-firewall/REASK unexpectedly marked implemented", **observations)
+    if not ENVY_IMPLEMENTED["kad_udp_firewall"]:
+        return _fail(spec, "Kad UDP firewall tester is no longer marked implemented", **observations)
+    if ENVY_IMPLEMENTED["buddy"] or ENVY_IMPLEMENTED["reaskcallbacktcp"]:
+        return _fail(spec, "Buddy/REASK unexpectedly marked implemented", **observations)
     return _pass(
         spec,
         "develop advertise/implement table recorded; compression_send=True; live evidence still #160",
@@ -1174,7 +1186,9 @@ HANDLERS: Dict[str, Handler] = {
 def _default_handler(ctx: RunContext, spec: ScenarioSpec) -> ScenarioResult:
     if spec.production == ProductionState.NOT_IMPLEMENTED:
         return _not_implemented(spec)
-    if spec.harness in {HarnessState.EVIDENCE_HOOKS, HarnessState.REGISTERED_ONLY}:
+    if spec.harness == HarnessState.REGISTERED_ONLY:
+        return _skip(spec, criteria_for(spec.id))
+    if spec.harness == HarnessState.EVIDENCE_HOOKS:
         return handle_live_observe(ctx, spec)
     return _not_implemented(spec, "no handler registered for automated scenario")
 

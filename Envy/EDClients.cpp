@@ -383,21 +383,21 @@ void CEDClients::OnRun()
 
 		if (KadIpv4IsRfc1918OrLinkLocal(oFwDial.ipHost) || Security.IsDenied(&pFwAddress))
 		{
-			Kademlia.CancelUdpFirewallCheckProbe(oFwDial.ipHost);
+			Kademlia.CancelUdpFirewallCheckProbe(oFwDial.ipHost, oFwDial.probeRound);
 			continue;
 		}
 
 		// eMule IsIPAlreadyKnown: an IP we already deal with would bias the test.
 		if (GetByIP(&pFwAddress) != NULL)
 		{
-			Kademlia.CancelUdpFirewallCheckProbe(oFwDial.ipHost);
+			Kademlia.CancelUdpFirewallCheckProbe(oFwDial.ipHost, oFwDial.probeRound);
 			continue;
 		}
 
 		CEDClient* pFwClient = Connect(pFwAddress.S_un.S_addr, oFwDial.tcpPort, NULL, 0, Hashes::Guid());
 		if (pFwClient == NULL || pFwClient->IsValid() || pFwClient->m_pDownloadTransfer || pFwClient->m_pUploadTransfer)
 		{
-			Kademlia.CancelUdpFirewallCheckProbe(oFwDial.ipHost);
+			Kademlia.CancelUdpFirewallCheckProbe(oFwDial.ipHost, oFwDial.probeRound);
 			continue;
 		}
 

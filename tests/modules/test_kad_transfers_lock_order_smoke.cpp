@@ -411,6 +411,27 @@ static bool test_production_kad_transfers_lock_path()
 	const std::string onTimer = region_between(kad, "void CKademlia::OnTimer", "BOOL CKademlia::OnPacket");
 	if (onTimer.empty() || !appears_before(onTimer, "oHold.Release()", "SendHelloRequest"))
 		return false;
+	// Snapshot the queue while holding Kad. Only the unlocked timer may
+	// take Transfers to restart the worker that consumes those dials.
+	if (!appears_before(onTimer, "m_pendingUdpFwDials.empty()", "oHold.Release()") ||
+	    !appears_before(onTimer, "oHold.Release()", "oLock.Unlock()") ||
+	    !appears_before(onTimer, "oLock.Unlock()", "&Transfers.m_pSection") ||
+	    !appears_before(onTimer, "&Transfers.m_pSection", "Transfers.StartThread()"))
+		return false;
+	// Ordering alone would also accept an unconditional or blocking start.
+	// Match the guarded block without depending on indentation or line endings.
+	std::string compact;
+	for (char ch : onTimer)
+	{
+		if (!std::isspace(static_cast<unsigned char>(ch)))
+			compact += ch;
+	}
+	if (compact.find("constbooludpFwDialsQueued=!m_pendingUdpFwDials.empty();") == std::string::npos ||
+	    compact.find("if(udpFwDialsQueued&&!KadSectionHeldByThisThread()&&Network.IsConnected()){"
+	                 "CSingleLockoTransfersLock(&Transfers.m_pSection,FALSE);"
+	                 "if(oTransfersLock.Lock(50))Transfers.StartThread();}") == std::string::npos ||
+	    compact.find("Transfers.StartThread()") != compact.rfind("Transfers.StartThread()"))
+		return false;
 	if (!appears_before(onTimer, "oLock.Unlock()", "SendHelloRequest"))
 		return false;
 

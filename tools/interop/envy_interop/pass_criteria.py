@@ -60,7 +60,12 @@ PASS_CRITERIA: Dict[str, str] = {
     "kad_search_res": "SEARCH_RES (0x3B) delivered into ED2K sources (not merely Kad process alive).",
     "kad_routing": "Routing-table maintenance evidence (contact insert/verify/evict logs or fixture).",
     "kad_tcp_firewall": "FIREWALLED_REQ/RES/ACK baseline evidence.",
-    "kad_udp_firewall": "Production not implemented — cannot PASS.",
+    "kad_udp_firewall": (
+        "Manual evidence required. After a port change with no downloads, verify fresh "
+        "contacts and FWCHECKUDPREQ (0xA7). A positive result requires "
+        "KADEMLIA2_FIREWALLUDP (0x62) from the requested peer with error code 0 "
+        "on the configured nonzero UDP port. No automated PASS."
+    ),
     "kad_findbuddy": "Production not implemented — cannot PASS.",
     "kad_buddy_lifecycle": "Production not implemented — cannot PASS.",
     "kad_callback": "Production not implemented — cannot PASS.",
