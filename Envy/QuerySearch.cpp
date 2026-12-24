@@ -523,18 +523,13 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 	}
 	else if ( ( ! m_sKeywords.IsEmpty() && ! m_sSearch.IsEmpty() ) || ! strWords.IsEmpty() )
 	{
-		// Select appropriate UDP opcode: 0x92 for search_tree only, 0x98 as fallback
-		// For TCP, always use 0x16
-		BYTE nSearchOpcode = bUDP ? ED2K_C2SG_SEARCHREQUEST : ED2K_C2S_SEARCHREQUEST;
-
-		// Use newer opcodes for UDP when appropriate (no tag set needed for simple searches)
-		if ( bUDP && ( m_pSchema == NULL || m_pSchema->m_sDonkeyType.IsEmpty() ) )
-		{
-			// Simple search with only search_tree - use OP_GLOBSEARCHREQ2 (0x92)
-			nSearchOpcode = ED2K_C2SG_SEARCHREQUEST2;
-		}
-
-		pPacket = CEDPacket::New( nSearchOpcode );
+		static_assert(Ed2kSearchTreeOpcode(false, 0) == ED2K_C2S_SEARCHREQUEST);
+		static_assert(Ed2kSearchTreeOpcode(true, 0) == ED2K_C2SG_SEARCHREQUEST);
+		static_assert(Ed2kSearchTreeOpcode(true, ED2K_SERVER_UDP_GETFILES) == ED2K_C2SG_SEARCHREQUEST2);
+		const BYTE nSearchOpcode = Ed2kSearchTreeOpcode(bUDP != FALSE, nServerFlags);
+		pPacket = CEDPacket::New(nSearchOpcode);
+		if (!pPacket)
+			return nullptr;
 
 #ifdef _DEBUG
 		// Log which ED2K search opcode is being used

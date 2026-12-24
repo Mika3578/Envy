@@ -234,8 +234,23 @@ static bool test_long_implicit_and_encodes()
 	return encode_expr(query.c_str(), got) && !got.empty();
 }
 
+static bool test_search_tree_envelope_uses_server_capabilities()
+{
+	// eMule server.h and aMule Client2Server/UDP.h. UTF-8, GetSources,
+	// large files and unknown flags alone do not enable extended search.
+	for (const auto flags : { 0u, 1u, 0x10u, 0x20u, 0x100u, 0x80000000u })
+	{
+		if (Ed2kSearchTreeOpcode(true, flags) != 0x98 ||
+		    Ed2kSearchTreeOpcode(true, flags | 2u) != 0x92 ||
+		    Ed2kSearchTreeOpcode(false, flags | 2u) != 0x16)
+			return false;
+	}
+	return true;
+}
+
 void register_ed2k_search_expr_smoke_tests(TestSuite& suite)
 {
+	suite.add_test("ed2k_search_server_capabilities", test_search_tree_envelope_uses_server_capabilities);
 	suite.add_test("ed2k_search_single_term", test_single_term_matches_legacy_string_node);
 	suite.add_test("ed2k_search_quoted_phrase", test_quoted_phrase_is_one_term);
 	suite.add_test("ed2k_search_implicit_and", test_implicit_and);

@@ -28,6 +28,16 @@ constexpr size_t ED2K_SEARCH_EXPR_MAX_TERM = 250;
 constexpr size_t ED2K_SEARCH_EXPR_MAX_NODES = 64;
 constexpr int ED2K_SEARCH_EXPR_MAX_DEPTH = 16;
 
+// A file-type constraint is part of the tree and does not change its
+// envelope. OP_GLOBSEARCHREQ3 needs a separate capability tag set.
+constexpr uint8_t Ed2kSearchTreeOpcode(bool udp, uint32_t serverFlags) noexcept
+{
+	if (!udp)
+		return 0x16;
+	constexpr uint32_t extendedGetFiles = 0x00000002;
+	return (serverFlags & extendedGetFiles) != 0 ? 0x92 : 0x98;
+}
+
 enum class Ed2kSearchNodeKind : uint8_t
 {
 	Term = 0,
