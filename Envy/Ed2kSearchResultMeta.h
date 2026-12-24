@@ -31,6 +31,61 @@ inline bool Ed2kSearchAcceptUint32(unsigned nType, std::uint64_t nValue, std::ui
 	return true;
 }
 
+// A native UINT64 FILESIZE is complete, even when its value fits in
+// 32 bits. Only a narrow FILESIZE can be paired with FILESIZE_HI.
+// Tag order must not affect the result. Zero denotes an unknown size.
+class Ed2kSearchFileSize
+{
+public:
+	void SetSize(unsigned type, std::uint64_t value, bool wide) noexcept
+	{
+		if (type != kEd2kSearchTagInt)
+			return;
+		if ((!wide && value > UINT32_MAX) || (m_hasSize && (value != m_size || wide != m_wide)))
+			m_conflict = true;
+		m_size = value;
+		m_wide = wide;
+		m_hasSize = true;
+	}
+
+	void SetHigh(unsigned type, std::uint64_t value, bool wide) noexcept
+	{
+		if (type != kEd2kSearchTagInt)
+			return;
+		if (wide || value > UINT32_MAX || (m_hasHigh && value != m_high))
+			m_badHigh = true;
+		m_high = value;
+		m_hasHigh = true;
+	}
+
+	std::uint64_t Value() const noexcept
+	{
+		if (!m_hasSize || m_conflict || (!m_wide && m_badHigh))
+			return 0;
+		const auto size = m_wide ? m_size : (m_high << 32) | m_size;
+		return size == UINT64_MAX ? 0 : size;
+	}
+
+private:
+	std::uint64_t m_size = 0;
+	std::uint64_t m_high = 0;
+	bool m_hasSize = false;
+	bool m_hasHigh = false;
+	bool m_wide = false;
+	bool m_conflict = false;
+	bool m_badHigh = false;
+};
+
+// Keep the legacy partial warning in its 32-bit cache field. Narrowing
+// before scaling loses the warning at exact multiples of 4 GiB.
+inline std::uint32_t Ed2kSearchPartialWarning(std::uint64_t size) noexcept
+{
+	const auto partial = size >> 2;
+	if (size && !partial)
+		return 1;
+	return partial > UINT32_MAX ? UINT32_MAX : static_cast<std::uint32_t>(partial);
+}
+
 inline bool Ed2kSearchAcceptCompleteSources(unsigned nType, std::uint64_t nValue, std::uint32_t* pnOut)
 {
 	// Zero is a known count, not "unknown".

@@ -164,8 +164,66 @@ static bool test_serialize_uses_version_2_only()
 	       content.find("nVersion >= 2") == std::string::npos;
 }
 
+static bool test_native_file_size_keeps_all_bits()
+{
+	for (const auto value : { 0xffffffffull, 0x100000000ull, 0x100000007ull, 0x123456789abull })
+	{
+		Ed2kSearchFileSize size;
+		size.SetHigh(kEd2kSearchTagInt, 7, false);
+		size.SetSize(kEd2kSearchTagInt, value, true);
+		if (size.Value() != value)
+			return false;
+	}
+	return true;
+}
+
+static bool test_split_file_size_in_either_order()
+{
+	Ed2kSearchFileSize size;
+	size.SetHigh(kEd2kSearchTagInt, 1, false);
+	if (size.Value() != 0)
+		return false;
+	size.SetSize(kEd2kSearchTagInt, 0, false);
+	if (size.Value() != 0x100000000ull)
+		return false;
+	Ed2kSearchFileSize other;
+	other.SetSize(kEd2kSearchTagInt, 7, false);
+	other.SetHigh(kEd2kSearchTagInt, 1, false);
+	other.SetHigh(kEd2kSearchTagInt, 1, false);
+	return other.Value() == 0x100000007ull;
+}
+
+static bool test_invalid_and_conflicting_size_tags()
+{
+	Ed2kSearchFileSize size;
+	size.SetSize(kEd2kSearchTagString, 42, false);
+	if (size.Value() != 0)
+		return false;
+	size.SetSize(kEd2kSearchTagInt, 42, false);
+	size.SetSize(kEd2kSearchTagInt, 43, false);
+	if (size.Value() != 0)
+		return false;
+	Ed2kSearchFileSize overflow;
+	overflow.SetSize(kEd2kSearchTagInt, 42, false);
+	overflow.SetHigh(kEd2kSearchTagInt, 0x100000000ull, true);
+	Ed2kSearchFileSize unknown;
+	unknown.SetSize(kEd2kSearchTagInt, UINT64_MAX, true);
+	return overflow.Value() == 0 && unknown.Value() == 0;
+}
+
+static bool test_partial_warning_scales_before_narrowing()
+{
+	return Ed2kSearchPartialWarning(0) == 0 && Ed2kSearchPartialWarning(1) == 1 &&
+	       Ed2kSearchPartialWarning(0x100000000ull) == 0x40000000u &&
+	       Ed2kSearchPartialWarning(0x400000000ull) == UINT32_MAX;
+}
+
 void register_ed2k_search_result_meta_tests(TestSuite& suite)
 {
+	suite.add_test("ed2k_meta_native_size", test_native_file_size_keeps_all_bits);
+	suite.add_test("ed2k_meta_split_size", test_split_file_size_in_either_order);
+	suite.add_test("ed2k_meta_invalid_size", test_invalid_and_conflicting_size_tags);
+	suite.add_test("ed2k_meta_large_partial_warning", test_partial_warning_scales_before_narrowing);
 	suite.add_test("ed2k_meta_complete_unknown", test_complete_sources_unknown_when_missing_or_wrong_type);
 	suite.add_test("ed2k_meta_complete_zero_known", test_complete_sources_zero_is_known);
 	suite.add_test("ed2k_meta_complete_exact", test_complete_sources_keeps_exact_count);

@@ -1621,7 +1621,7 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 
 	DWORD nTags = pPacket->ReadLongLE();
 
-	ULARGE_INTEGER nSize = {};
+	Ed2kSearchFileSize sizeTags;
 
 	// Client version information (if available in packet - typically not in server search results)
 	DWORD nSoftwareVersion = 0;
@@ -1633,6 +1633,8 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 		if ( pPacket->GetRemaining() < 1 )
 			AfxThrowUserException();
 
+		// CEDTag normalizes all integer widths after reading the tag.
+		const bool wideTag = (pPacket->PeekByte() & 0x7f) == ED2K_TAG_UINT64;
 		CEDTag pTag;
 		if ( ! pTag.Read( pPacket, bUnicode ) )
 			AfxThrowUserException();
@@ -1643,12 +1645,10 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 			m_sName = pTag.m_sValue;
 			break;
 		case ED2K_FT_FILESIZE:
-			// FILESIZE tag contains the low 32 bits of the file size
-			nSize.LowPart = (DWORD)pTag.m_nValue;
+			sizeTags.SetSize(pTag.m_nType, pTag.m_nValue, wideTag);
 			break;
 		case ED2K_FT_FILESIZE_HI:
-			// FILESIZE_HI tag contains the high 32 bits of the file size
-			nSize.HighPart = (DWORD)pTag.m_nValue;
+			sizeTags.SetHigh(pTag.m_nType, pTag.m_nValue, wideTag);
 			break;
 		case ED2K_FT_SOURCES:
 			m_nHitSources = (DWORD)pTag.m_nValue;
@@ -1831,10 +1831,11 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 		}
 	}
 
-	if ( nSize.QuadPart )
+	const auto fileSize = sizeTags.Value();
+	if (fileSize)
 	{
 		m_bSize = TRUE;
-		m_nSize = nSize.QuadPart;
+		m_nSize = fileSize;
 	}
 	else
 	{
@@ -1847,7 +1848,7 @@ void CQueryHit::ReadEDPacket(CEDPacket* pPacket, const SOCKADDR_IN* pServer, BOO
 	// zero is distinct from a missing tag and still raises the partial warning.
 	if (Ed2kSearchWarnNoCompleteSources(m_bCompleteSourcesKnown != FALSE,
 	                                    m_nCompleteSources, m_bSize != FALSE))
-		m_nPartial = (DWORD)m_nSize >> 2;
+		m_nPartial = Ed2kSearchPartialWarning(m_nSize);
 
 	// Verify and set metadata
 
