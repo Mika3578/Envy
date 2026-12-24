@@ -232,6 +232,7 @@
     <ClCompile Include="test_kad_nodes_dat.cpp" />
     <ClCompile Include="test_kad_bootstrap_cold_start_smoke.cpp" />
     <ClCompile Include="test_transfer_settings_limits_smoke.cpp" />
+    <ClCompile Include="test_ed2k_search_expr_smoke.cpp" />
     <ClCompile Include="test_kad_search_res_delivery_smoke.cpp" />
     <ClCompile Include="test_kad_search_source_request_smoke.cpp" />
     <ClCompile Include="test_kad_firewall_check_smoke.cpp" />

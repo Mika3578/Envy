@@ -1344,6 +1344,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="EDPacket.h" />
     <ClInclude Include="EDSourcePacketValidate.h" />
     <ClInclude Include="PacketLengthValidate.h" />
+    <ClInclude Include="Ed2kSearchExpr.h" />
     <ClInclude Include="KadSearchResDelivery.h" />
     <ClInclude Include="KadLockOrder.h" />
     <ClInclude Include="KadPublishWire.h" />

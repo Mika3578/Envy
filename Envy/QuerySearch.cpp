@@ -22,6 +22,7 @@
 #include <string>
 #include "Envy.h"
 #include "QuerySearch.h"
+#include "Ed2kSearchExpr.h"
 #include "Network.h"
 #include "Datagrams.h"
 #include "G1Packet.h"
@@ -522,18 +523,13 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 	}
 	else if ( ( ! m_sKeywords.IsEmpty() && ! m_sSearch.IsEmpty() ) || ! strWords.IsEmpty() )
 	{
-		// Select appropriate UDP opcode: 0x92 for search_tree only, 0x98 as fallback
-		// For TCP, always use 0x16
-		BYTE nSearchOpcode = bUDP ? ED2K_C2SG_SEARCHREQUEST : ED2K_C2S_SEARCHREQUEST;
-
-		// Use newer opcodes for UDP when appropriate (no tag set needed for simple searches)
-		if ( bUDP && ( m_pSchema == NULL || m_pSchema->m_sDonkeyType.IsEmpty() ) )
-		{
-			// Simple search with only search_tree - use OP_GLOBSEARCHREQ2 (0x92)
-			nSearchOpcode = ED2K_C2SG_SEARCHREQUEST2;
-		}
-
-		pPacket = CEDPacket::New( nSearchOpcode );
+		static_assert(Ed2kSearchTreeOpcode(false, 0) == ED2K_C2S_SEARCHREQUEST);
+		static_assert(Ed2kSearchTreeOpcode(true, 0) == ED2K_C2SG_SEARCHREQUEST);
+		static_assert(Ed2kSearchTreeOpcode(true, ED2K_SERVER_UDP_GETFILES) == ED2K_C2SG_SEARCHREQUEST2);
+		const BYTE nSearchOpcode = Ed2kSearchTreeOpcode(bUDP != FALSE, nServerFlags);
+		pPacket = CEDPacket::New(nSearchOpcode);
+		if (!pPacket)
+			return nullptr;
 
 #ifdef _DEBUG
 		// Log which ED2K search opcode is being used
@@ -560,40 +556,59 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 		theApp.Message( MSG_DEBUG, strDebugMsg );
 #endif // _DEBUG
 
-		if ( m_nMinSize > 0 || m_nMaxSize < 0xFFFFFFFF )
+		static_assert(ED2K_FT_FILESIZE == 2);
+		if (!Ed2kWriteSizePrefix(*pPacket, m_nMinSize, m_nMaxSize, bLargeFiles != FALSE))
 		{
-			// Add size limits to search (if available)
-			pPacket->WriteByte( 0 );		// Boolean AND (min/max) / (name/type)
-			pPacket->WriteByte( 0 );
-
-			pPacket->WriteByte( 0 );		// Boolean AND (Min/Max)
-			pPacket->WriteByte( 0 );
-
-			// Size limit (min)
-			pPacket->WriteByte( 3 );
-			pPacket->WriteLongLE( (DWORD)m_nMinSize );
-			pPacket->WriteByte( 1 );
-			pPacket->WriteShortLE( 1 );
-			pPacket->WriteByte( ED2K_FT_FILESIZE );
-
-			// Size limit (max)
-			pPacket->WriteByte( 3 );
-			pPacket->WriteLongLE( (DWORD)min( m_nMaxSize, (QWORD)0xFFFFFFFF ) );
-			pPacket->WriteByte( 2 );
-			pPacket->WriteShortLE( 1 );
-			pPacket->WriteByte( ED2K_FT_FILESIZE );
+			pPacket->Release();
+			return nullptr;
 		}
 
+		struct Ed2kPacketSearchWriter
+		{
+			CEDPacket* packet;
+			BOOL utf8;
+
+			void WriteByte(uint8_t value)
+			{
+				packet->WriteByte(value);
+			}
+
+			void WriteTerm(const std::string& term)
+			{
+				packet->WriteByte(1);
+				const CString text = UTF8Decode(term.c_str(), static_cast<int>(term.size()));
+				packet->WriteEDString(text, utf8);
+			}
+		};
+
+		const bool bSimilar = (m_oSimilarED2K) && (!bUDP) && (nServerFlags & ED2K_SERVER_TCP_RELATEDSEARCH);
+		Ed2kSearchExpr nameExpr;
+		if (!bSimilar)
+		{
+			const CString sName = !m_sSearch.IsEmpty() ? m_sSearch : strWords;
+			const CStringA sUtf8 = UTF8Encode(sName);
+			if (!Ed2kParseSearchExpr(sUtf8.GetString(), static_cast<size_t>(sUtf8.GetLength()), nameExpr))
+			{
+				// Malformed Boolean text must not be sent as a different query.
+				pPacket->Release();
+				return NULL;
+			}
+		}
+
+		Ed2kPacketSearchWriter nameWriter{ pPacket, bUTF8 };
 		if ( m_pSchema == NULL || m_pSchema->m_sDonkeyType.IsEmpty() )
 		{
 			// ed2k search without file type
-			// Name / Key Words
-			pPacket->WriteByte( 1 );
-			// Check if this is a "search for similar files"
-			if ( ( m_oSimilarED2K ) && ( ! bUDP ) && ( nServerFlags & ED2K_SERVER_TCP_RELATEDSEARCH ) )
+			if (bSimilar)
+			{
+				pPacket->WriteByte(1);
 				pPacket->WriteEDString( L"related::" + m_oSimilarED2K.toString(), bUTF8 );
-			else	// Regular search
-				pPacket->WriteEDString( ! m_sSearch.IsEmpty() ? m_sSearch : strWords, bUTF8 );
+			}
+			else if (!Ed2kWriteSearchExpr(nameExpr, nameWriter))
+			{
+				pPacket->Release();
+				return NULL;
+			}
 		}
 		else
 		{
@@ -601,9 +616,16 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 			pPacket->WriteByte( 0 );		// Boolean AND (name/type)
 			pPacket->WriteByte( 0 );
 
-			// Name / Key Words
-			pPacket->WriteByte( 1 );
-			pPacket->WriteEDString( ! m_sSearch.IsEmpty() ? m_sSearch : strWords, bUTF8 );
+			if (bSimilar)
+			{
+				pPacket->WriteByte(1);
+				pPacket->WriteEDString(L"related::" + m_oSimilarED2K.toString(), bUTF8);
+			}
+			else if (!Ed2kWriteSearchExpr(nameExpr, nameWriter))
+			{
+				pPacket->Release();
+				return NULL;
+			}
 
 			// Metadata (file type)
 			pPacket->WriteByte( 2 );
