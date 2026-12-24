@@ -45,8 +45,8 @@ Avoid “complete” / “fully compatible” unless live interop evidence exist
 | Torznab client | not implemented | Prowlarr, Jackett | planned |
 | BitTorrent v1 | implemented | BEPs, aria2-next, libtorrent | preserve / extend |
 | BitTorrent v2 | partial | BEP 52, aria2-next | implemented |
-| Gnutella (G1) | implemented | Envy / Shareaza lineage | preserve |
-| Gnutella2 (G2) | implemented | Envy / Shareaza lineage | preserve |
+| Gnutella (G1) | implemented / largely unverified live (see capability matrix) | gtk-gnutella; Envy / Shareaza lineage | preserve |
+| Gnutella2 (G2) | implemented / largely unverified live (see capability matrix) | Shareaza lineage; Envy | preserve |
 | Direct Connect (NMDC) | implemented (hub chat + file-list browse wired; live hub interop unverified) | NMDC, Shareaza, DC++ | preserve |
 | Direct Connect (ADC/ADCS) | not implemented | ADC / ADC-EXT, EiskaltDC++ | planned (separate layer) |
 | uTP (BEP 29) | not implemented | BEP 29, aria2-next | planned |
