@@ -249,6 +249,9 @@
     <ClCompile Include="EDClient.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Ed2kAichHash.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="EDClients.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -2064,6 +2067,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Ed2kHashsetPolicy.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Ed2kAichHash.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="DcHublistSources.h">

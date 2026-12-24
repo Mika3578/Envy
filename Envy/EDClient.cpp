@@ -27,6 +27,7 @@
 #include "PacketLengthValidate.h"
 #include "SecureIdentPolicy.h"
 #include "Ed2kHelloCapabilities.h"
+#include "Ed2kAichHash.h"
 #include "Ed2kLowIdCallback.h"
 #include "Ed2kMuleInfoWire.h"
 #include "EDNeighbour.h"
@@ -418,7 +419,7 @@ CEDClient::CEDClient()
     , m_nSoftwareVersion(0ul)
 
     // Client capabilities
-    , m_bEmAICH(TRUE) // Supported
+    , m_bEmAICH(FALSE) // Set from the peer Hello AICH nibble
     , m_bEmUnicode(FALSE)
     , m_bEmUDPVersion(FALSE)
     , m_bEmDeflate(FALSE)
@@ -1406,6 +1407,15 @@ BOOL CEDClient::OnPacket(CEDPacket* pPacket)
 			Kademlia.OnFirewallCheckUdpRequest(pPacket->GetCurrent(), pPacket->GetRemaining(), &m_pHost,
 			                                   m_pDownloadTransfer != NULL || m_pUploadTransfer != NULL || m_bOpenChat != FALSE);
 			return TRUE;
+
+		case ED2K_C2C_AICHFILEHASHREQ:
+			return OnAichFileHashRequest(pPacket);
+		case ED2K_C2C_AICHFILEHASHANS:
+			return OnAichFileHashAnswer(pPacket);
+		case ED2K_C2C_AICHREQUEST:
+			return OnAichRequest(pPacket);
+		case ED2K_C2C_AICHANSWER:
+			return OnAichAnswer(pPacket);
 		}
 	}
 
@@ -3687,6 +3697,150 @@ BOOL CEDClient::OnUdpQueueFull(CEDPacket* /*pPacket*/)
 		pSource->m_tAttempt = GetTickCount() + Settings.eDonkey.ReAskTime * 1000;
 	m_pDownloadTransfer->Close( TRI_UNKNOWN );
 
+	return TRUE;
+}
+
+//////////////////////////////////////////////////////////////////////
+// CEDClient AICH master-hash and recovery packets.
+// Hello still advertises AICH 0 until trust voting and recovery application exist.
+
+BOOL CEDClient::OnAichFileHashRequest(CEDPacket* pPacket)
+{
+	if (pPacket->GetRemaining() != kEd2kAichFileHashReqBytes)
+		return TRUE;
+
+	Hashes::Ed2kHash oHash;
+	pPacket->Read(oHash);
+
+	CString strPath;
+	QWORD nSize = 0;
+	{
+		CSingleLock pLock(&Library.m_pSection, FALSE);
+		if (!SafeLock(pLock))
+			return TRUE;
+		if (CLibraryFile* pFile = LibraryMaps.LookupFileByED2K(oHash, TRUE, TRUE))
+		{
+			strPath = pFile->GetPath();
+			nSize = pFile->GetSize();
+		}
+	}
+	if (strPath.IsEmpty() || nSize == SIZE_UNKNOWN || nSize > kEd2kAichMaxOnDemandBytes)
+		return TRUE;
+
+	Ed2kAichDigest master;
+	if (!Ed2kAichHashFile(strPath, nSize, master, NULL))
+		return TRUE;
+
+	CEDPacket* pReply = CEDPacket::New(ED2K_C2C_AICHFILEHASHANS, ED2K_PROTOCOL_EMULE);
+	pReply->Write(oHash);
+	pReply->Write(master.bytes, kEd2kAichHashBytes);
+	Send(pReply);
+	return TRUE;
+}
+
+BOOL CEDClient::OnAichFileHashAnswer(CEDPacket* pPacket)
+{
+	if (pPacket->GetRemaining() != kEd2kAichFileHashAnsBytes)
+		return TRUE;
+
+	Hashes::Ed2kHash oHash;
+	BYTE pMaster[kEd2kAichHashBytes];
+	pPacket->Read(oHash);
+	pPacket->Read(pMaster, kEd2kAichHashBytes);
+
+	// A remote master hash is untrusted until independent sources agree.
+	// Do not mark the download verified from this packet alone.
+	if (Downloads.FindByED2K(oHash) == NULL)
+		return TRUE;
+	return TRUE;
+}
+
+BOOL CEDClient::OnAichRequest(CEDPacket* pPacket)
+{
+	if (pPacket->GetRemaining() != kEd2kAichRequestBytes)
+		return TRUE;
+
+	Hashes::Ed2kHash oHash;
+	pPacket->Read(oHash);
+	const WORD nPart = pPacket->ReadShortLE();
+	Ed2kAichDigest requested;
+	pPacket->Read(requested.bytes, kEd2kAichHashBytes);
+
+	CString strPath;
+	QWORD nSize = 0;
+	{
+		CSingleLock pLock(&Library.m_pSection, FALSE);
+		if (!SafeLock(pLock))
+			return TRUE;
+		if (CLibraryFile* pFile = LibraryMaps.LookupFileByED2K(oHash, TRUE, TRUE))
+		{
+			strPath = pFile->GetPath();
+			nSize = pFile->GetSize();
+		}
+	}
+
+	auto sendFail = [&]()
+	{
+		CEDPacket* pFail = CEDPacket::New(ED2K_C2C_AICHANSWER, ED2K_PROTOCOL_EMULE);
+		pFail->Write(oHash);
+		Send(pFail);
+	};
+
+	if (strPath.IsEmpty() || nSize == SIZE_UNKNOWN || nSize > kEd2kAichMaxOnDemandBytes)
+	{
+		sendFail();
+		return TRUE;
+	}
+
+	Ed2kAichDigest master;
+	std::vector<Ed2kAichDigest> leaves;
+	if (!Ed2kAichHashFile(strPath, nSize, master, &leaves) || !Ed2kAichDigestEqual(master, requested))
+	{
+		sendFail();
+		return TRUE;
+	}
+
+	std::vector<Ed2kAichRecoveryHash> recovery;
+	std::vector<std::uint8_t> encoded;
+	if (!Ed2kAichCreatePartRecoveryFromLeaves(leaves.empty() ? NULL : leaves.data(),
+	                                          static_cast<std::uint32_t>(leaves.size()), nSize, nPart, recovery) ||
+	    !Ed2kAichEncodeRecovery(recovery, Ed2kAichUse32BitIdent(nSize), encoded))
+	{
+		sendFail();
+		return TRUE;
+	}
+
+	CEDPacket* pReply = CEDPacket::New(ED2K_C2C_AICHANSWER, ED2K_PROTOCOL_EMULE);
+	pReply->Write(oHash);
+	pReply->WriteShortLE(nPart);
+	pReply->Write(master.bytes, kEd2kAichHashBytes);
+	pReply->Write(encoded.data(), static_cast<DWORD>(encoded.size()));
+	Send(pReply);
+	return TRUE;
+}
+
+BOOL CEDClient::OnAichAnswer(CEDPacket* pPacket)
+{
+	const DWORD nRemain = pPacket->GetRemaining();
+	if (nRemain == kEd2kAichAnswerFailBytes)
+		return TRUE;
+	if (nRemain < kEd2kAichAnswerMinOkBytes)
+		return TRUE;
+
+	Hashes::Ed2kHash oHash;
+	pPacket->Read(oHash);
+	pPacket->ReadShortLE();
+	BYTE pMaster[kEd2kAichHashBytes];
+	pPacket->Read(pMaster, kEd2kAichHashBytes);
+
+	std::vector<BYTE> recovery(pPacket->GetRemaining());
+	if (!recovery.empty())
+		pPacket->Read(recovery.data(), static_cast<int>(recovery.size()));
+
+	std::vector<Ed2kAichRecoveryHash> parsed;
+	// Recovery is parsed for bounds only. Applying it requires a trusted master
+	// hash, which this slice does not establish.
+	Ed2kAichParseRecovery(recovery.empty() ? NULL : recovery.data(), recovery.size(), parsed);
 	return TRUE;
 }
 

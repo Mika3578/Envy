@@ -17,8 +17,8 @@
 #include "SecureIdentPolicy.h"
 
 // AICH FeatureVersions nibble (bits 29-31 of MiscOptions1 / CT_FEATUREVERSIONS).
-// Local AICH hashing may exist (CAICHManager), but C2C AICH request/answer
-// handlers are not implemented. Advertise 0 until wire recovery works.
+// C2C AICH handlers can answer a master-hash request, but Hello stays 0 until
+// master-hash trust and recovery application are implemented end to end.
 inline BYTE Ed2kAichAdvertisedVersion()
 {
 	return 0;
