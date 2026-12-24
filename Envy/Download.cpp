@@ -37,6 +37,7 @@
 #include "Transfers.h"
 #include "Uploads.h"
 #include "XML.h"
+#include "EDPartMergePolicy.h"
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -51,24 +52,28 @@ static char THIS_FILE[] = __FILE__;
 // CDownload construction
 
 CDownload::CDownload()
-	: m_nSerID		( Downloads.GetFreeSID() )
-	, m_bExpanded	( Settings.Downloads.AutoExpand )
-	, m_bSelected	( FALSE )
-	, m_tCompleted	( 0 )
-	, m_nRunCookie	( 0 )
-	, m_nGroupCookie( 0 )
+    : m_nSerID(Downloads.GetFreeSID())
+    , m_bExpanded(Settings.Downloads.AutoExpand)
+    , m_bSelected(FALSE)
+    , m_tCompleted(0)
+    , m_nRunCookie(0)
+    , m_nGroupCookie(0)
 
-	, m_bTempPaused	( FALSE )
-	, m_bPaused		( FALSE )
-	, m_bBoosted	( FALSE )
-	, m_bClearing	( FALSE )
-	, m_bDownloading( false )
-	, m_bComplete	( false )
-	, m_bStableName	( false )
-	, m_bShared		( Settings.Uploads.SharePartials )
-	, m_tSaved		( 0 )
-	, m_tBegan		( 0 )
-	, m_pTask		( this )
+    , m_bTempPaused(FALSE)
+    , m_bPaused(FALSE)
+    , m_bBoosted(FALSE)
+    , m_bClearing(FALSE)
+    , m_bDownloading(false)
+    , m_bComplete(false)
+    , m_bStableName(false)
+    , m_bShared(Settings.Uploads.SharePartials)
+    , m_tSaved(0)
+    , m_tBegan(0)
+    , m_bImportMergeRestorePending(false)
+    , m_bImportWasPausedBefore(false)
+    , m_bImportCreatedNew(false)
+    , m_bLastMergeSucceeded(false)
+    , m_pTask(this)
 {
 }
 
@@ -114,6 +119,16 @@ dtask CDownload::GetTaskType() const
 	return m_pTask.GetTaskType();
 }
 
+void CDownload::SetLastMergeSucceeded(bool bSucceeded)
+{
+	m_bLastMergeSucceeded = bSucceeded;
+}
+
+bool CDownload::LastMergeSucceeded() const
+{
+	return m_bLastMergeSucceeded;
+}
+
 void CDownload::AbortTask()
 {
 	m_pTask.Abort();
@@ -150,6 +165,10 @@ void CDownload::MergeFile(LPCTSTR szPath, BOOL bValidation, const Fragments::Lis
 
 void CDownload::Pause(BOOL bRealPause)
 {
+	// Cancel restore even when Pause() no-ops: new imports already use a real
+	// Pause(), so PauseAll/disk halt would otherwise leave restore armed.
+	m_bImportMergeRestorePending = false;
+
 	if ( m_bPaused || ( m_bComplete && ! IsSeeding() ) || ( ! bRealPause && IsSeeding() ) )
 		return;
 
@@ -170,6 +189,9 @@ void CDownload::Pause(BOOL bRealPause)
 
 void CDownload::Resume()
 {
+	// User resume during the merge takes ownership of pause state.
+	m_bImportMergeRestorePending = false;
+
 	if ( IsCompleted() && ! IsSeeding() )
 		return;
 
@@ -212,6 +234,30 @@ void CDownload::Resume()
 	//}
 
 	SetModified();
+}
+
+void CDownload::ArmImportMergePauseRestore(bool bWasPausedBeforeImport, bool bCreatedNew)
+{
+	m_bImportMergeRestorePending = true;
+	m_bImportWasPausedBefore = bWasPausedBeforeImport;
+	m_bImportCreatedNew = bCreatedNew;
+}
+
+void CDownload::FinishImportMergePauseRestore()
+{
+	if (!m_bImportMergeRestorePending)
+		return;
+
+	// Keep the importer-owned pause while RunMergeFile is still writing.
+	if (GetTaskType() == dtaskMergeFile)
+		return;
+
+	m_bImportMergeRestorePending = false;
+
+	if (EDPartShouldResumeAfterMerge(m_bImportWasPausedBefore,
+	                                 IsPaused(true),
+	                                 m_bImportCreatedNew))
+		Resume();
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -476,6 +522,10 @@ CString CDownload::GetDownloadSources() const
 
 void CDownload::OnRun()
 {
+	// Importer cancel can return while MergeFile is still running. Restore
+	// any importer-owned pause on the next transfers tick after the task ends.
+	FinishImportMergePauseRestore();
+
 	// Set the currently downloading state
 	// (Used to optimize display in Ctrl/Wnd functions)
 	m_bDownloading = false;

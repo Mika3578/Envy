@@ -620,10 +620,16 @@ bool CDownloadWithTiger::RunMergeFile(LPCTSTR szFilename, BOOL bMergeValidation,
 			DWORD dwReaded = 0;
 			if (SUCCEEDED(oSource.Read(pBuf, dwToRead, dwReaded)) && dwReaded)
 			{
-				// A failed write must stop the merge; advancing past it would
-				// leave provisional holes while the task still reports success.
+				// A failed write must stop the merge when the destination still
+				// needs this range. If a peer filled the hole concurrently,
+				// CFragmentedFile::Write returns false for a non-empty match --
+				// skip and keep merging remaining complementary bytes.
 				if (!SubmitData(qwOffset, pBuf, (QWORD)dwReaded))
-					return false;
+				{
+					const Fragments::Fragment oTried(qwOffset, qwOffset + (QWORD)dwReaded);
+					if (GetEmptyFragmentList().overlapping_sum(oTried) != 0)
+						return false;
+				}
 
 				qwOffset += (QWORD)dwReaded;
 				qwLength -= (QWORD)dwReaded;
