@@ -120,16 +120,31 @@ BOOL CUploadTransferED2K::Request(const Hashes::Ed2kHash& oED2K)
 		}
 	}
 
-	if ( UploadQueues.GetPosition( this, FALSE ) < 0 && ! UploadQueues.Enqueue( this ) )
+	// A transient lock timeout must not enqueue a client that may already be
+	// queued: Enqueue dequeues first and would reset its position. A seated
+	// client keeps its place; a never-queued request fails closed.
+	QueuePositionState nQueueState = qpsNoQueue;
+	const int nQueuePosition = UploadQueues.GetPosition(this, FALSE, &nQueueState);
+	if (nQueuePosition < 0)
 	{
-		theApp.Message( MSG_ERROR, IDS_UPLOAD_BUSY_QUEUE, (LPCTSTR)m_sName, (LPCTSTR)m_sAddress, L"ED2K" );
+		if (QueuePositionKeepsSeatOnContention(nQueueState, m_pQueue != NULL))
+		{
+			// Seated client: skip Enqueue so the live seat is not reset.
+		}
+		else if (!QueuePositionAllowsEnqueue(nQueueState) ||
+		         !UploadQueues.Enqueue(this))
+		{
+			// Busy or shutdown without a seat must fail closed. Parking an
+			// unadmitted transfer as queued skips capacity checks.
+			theApp.Message(MSG_ERROR, IDS_UPLOAD_BUSY_QUEUE, (LPCTSTR)m_sName, (LPCTSTR)m_sAddress, L"ED2K");
 
-		CEDPacket* pReply = CEDPacket::New( ED2K_C2C_FILENOTFOUND );
-		pReply->Write( oED2K );
-		Send( pReply );
+			CEDPacket* pReply = CEDPacket::New(ED2K_C2C_FILENOTFOUND);
+			pReply->Write(oED2K);
+			Send(pReply);
 
-		Close();
-		return FALSE;
+			Close();
+			return FALSE;
+		}
 	}
 
 	AllocateBaseFile();
@@ -278,13 +293,25 @@ void CUploadTransferED2K::OnDropped()
 //////////////////////////////////////////////////////////////////////
 // CUploadTransferED2K queue drop hook
 
+// Virtual queue-drop hook. No production caller today (grep finds only the
+// declaration and this override); kept so a future kick path can act without
+// reintroducing the old drop-on-contention behaviour.
 void CUploadTransferED2K::OnQueueKick()
 {
 	m_nRanking = -1;
 
 	if ( m_nState == upsRequest || m_nState == upsUploading )
 	{
-		if ( UploadQueues.GetPosition( this, TRUE ) == 0 ) return;
+		QueuePositionState nState = qpsNoQueue;
+		int nPosition = UploadQueues.GetPosition(this, TRUE, &nState);
+
+		if (nState == qpsShutdown) return;
+		// The kick itself is authoritative: the queue has already removed
+		// the transfer. Only skip when the lookup proves the transfer was
+		// re-activated (position 0). Acting on the kick under lock
+		// contention beats leaving the client occupying an upload slot
+		// with nothing re-running the lookup.
+		if (nPosition == 0) return;
 
 		if ( m_pBaseFile != NULL && m_pClient->IsOnline() )
 			Send( CEDPacket::New( ED2K_C2C_FINISHUPLOAD ) );
@@ -454,7 +481,25 @@ BOOL CUploadTransferED2K::ServeRequests()
 				pQueue->Enqueue( this, TRUE, FALSE );
 			}
 
-			int nQpos = UploadQueues.GetPosition( this, TRUE );
+			QueuePositionState nQState = qpsNoQueue;
+			int nQpos = UploadQueues.GetPosition(this, TRUE, &nQState);
+			if (nQState == qpsTransientBusy || nQState == qpsShutdown)
+			{
+				// Contention reading back the rotated position. The upload
+				// was already re-queued above; tell the peer the upload
+				// ended (same guard as the sibling path) and hand the
+				// transfer to the queued ranking loop instead of serving
+				// another request while queued. During shutdown the
+				// ranking loop is inert but keeps the state consistent
+				// for teardown.
+				if (m_pBaseFile != NULL && m_pClient->IsOnline())
+					Send(CEDPacket::New(ED2K_C2C_FINISHUPLOAD));
+
+				m_tRequest = GetTickCount();
+				m_nState = upsQueued;
+				m_nRanking = -1;
+				return TRUE;
+			}
 			if ( nQpos != 0 )
 			{
 				if ( m_pBaseFile != NULL && m_pClient->IsOnline() )
@@ -802,11 +847,37 @@ BOOL CUploadTransferED2K::CheckFinishedRequest()
 
 BOOL CUploadTransferED2K::CheckRanking()
 {
-	int nPosition = UploadQueues.GetPosition( this, TRUE );
+	QueuePositionState nState = qpsNoQueue;
+	int nPosition = UploadQueues.GetPosition(this, TRUE, &nState);
+
+	if (nState == qpsTransientBusy)
+	{
+		if (m_pQueue == NULL)
+		{
+			// Never admitted. A busy lookup must not park this transfer as
+			// queued without a queue seat.
+			Cleanup();
+			Close(IDS_UPLOAD_DROPPED);
+			return FALSE;
+		}
+
+		// Keep the last known rank so a high-rank client is not moved onto
+		// the 2-second ranking cadence. Enter upsQueued so upsReady callers
+		// are retried by OnRunEx.
+		m_nState = upsQueued;
+		m_tRankingCheck = GetTickCount();
+		return TRUE;
+	}
+
+	if (nState == qpsShutdown)
+	{
+		// Teardown owns the transfer; neither a drop nor a rank packet.
+		return TRUE;
+	}
 
 	if ( nPosition < 0 )
 	{
-		// Invalid queue position, or queue deleted. Drop client and exit.
+		// Queue deleted, or the upload is no longer tracked. Drop client and exit.
 		Cleanup();
 		Close( IDS_UPLOAD_DROPPED );
 		return FALSE;
