@@ -1,6 +1,10 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-11-26
+- **Last Updated:** 2026-12-19
+
+- **Changelog Entry:** 2026-12-19 — Docs-only cleanup: dated milestones M0–M5 (parity, evidence, connectivity, architecture, multi-network differentiators) mapped to open PRs and issues; corrected the CryptLayer contradiction (legacy Envy packet RC4 is not eMule TCP obfuscation, #540) and the BitTorrent MSE "done" claim (fixes in #653/#656); status matrix gains obfuscation, AICH C2C, Kad publish/Buddy, NAT-PMP/PCP, MSE, fuzzing and multi-network rows; Kad threading-model ADR step added. No production code.
+
+- **Changelog Entry:** 2026-12-16 — Docs-only roadmap consolidation: record near-term P0 work order (Hello honesty → Buddy/`REASKCALLBACKTCP` → `#160` evidence → SecureIdent/AICH) in this plan and dedupe/align `docs/10_dev/roadmap.md` Priority Summary. No production code; no ADC scope expansion; no capability advertisement change.
 
 - **Changelog Entry:** 2026-10-26 — MetaFetch residual after #393: align `ReceiveMetadataInput` / MetaFetch `dtsHeaders` with the THEX 16 KiB header-phase + body-only XML cap pattern so incomplete headers no longer use a combined body+slack hard cap. Centralize `XML_PEER_HTTP_HEADER_PHASE_CAP`, charge cumulative status/header bytes, and add the scripted-socket MetaFetch receive harness before the EnvyTests build; wire format unchanged. Draft; native MSVC/Windows build and runtime validation remain pending.
 
@@ -372,6 +376,39 @@ Protocol and architecture work uses the sequence below. Engineering phases (test
 
 Priorities must match `docs/10_dev/status.md` and `docs/10_dev/roadmap.md`.
 
+### Milestones (targets, set 2026-12-19)
+
+Dates are planning targets, not commitments; move them when evidence says so. A milestone is reached when its exit criteria hold on `develop`, not when PRs are open. Effort: S (days), M (1–3 weeks), L (1–2 months), XL (quarter or more). Status icons follow `docs/10_dev/status.md`.
+
+```mermaid
+gantt
+    title Envy milestones (planning targets)
+    dateFormat YYYY-MM-DD
+    axisFormat %b %Y
+    section Catch up
+    M0 Merge train and input safety :active, m0, 2026-12-19, 2027-01-31
+    M1 Quality and evidence :m1, 2027-01-01, 2027-03-31
+    M2 Protocol parity :m2, 2027-02-01, 2027-06-30
+    section Modernize
+    M3 Connectivity :m3, 2027-04-01, 2027-09-30
+    M4 Core architecture :m4, 2027-06-01, 2027-12-31
+    section Surpass
+    M5 Multi-network differentiators :m5, 2028-01-01, 2028-12-31
+```
+
+Bars show planned working windows; overlaps are deliberate. The table below is the source of truth (the chart is not rendered where Mermaid is unavailable).
+
+| Milestone | Status | Target | Scope (existing PRs / issues) | Exit criteria | Effort |
+| --- | --- | --- | --- | --- | --- |
+| **M0 — Merge train and input safety (P0)** | 🔄 in progress (0 of 7 listed PRs merged on 2026-12-19) | 2027-01-31 | Security drafts #712, #714, #711, #731; Kad bootstrap lock #716 (with #462), #741; crash capture #717; merge-train hygiene (changelog fragments, stacked #656 / #696) | Listed PRs merged or explicitly closed by the maintainer; required checks green on `develop` | M |
+| **M1 — Quality and evidence infrastructure (P0/P2)** | 🗓️ planned | 2027-03-31 | Sanitizers #713; fuzz targets #718 then bencode, G2, ED2K tags, DC lists; live harnesses #160 (ED2K/Kad), #507 (BitTorrent), #508 (DC); test seam #91 | Fuzz and sanitizer jobs green on 3 consecutive runs; first live ED2K and BitTorrent runs recorded with client versions, SHAs and captures | L |
+| **M2 — Protocol parity (P1)** | 🗓️ planned | 2027-06-30 | ED2K: #710, #654, #709, #608, #604, #540 (TCP obfuscation), #578/#737 (AICH C2C), #539/#742 (SecureIdent). Kad: #583/#431 (UDP obfuscation, keys), #590/#516 (Buddy, callback), #585/#428 (publish), #738 (keyword search). BitTorrent: #653 → #656 (MSE), #577 (BEP 6) | Each capability advertised only after a passing live test from M1; `status.md` rows move to *implemented* with evidence links | XL |
+| **M3 — Connectivity (P3)** | 🗓️ planned | 2027-09-30 | IPv6 dual-stack #89 (`docs/ipv6/PLAN.md`); NAT-PMP/PCP #536; uTP #537; BEP 55 #576; BEP 14 send #587; ipfilter #586; bind-to-interface / VPN leak guard (no issue yet) | Dual-stack listen/connect with tests; NAT manager covers UPnP + NAT-PMP/PCP; no traffic outside the bound interface in a scripted test | XL |
+| **M4 — Core architecture (P2/P4)** | 🗓️ planned | 2027-12-31 | Kad threading-model ADR (roadmap Phase 7); EnvyCore boundary #161 with CMake slice #728; `/api/v1` #239 and events #542; BitTorrent v2/hybrid #538 | ADR accepted; one protocol engine (Kad first) runs and is tested without MFC; headless start/stop and `/api/v1` read endpoints served | XL |
+| **M5 — Multi-network differentiators (P3/P4)** | 🗓️ planned | 2028 | Verified cross-network multi-source (hash-binding rule, then #627); unified search #434/#435; automation #352, RSS, categories/tags; WebUI | Hash-binding rule documented and tested with mixed-network sources; no merge on name or size alone | XL |
+
+Ideas without an issue (bind-to-interface, RSS, tags, hash-binding rule, Kad threading ADR) get one only when their milestone starts, with problem, evidence, scope, acceptance criteria and tests.
+
 ### P0 — ED2K / Kad interoperability baseline
 
 Absolute priority before new ED2K/Kad extensions. Validate against eMule Community and aMule (live Envy ↔ eMule, Envy ↔ aMule, ideally eMule ↔ Envy ↔ aMule). Status today: **partial / unverified live**. Phase-1 evidence collection: `python3 tools/interop/run.py` (`tools/interop/README.md`). The harness existing is **not** an interoperability claim.
@@ -382,9 +419,16 @@ Kad2: bootstrap, routing table, node ID, UDP, HELLO / HELLO_RES, PING / PONG, FI
 
 Do not advertise an eMule capability that Envy does not implement.
 
+Near-term work order inside P0 (technical itemization: `docs/10_dev/roadmap.md`):
+
+1. Keep Hello honesty (AICH / SecureIdent / CryptLayer / Ext Multipacket stay off until wired and tested).
+2. Buddy / `REASKCALLBACKTCP` / Kad callback source types before claiming firewalled LowID or Kad “complete”.
+3. Operator live-evidence pack for `#160` (named SHA + artifacts).
+4. Only then start RSA SecureIdent / AICH C2C workstreams. Do not auto-expand ADC hub scope.
+
 ### P0/P1 — Real RSA SecureIdent
 
-Only after a reliable ED2K baseline without SecureIdent. **Not implemented today** (`ED2K_VERSION_SECUREID = 0`, #75). Primary reference: eMule Community; secondary: aMule. Details in the SecureIdent section below.
+Only after a reliable ED2K baseline without SecureIdent (including Buddy/callback reachability and `#160` evidence where practical). **Not implemented today** (`ED2K_VERSION_SECUREID = 0`, #75). Primary reference: eMule Community; secondary: aMule. Details in the SecureIdent section below.
 
 ### P1 — IPv6 / reachability
 

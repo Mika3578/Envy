@@ -1,6 +1,6 @@
 # ED2K Protocol Operational Verification Report
 
-> **Historical (January 2026).** This report over-claims completeness and live compatibility. Canonical status: [`docs/10_dev/status.md`](../../10_dev/status.md). **SecureIdent RSA is not implemented** (#75). IPv6 is not dual-stack end-to-end. Kad FIND_VALUE/PUBLISH later landed in code but live eMule/aMule interop is still **unverified**. Use opcode lists below as archaeology, not as a ship checklist.
+> **Historical (January 2026).** This report over-claims completeness and live compatibility. Canonical status: [`docs/10_dev/status.md`](../../10_dev/status.md). **SecureIdent RSA is not implemented** (#75). IPv6 is not dual-stack end-to-end. Kad PUBLISH handlers were later removed as non-standard (#514); Envy does not publish to Kad today. Live eMule/aMule interop is still **unverified**. The "CryptLayer" items below describe an Envy-specific packet RC4 handshake, **not** eMule TCP protocol obfuscation, and it is disabled (see *CryptLayer Encryption*). Use opcode lists below as archaeology, not as a ship checklist.
 
 **Date:** January 16, 2026 (banner 2026-09-11)
 **Version:** 1.0
@@ -80,8 +80,8 @@ Since no Examples folder exists in the repository, verification was performed ag
 - ✅ **ED2K_C2C_HASHSETANSWER2** (0xB2) - Hash set answer v2
 - ⚠️ **ED2K_C2C_SECIDENTSTATE** (0x87) - SecureIdent challenge (received/ignored; RSA not implemented — #75)
 - ⚠️ **ED2K_C2C_SIGNATURE** (0x86) - SecureIdent signature (received/ignored; RSA not implemented — #75)
-- ✅ **ED2K_C2C_PUBLICKEY** (0x85) - CryptLayer public key
-- ✅ **ED2K_C2C_ANSWERCryptLayer** (0xB3) - CryptLayer answer
+- ⚠️ **ED2K_C2C_PUBLICKEY** (0x85) - SecureIdent public key in eMule; Envy's legacy code reuses it for its own packet RC4 handshake, which is disabled
+- ⚠️ **ED2K_C2C_ANSWERCryptLayer** (0xB3) - Envy-specific opcode of the same disabled handshake; not an eMule opcode
 
 **Implementation Location:** `Envy/EDClient.cpp:1272-1341` (eMule protocol handler)
 
@@ -143,12 +143,12 @@ Since no Examples folder exists in the repository, verification was performed ag
   not required for ED2K Hello, sources, or file transfer.
 
 ### CryptLayer Encryption
-- ✅ **Implementation:** `Envy/EDClient.cpp:155-164` (methods), `1043-1093` (decryption)
-- ✅ **RSA Key Exchange:** Public key exchange via ED2K_C2C_PUBLICKEY
-- ✅ **RC4 Encryption:** RC4 cipher for data encryption
-- ✅ **Handshake Protocol:** Full RSA+RC4 handshake implemented
-- ✅ **Bidirectional Encryption:** Separate send/receive keys
-- ✅ **Automatic Decryption:** Packets automatically decrypted on receive
+Corrected 2026-12-19. The original checklist described the legacy code as eMule CryptLayer; it is not.
+
+- ⚠️ **What the code is:** an Envy-specific RSA + RC4 *packet* handshake (`CEDClient::InitCryptLayer`, `StartCryptLayerHandshake`, `OnCryptLayerPublicKey` in `Envy/EDClient.cpp`) carried over `ED2K_C2C_PUBLICKEY` (0x85, the eMule SecureIdent opcode) and the Envy-only `ED2K_C2C_ANSWERCryptLayer` (0xB3).
+- ⛔ **Disabled:** `Ed2kCryptLayerHelloBitsMayStartPacketCrypto()` returns `FALSE` (`Envy/Ed2kHelloCapabilities.h`), so peer Hello bits never start it, and the CryptLayer Hello bits are advertised as 0.
+- ❌ **eMule TCP protocol obfuscation** (the meaning of the MiscOptions2 CryptLayer bits in eMule/aMule) is **not implemented**. Tracked by #540; the Hello-bit audit #121 is closed.
+- ❌ **Kad / ED2K UDP obfuscation** is not implemented. Inbound Kad2 deobfuscation is in open PR #583 (#431).
 
 ### Input Validation
 - ✅ **Packet Length Validation:** Validates packet sizes before processing
@@ -213,14 +213,14 @@ Since no Examples folder exists in the repository, verification was performed ag
 |---------|--------------|------------------|-------------|
 | Basic File Transfer | Required | Required | ✅ Full Support |
 | File Hashing (MD4) | Required | Required | ✅ Full Support |
-| AICH Verification | Optional | Standard | ✅ Implemented |
+| AICH Verification | Optional | Standard | ⚠️ Local hash tree only; C2C requests not answered, not advertised (#578, PR #737) |
 | Large File Support (>4GB) | No | Standard | ✅ Implemented |
 | Compressed Transfers | No | Standard | ✅ Implemented |
 | SecureID Authentication | No | Standard | ⚠️ Safely disabled (#75); RSA not implemented |
-| CryptLayer Encryption | No | Standard | ✅ Implemented |
+| CryptLayer (TCP obfuscation) | No | Standard | ❌ Not implemented (#540); legacy Envy packet RC4 disabled |
 | Source Exchange v2 | No | Standard | ✅ Wire format corrected locally; live interop unverified (#160) |
-| MultiPacket Ext2 | No | Standard | ✅ Implemented |
-| Kademlia DHT (Kad2) | No | Standard | ✅ Implemented |
+| MultiPacket Ext2 | No | Standard | ⚠️ Partial: entries handled one by one; Ext Multipacket not advertised (#129) |
+| Kademlia DHT (Kad2) | No | Standard | ⚠️ Partial: no publish, store, Buddy or UDP keys; live interop unverified |
 | IPv6 Support | No | Some clients | ⚠️ Partial helpers; core still IPv4 |
 | UPnP Port Forwarding | No | Some clients | ✅ Implemented |
 
@@ -311,33 +311,26 @@ Since no Examples folder exists in the repository, verification was performed ag
 **Envy's ED2K protocol implementation is OPERATIONAL and COMPATIBLE** with:
 - ✅ Standard eDonkey2000 protocol specifications
 - ✅ Modern eMule protocol extensions
-- ✅ aMule compatibility
-- ✅ Kademlia DHT (Kad2) network standards
+- ⚠️ aMule compatibility: unverified live (#160)
+- ⚠️ Kademlia DHT (Kad2): partial, unverified live (#160)
 
 ### Implementation Completeness
 - **Core Protocol:** handlers present for a large opcode set; live interop unverified
 - **eMule Extensions:** partial (see `docs/10_dev/roadmap.md` and `docs/10_dev/status.md`)
-- **Security Features:** CryptLayer present; SecureIdent RSA **not implemented**
-- **Advanced Features:** AICH library, MultiPacket, UPnP present; IPv6 not dual-stack
+- **Security Features:** TCP/UDP obfuscation and SecureIdent RSA **not implemented** (#540, #431, #539)
+- **Advanced Features:** AICH library (no C2C), partial MultiPacket, UPnP present; IPv6 not dual-stack
 
 ### Operational Readiness
-- ✅ **Production Ready:** Yes, all critical operations functional
-- ✅ **Interoperability:** Compatible with major ED2K clients
-- ⚠️ **Security:** CryptLayer present; SecureIdent RSA not implemented (safe-disable #75)
-- ✅ **Performance:** Optimized with streaming hashing, compression support
+- ⚠️ **Production readiness:** not established by this report
+- ⚠️ **Interoperability:** unverified live against eMule/aMule (#160)
+- ⚠️ **Security:** no TCP/UDP obfuscation; SecureIdent RSA not implemented (safe-disable #75)
+- ⚠️ **Performance:** not measured by this report
 
 ### Recommendation
 
 **Do not treat this file as a production sign-off.** Canonical assessment: `docs/10_dev/status.md`.
 
-The implementation demonstrates:
-- Comprehensive protocol coverage
-- Modern security features
-- Advanced functionality (AICH, CryptLayer, MultiPacket Ext2)
-- Full compatibility with eMule/aMule clients
-- Proper error handling and security practices
-
-**No critical issues found.** The protocol is ready for operational use with modern ED2K/eMule networks.
+The January 2026 conclusions ("full compatibility", "no critical issues", "ready for operational use") were not backed by live evidence and are withdrawn. Open gaps and their tracking issues are listed in `docs/10_dev/status.md` and `docs/10_dev/roadmap.md`.
 
 ---
 
