@@ -556,28 +556,11 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 		theApp.Message( MSG_DEBUG, strDebugMsg );
 #endif // _DEBUG
 
-		if ( m_nMinSize > 0 || m_nMaxSize < 0xFFFFFFFF )
+		static_assert(ED2K_FT_FILESIZE == 2);
+		if (!Ed2kWriteSizePrefix(*pPacket, m_nMinSize, m_nMaxSize, bLargeFiles != FALSE))
 		{
-			// Add size limits to search (if available)
-			pPacket->WriteByte( 0 );		// Boolean AND (min/max) / (name/type)
-			pPacket->WriteByte( 0 );
-
-			pPacket->WriteByte( 0 );		// Boolean AND (Min/Max)
-			pPacket->WriteByte( 0 );
-
-			// Size limit (min)
-			pPacket->WriteByte( 3 );
-			pPacket->WriteLongLE( (DWORD)m_nMinSize );
-			pPacket->WriteByte( 1 );
-			pPacket->WriteShortLE( 1 );
-			pPacket->WriteByte( ED2K_FT_FILESIZE );
-
-			// Size limit (max)
-			pPacket->WriteByte( 3 );
-			pPacket->WriteLongLE( (DWORD)min( m_nMaxSize, (QWORD)0xFFFFFFFF ) );
-			pPacket->WriteByte( 2 );
-			pPacket->WriteShortLE( 1 );
-			pPacket->WriteByte( ED2K_FT_FILESIZE );
+			pPacket->Release();
+			return nullptr;
 		}
 
 		struct Ed2kPacketSearchWriter

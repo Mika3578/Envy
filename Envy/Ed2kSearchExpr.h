@@ -38,6 +38,38 @@ constexpr uint8_t Ed2kSearchTreeOpcode(bool udp, uint32_t serverFlags) noexcept
 	return (serverFlags & extendedGetFiles) != 0 ? 0x92 : 0x98;
 }
 
+// CQuerySearch::Match uses inclusive bounds. ED2K's strict comparisons
+// encode [lo, hi] as (> lo - 1) AND (< hi + 1). Each bound adds one
+// prefix AND, leaving the final operand for the name/type subtree.
+template<typename TWriter>
+inline bool Ed2kWriteSizePrefix(TWriter& writer, uint64_t lo, uint64_t hi, bool largeFiles)
+{
+	if (lo > hi || lo == UINT64_MAX || (!largeFiles && lo > UINT32_MAX))
+		return false;
+
+	const auto writeBound = [&](uint64_t value, uint8_t comparison)
+	{
+		writer.WriteByte(0);
+		writer.WriteByte(0);
+		const bool wide = value > UINT32_MAX;
+		writer.WriteByte(wide ? 8 : 3);
+		const unsigned bits = wide ? 64 : 32;
+		for (unsigned shift = 0; shift < bits; shift += 8)
+			writer.WriteByte(static_cast<uint8_t>(value >> shift));
+		writer.WriteByte(comparison);
+		writer.WriteByte(1);
+		writer.WriteByte(0);
+		writer.WriteByte(2); // FT_FILESIZE
+	};
+
+	if (lo)
+		writeBound(lo - 1, 1);
+	// A maximum covering the server's entire domain needs no filter.
+	if (hi < (largeFiles ? UINT64_MAX : UINT32_MAX))
+		writeBound(hi + 1, 2);
+	return true;
+}
+
 enum class Ed2kSearchNodeKind : uint8_t
 {
 	Term = 0,

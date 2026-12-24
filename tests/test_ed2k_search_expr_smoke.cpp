@@ -248,8 +248,57 @@ static bool test_search_tree_envelope_uses_server_capabilities()
 	return true;
 }
 
+static bool test_size_filter_exact_and_open_bounds()
+{
+	std::vector<uint8_t> got;
+	Ed2kSearchByteWriter writer{ got };
+	if (!Ed2kWriteSizePrefix(writer, 0, UINT64_MAX, true) || !got.empty())
+		return false;
+	// AND (> 6) (AND (< 8) "x") must include a seven-byte file.
+	if (!Ed2kWriteSizePrefix(writer, 7, 7, false))
+		return false;
+	writer.WriteTerm("x");
+	if (!bytes_eq(got, { 0, 0, 3, 6, 0, 0, 0, 1, 1, 0, 2, 0, 0, 3, 8, 0, 0, 0, 2, 1, 0, 2, 1, 1, 0, 'x' }))
+		return false;
+	got.clear();
+	return Ed2kWriteSizePrefix(writer, 1, UINT64_MAX, true) &&
+	       bytes_eq(got, { 0, 0, 3, 0, 0, 0, 0, 1, 1, 0, 2 });
+}
+
+static bool test_size_filter_large_values()
+{
+	std::vector<uint8_t> got;
+	Ed2kSearchByteWriter writer{ got };
+	constexpr uint64_t fourGiB = uint64_t{ 1 } << 32;
+	if (!Ed2kWriteSizePrefix(writer, fourGiB + 1, UINT64_MAX, true) ||
+	    !bytes_eq(got, { 0, 0, 8, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 2 }))
+		return false;
+	got.clear();
+	if (!Ed2kWriteSizePrefix(writer, 0, UINT32_MAX, true) ||
+	    !bytes_eq(got, { 0, 0, 8, 0, 0, 0, 0, 1, 0, 0, 0, 2, 1, 0, 2 }))
+		return false;
+	got.clear();
+	return Ed2kWriteSizePrefix(writer, fourGiB, fourGiB, true) &&
+	       bytes_eq(got, { 0, 0, 3, 255, 255, 255, 255, 1, 1, 0, 2, 0, 0, 8, 1, 0, 0, 0, 1, 0, 0, 0, 2, 1, 0, 2 });
+}
+
+static bool test_size_filter_legacy_and_invalid()
+{
+	std::vector<uint8_t> got;
+	Ed2kSearchByteWriter writer{ got };
+	return !Ed2kWriteSizePrefix(writer, 8, 7, true) &&
+	       !Ed2kWriteSizePrefix(writer, UINT64_MAX, UINT64_MAX, true) &&
+	       !Ed2kWriteSizePrefix(writer, uint64_t{ 1 } << 32, UINT64_MAX, false) &&
+	       Ed2kWriteSizePrefix(writer, 0, UINT32_MAX, false) && got.empty() &&
+	       Ed2kWriteSizePrefix(writer, 0, UINT32_MAX - 1, false) &&
+	       bytes_eq(got, { 0, 0, 3, 255, 255, 255, 255, 2, 1, 0, 2 });
+}
+
 void register_ed2k_search_expr_smoke_tests(TestSuite& suite)
 {
+	suite.add_test("ed2k_search_size_exact", test_size_filter_exact_and_open_bounds);
+	suite.add_test("ed2k_search_size_large", test_size_filter_large_values);
+	suite.add_test("ed2k_search_size_legacy", test_size_filter_legacy_and_invalid);
 	suite.add_test("ed2k_search_server_capabilities", test_search_tree_envelope_uses_server_capabilities);
 	suite.add_test("ed2k_search_single_term", test_single_term_matches_legacy_string_node);
 	suite.add_test("ed2k_search_quoted_phrase", test_quoted_phrase_is_one_term);
