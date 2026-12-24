@@ -1463,6 +1463,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="QueryHashGroup.h" />
     <ClInclude Include="QueryHashMaster.h" />
     <ClInclude Include="QueryHashTable.h" />
+    <ClInclude Include="Ed2kSearchResultMeta.h" />
     <ClInclude Include="QueryHit.h" />
     <ClInclude Include="QueryKeys.h" />
     <ClInclude Include="QuerySearch.h" />

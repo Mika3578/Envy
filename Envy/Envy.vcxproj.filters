@@ -2168,6 +2168,9 @@
     <ClInclude Include="QueryHashTable.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Ed2kSearchResultMeta.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="QueryHit.h">
       <Filter>Header Files</Filter>
     </ClInclude>

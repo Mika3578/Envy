@@ -22,6 +22,7 @@
 #include "MatchObjects.h"
 #include "QuerySearch.h"
 #include "QueryHit.h"
+#include "Ed2kSearchResultMeta.h"
 #include "Library.h"
 #include "SharedFile.h"
 #include "Schema.h"
@@ -1340,6 +1341,8 @@ CMatchFile::CMatchFile(CMatchList* pList, CQueryHit* pHit)
 	, m_pTime			( CTime::GetCurrentTime() )
 {
 	// ToDo: Change to SIZE_UNKNOWN without the size
+	m_bCompleteSourcesKnown = FALSE;
+	m_nCompleteSources = 0;
 	m_nSize = ( pHit && pHit->m_bSize ) ? pHit->m_nSize : 0;
 	m_sSize = Settings.SmartVolume( m_nSize );
 
@@ -1502,6 +1505,8 @@ void CMatchFile::RefreshStatus()
 	m_nRated	= 0;
 	m_nFiltered	= 0;
 	m_nSources	= 0;
+	m_bCompleteSourcesKnown = FALSE;
+	m_nCompleteSources = 0;
 	m_nSpeed	= 0;
 	m_sSpeed.Empty();
 
@@ -1523,6 +1528,14 @@ void CMatchFile::RefreshStatus()
 			// ToDo: Use for smarter filtered-count display?
 
 		m_nSources = max( m_nSources, pHit->GetSources() );
+		{
+			bool bKnown = m_bCompleteSourcesKnown != FALSE;
+			std::uint32_t nComplete = m_nCompleteSources;
+			Ed2kSearchMergeCompleteSources(bKnown, nComplete,
+			                               pHit->HasCompleteSources() != FALSE, pHit->GetCompleteSources());
+			m_bCompleteSourcesKnown = bKnown ? TRUE : FALSE;
+			m_nCompleteSources = nComplete;
+		}
 		m_nSpeed += pHit->m_nSpeed;
 
 		DWORD nVote = 0;
