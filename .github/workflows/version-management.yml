@@ -5,119 +5,60 @@ on:
   workflow_dispatch:
     inputs:
       version_action:
-        description: Version action to perform
+        description: Preview a release change
         required: true
         default: patch
         type: choice
-        options:
-          - patch
-          - minor
-          - major
-          - prerelease
+        options: [patch, minor, major, prerelease, final]
       prerelease_label:
-        description: Pre-release label (only for prerelease action; dot-separated SemVer identifiers of 0-9, A-Z, a-z and -)
+        description: Label for the next prerelease
         required: false
-        default: dev
+        default: preview
         type: string
-      update_files:
-        description: Update project files with new version
-        required: false
-        default: true
-        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  version-management:
-    name: Version Management
+  preview:
+    name: Verify draft version metadata
     runs-on: windows-2025
     timeout-minutes: 20
-
     steps:
-      - name: Checkout code
+      - name: Check out the integration branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: develop
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Configure Git
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+      - name: Test release and rejection paths
+        run: python scripts/test_version_bump.py
 
-      - name: Run Version Management
+      - name: Prepare the draft locally on the runner
         shell: pwsh
-        # Inputs reach the script only as environment values bound to named
-        # parameters; they are never spliced into PowerShell source.
         env:
-          VERSION_ACTION: ${{ inputs.version_action }}
-          PRERELEASE_LABEL: ${{ inputs.prerelease_label }}
-          UPDATE_FILES: ${{ inputs.update_files }}
+          BUMP_KIND: ${{ inputs.version_action }}
+          BUMP_LABEL: ${{ inputs.prerelease_label }}
         run: |
-          Write-Host "Running version management action: $env:VERSION_ACTION" -ForegroundColor Green
-
-          $params = @{}
-          switch ($env:VERSION_ACTION) {
-            "patch" { $params.IncrementPatch = $true }
-            "minor" { $params.IncrementMinor = $true }
-            "major" { $params.IncrementMajor = $true }
-            "prerelease" {
-              $params.PreRelease = $true
-              $params.PreReleaseLabel = $env:PRERELEASE_LABEL
-            }
-            default { throw "Unsupported version_action '$env:VERSION_ACTION'." }
+          $ErrorActionPreference = 'Stop'
+          $parameters = @{ Type = $env:BUMP_KIND; UpdateFiles = $true }
+          if ($env:BUMP_KIND -eq 'prerelease') {
+            $parameters.PreReleaseLabel = $env:BUMP_LABEL
           }
-
-          if ($env:UPDATE_FILES -eq "true") {
-            $params.UpdateFiles = $true
-          }
-
-          Write-Host "Executing: auto-version.ps1 -$($params.Keys -join ' -')" -ForegroundColor Yellow
-          & .\scripts\auto-version.ps1 @params
-
-          # Display results
-          if (Test-Path version.json) {
-            $versionData = Get-Content version.json | ConvertFrom-Json
-            Write-Host "Updated Version: $($versionData.displayVersion)" -ForegroundColor Cyan
-            Write-Host "Full Version: $($versionData.fullVersion)" -ForegroundColor Cyan
-          }
-
-      - name: Commit Version Changes
-        shell: pwsh
-        run: |
-          # Check if there are changes to commit
-          $hasChanges = git status --porcelain
-          if ($hasChanges) {
-            Write-Host "Committing version changes..." -ForegroundColor Yellow
-
-            # Get version info for commit message
-            $versionData = Get-Content version.json | ConvertFrom-Json
-            $commitMessage = "chore: bump version to $($versionData.displayVersion)"
-
-            git add .
-            git commit -m $commitMessage
-            git push
-
-            Write-Host "Version changes committed and pushed!" -ForegroundColor Green
-          } else {
-            Write-Host "No changes to commit" -ForegroundColor Gray
-          }
-
-      - name: Create Version Tag (for releases)
-        if: inputs.version_action == 'patch' || inputs.version_action == 'minor' || inputs.version_action == 'major'
-        shell: pwsh
-        run: |
-          $versionData = Get-Content version.json | ConvertFrom-Json
-          $tagName = "v$($versionData.major).$($versionData.minor).$($versionData.patch)"
-
-          # Check if tag already exists
-          $tagExists = git tag -l | Select-String -Pattern "^$tagName$" -Quiet
-
-          if (-not $tagExists) {
-            Write-Host "Creating tag: $tagName" -ForegroundColor Yellow
-            git tag $tagName
-            git push origin $tagName
-            Write-Host "Tag created and pushed: $tagName" -ForegroundColor Green
-          } else {
-            Write-Host "Tag already exists: $tagName" -ForegroundColor Gray
-          }
+          & ./scripts/bump-version.ps1 @parameters
+          if ($LASTEXITCODE -ne 0) { throw 'Version preview failed.' }
+          $version = (Get-Content version.json -Raw | ConvertFrom-Json).fullVersion
+          $branch = 'chore/bump-version-' + ($version -replace '[^a-zA-Z0-9]+', '-').ToLowerInvariant()
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid version diff.' }
+          git diff --stat
+          $base = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Missing base commit.' }
+          @(
+            "## Draft version $version"
+            "Source commit $base"
+            "Suggested work branch $branch"
+            "Review scripts/README-version-management.md before preparing the signed change."
+            "The workflow leaves the remote branches and tags unchanged."
+          ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
