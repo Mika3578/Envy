@@ -450,8 +450,12 @@ while IFS= read -r f; do
 
 	if [[ "$classified" == false ]]; then
 		other=true
-		risk_uncertain=true
-		risk_low_only=false
+		# Known-low trees (for example .cursor/) may have no CI lane.
+		# Do not treat those as uncertain; only unknown paths raise risk.
+		if ! is_low_risk_path "$f"; then
+			risk_uncertain=true
+			risk_low_only=false
+		fi
 	fi
 done <<<"$files"
 

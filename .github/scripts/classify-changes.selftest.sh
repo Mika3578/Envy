@@ -262,6 +262,10 @@ else
 fi
 # CLASSIFY_FILES has no status: a docs-only path list stays low (not rename meta).
 check classify-files-docs-still-low 'docs/moved-QueryHashTable.md' risk_level low
+# Known-low trees without a CI lane must stay low, not uncertainty-high.
+check cursor-env-low '.cursor/environment.json' risk_level low
+check cursor-mdc-low '.cursor/rules/envy.mdc' risk_level low
+check continue-md-low '.continue/rules/envy.md' risk_level low
 
 absent() {
 	local name="$1"

@@ -48,7 +48,9 @@ The same script emits an advisory `risk_level` output (`low` / `normal` /
 `high`, corresponding to LOW / MEDIUM / HIGH). Classification is
 **file-path only**: PR title, body, and labels cannot lower the tier.
 Unclassified (unknown) paths count as uncertainty and raise one level
-(`low`→`normal`, `normal`→`high`). For renames, both the destination
+(`low`→`normal`, `normal`→`high`). Known-low trees that have no CI lane
+(for example `.cursor/`) stay `low` and are not treated as uncertain.
+For renames, both the destination
 (`.filename`) and the source (`.previous_filename`) are classified so a
 move out of a HIGH tree cannot under-classify by destination alone. HIGH
 includes privileged governance / CI / rulesets / skills / Installer,
