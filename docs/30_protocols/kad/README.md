@@ -46,6 +46,15 @@ Compared against eMule Community v0.72a (`irwir/eMule` `ac3d52eafd88e9f6d9e0c220
 
 ## Bootstrap retry policy (issue #430)
 
+After a successful HostCache.dat load, Envy prunes the Kad list before
+checking whether to seed it. Otherwise a nonempty archive can suppress
+the normal nodes.dat import and lose every candidate on the first network
+tick. The usual 24-hour expiry, failure limit and priority exemption apply.
+The debug line `Kad host cache: expired=... over_failure_limit=... remaining=...`
+counts removals, with the failure limit taking precedence for rows matching
+both conditions. A zero remaining count precedes any fallback import.
+If there is no usable seed source, routing can still stay empty.
+
 The Kad2 UDP bootstrap path now rotates through cached candidates instead of
 revisiting the same leading entries on each retry. The scheduler takes at most
 three candidates per cycle, retains bounded per-endpoint in-flight state,
