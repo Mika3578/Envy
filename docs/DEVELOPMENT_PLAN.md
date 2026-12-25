@@ -1,6 +1,8 @@
 # DEVELOPMENT PLAN (LIVING)
 
-- **Last Updated:** 2026-12-21
+- **Last Updated:** 2026-12-25
+
+- **2026-12-25 (#462)** Apply Kad expiry and failure limits before deciding whether to seed an empty cache. Exercise startup with stale, failed, fresh and priority rows, including LAN mode and missing local seeds. Live peer validation remains pending under #160.
 
 - **2026-12-21 (#462)** Bootstrap rotation no longer drops host-cache peers whose Kad ID is zero. `BOOTSTRAP_REQ` is IP:port only; catalogue and user-added rows have no GUID. Live interoperability remains #160.
 
