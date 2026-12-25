@@ -793,7 +793,7 @@ void CHostCacheList::PruneOldHosts(DWORD tNow)
 		}
 
 		const bool bFailed = pHost->m_nFailures > Settings.Connection.FailureLimit;
-		if ( ! pHost->m_bPriority && ( bFailed || pHost->IsExpired( tNow ) ) )
+		if (!pHost->m_bPriority && (bFailed || pHost->IsExpired(tNow)))
 		{
 			if (bFailed)
 				++nFailed;
