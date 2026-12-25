@@ -418,18 +418,25 @@ static bool test_production_kad_transfers_lock_path()
 	if (init.empty() || !appears_before(init, "oHold.Release()", "Bootstrap()"))
 		return false;
 
-	if (!function_locks_kad(kad, "DWORD CKademlia::AddOutstandingRequest(KadRequestType type, const SOCKADDR_IN& targetAddr)"))
+	// Outstanding-request helpers live in KademliaBootstrap.inl (included by
+	// Kademlia.cpp). Scan that unit so #661 lock-before-table still holds after
+	// the bootstrap rotation extraction.
+	std::string bootstrap;
+	if (!read_repo_file("Envy/KademliaBootstrap.inl", bootstrap))
 		return false;
-	if (!function_locks_kad(kad, "DWORD CKademlia::AddOutstandingRequest(KadRequestType type, const SOCKADDR_IN& targetAddr, const KadId& kadTarget)"))
+	const std::string outstanding = kad + "\n" + bootstrap;
+	if (!function_locks_kad(outstanding, "DWORD CKademlia::AddOutstandingRequest(KadRequestType type, const SOCKADDR_IN& targetAddr)"))
 		return false;
-	if (!function_locks_kad(kad, "bool CKademlia::MatchOutstandingRequest"))
+	if (!function_locks_kad(outstanding, "DWORD CKademlia::AddOutstandingRequest(KadRequestType type, const SOCKADDR_IN& targetAddr, const KadId& kadTarget)"))
 		return false;
-	if (!function_locks_kad(kad, "void CKademlia::RemoveOutstandingRequest"))
+	if (!function_locks_kad(outstanding, "bool CKademlia::MatchOutstandingRequest"))
 		return false;
-	if (!function_locks_kad(kad, "void CKademlia::CleanupExpiredRequests"))
+	if (!function_locks_kad(outstanding, "void CKademlia::RemoveOutstandingRequest"))
+		return false;
+	if (!function_locks_kad(outstanding, "void CKademlia::CleanupExpiredRequests"))
 		return false;
 
-	if (kad.find("KAD2_MAX_OUTSTANDING_REQUESTS") == std::string::npos)
+	if (outstanding.find("KAD2_MAX_OUTSTANDING_REQUESTS") == std::string::npos)
 		return false;
 
 	return true;

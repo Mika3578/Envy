@@ -95,6 +95,12 @@
     <ClCompile Include="test_kad_bootstrap_cold_start_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test_kad_bootstrap_rotation.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test_kad_bootstrap_response.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="test_transfer_settings_limits_smoke.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

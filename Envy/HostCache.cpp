@@ -120,6 +120,11 @@ BOOL CHostCache::Load()
 		}
 	}
 
+	// Stale rows would suppress the nodes.dat fallback and then disappear
+	// on the first network tick. Apply the same expiry rules before seeding.
+	if (bResult)
+		Kademlia.PruneOldHosts(static_cast<DWORD>(time(NULL)));
+
 	// Restore migrated contacts after closing the archive, even if ID-less hosts remain.
 	// A failed load (including a failed close) must not import and persist a version 3 cache.
 	if (bResult && m_nKadDropped > 0)
@@ -742,6 +747,7 @@ CHostCacheHostPtr CHostCacheList::OnSuccess(const IN_ADDR* pAddress, WORD nPort,
 
 void CHostCacheList::PruneOldHosts(DWORD tNow)
 {
+	DWORD nExpired = 0, nFailed = 0;
 	CQuickLock oLock( m_pSection );
 
 	for ( CHostCacheMapItr i = m_Hosts.begin(); i != m_Hosts.end(); )
@@ -786,16 +792,22 @@ void CHostCacheList::PruneOldHosts(DWORD tNow)
 		//	;
 		}
 
-		// Discard hosts after repeat failures
-		if ( ! pHost->m_bPriority &&
-			 ( pHost->m_nFailures > Settings.Connection.FailureLimit ||
-			   pHost->IsExpired( tNow ) ) )
+		const bool bFailed = pHost->m_nFailures > Settings.Connection.FailureLimit;
+		if (!pHost->m_bPriority && (bFailed || pHost->IsExpired(tNow)))
 		{
+			if (bFailed)
+				++nFailed;
+			else
+				++nExpired;
 			i = Remove( pHost );
 		}
 		else
 			++i;
 	}
+
+	if (m_nProtocol == PROTOCOL_KAD && (nExpired || nFailed))
+		theApp.Message(MSG_DEBUG, L"Kad host cache: expired=%lu over_failure_limit=%lu remaining=%lu",
+		               nExpired, nFailed, GetCount());
 }
 
 //////////////////////////////////////////////////////////////////////
