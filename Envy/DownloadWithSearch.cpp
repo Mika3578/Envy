@@ -43,7 +43,6 @@ CDownloadWithSearch::CDownloadWithSearch()
     , m_tSearchCheck(0)
     , m_tLastED2KGlobal(0)
     , m_tLastED2KLocal(0)
-    , m_tLastKadSourceSearch(0)
 {
 }
 
@@ -177,7 +176,7 @@ BOOL CDownloadWithSearch::CanSearch() const
 
 void CDownloadWithSearch::MaybeSearchKadSources()
 {
-	if (IsMoving() || IsCompleted())
+	if (IsPaused() || IsMoving() || IsCompleted())
 		return;
 	// BEP 27: a private torrent must not be searched for on other networks;
 	// a Kad source query leaks interest in its hash and the returned
@@ -188,22 +187,22 @@ void CDownloadWithSearch::MaybeSearchKadSources()
 		return;
 
 	const DWORD tNow = GetTickCount();
-	const bool bSizeKnown = (m_nSize != SIZE_UNKNOWN);
-	const DWORD nPeriod = Settings.Downloads.SearchPeriod / 4;
-	if (!KadMayTriggerSourceSearch(
-	        Settings.eDonkey.EnableKad,
-	        Kademlia.IsInitialized(),
-	        m_oED2K != NULL,
-	        bSizeKnown,
-	        tNow,
-	        m_tLastKadSourceSearch,
-	        nPeriod))
+	if (!KadSourceSearchScheduleReady(Settings.eDonkey.EnableKad, Kademlia.IsInitialized(),
+	                                  m_oED2K != NULL, m_nSize != SIZE_UNKNOWN, tNow, 0, 0))
 		return;
+	if (!m_oKadSourceSearch.Due(tNow, Settings.Downloads.SearchPeriod / 4))
+		return;
+
+	if (Kademlia.GetTotalContacts() == 0)
+	{
+		Kademlia.NoteSourceSearchNoContacts();
+		m_oKadSourceSearch.Record(tNow, KadSourceSearchAdmit::DeferEmpty);
+		return;
+	}
 
 	KadId fileHash{};
 	CopyMemory(fileHash, &m_oED2K[0], KAD_ID_SIZE);
-	Kademlia.SearchSource(fileHash, m_nSize);
-	m_tLastKadSourceSearch = tNow;
+	m_oKadSourceSearch.Record(tNow, Kademlia.SearchSource(fileHash, m_nSize, m_oKadSourceSearch.IsReask()));
 }
 
 //////////////////////////////////////////////////////////////////////

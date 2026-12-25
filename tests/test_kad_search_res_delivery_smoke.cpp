@@ -367,6 +367,76 @@ static bool test_keyword_disposition_never_maps_to_delivery()
 	return KadClassifySearchResponse(true, false, true, KadSearchKind::Keyword) != KadSearchResDisposition::DeliverSources;
 }
 
+static bool test_source_context_wrap()
+{
+	KadOutstandingSearchMap map;
+	const DWORD start = 0xfffffff0u;
+	const DWORD deadline = KAD_SEARCH_CONTEXT_LIFETIME_MS - 16u;
+	BYTE answered[KAD_ID_SIZE] = { 1 };
+	BYTE silent[KAD_ID_SIZE] = { 2 };
+	if (!map.Register(KadSearchKind::Source, answered, start) ||
+	    !map.Register(KadSearchKind::Source, silent, start))
+		return false;
+	KadOutstandingSearch ctx;
+	bool expired = true;
+	for (DWORD tick : { start, DWORD(0), DWORD(deadline - 1) })
+	{
+		if (!map.IsActive(KadSearchKind::Source, answered, tick) ||
+		    map.CountActive(KadSearchKind::Source, tick) != 2 ||
+		    !map.Lookup(silent, tick, ctx, expired) || expired ||
+		    map.Expire(tick) != 0 || map.Size() != 2)
+			return false;
+	}
+	return map.MarkSourceAnswered(answered) &&
+	       !map.IsActive(KadSearchKind::Source, silent, deadline) &&
+	       map.CountActive(KadSearchKind::Source, deadline) == 0 &&
+	       map.Lookup(silent, deadline, ctx, expired) && expired &&
+	       map.Expire(deadline) == 1 && map.Size() == 0;
+}
+
+static bool test_source_eviction_across_wrap()
+{
+	KadOutstandingSearchMap map;
+	BYTE oldest[KAD_ID_SIZE] = { 1 };
+	const DWORD start = MAXDWORD - KAD_SEARCH_CONTEXT_LIFETIME_MS;
+	if (!map.Register(KadSearchKind::Source, oldest, start))
+		return false;
+	for (size_t i = 1; i <= KAD_OUTSTANDING_SEARCH_MAX; ++i)
+	{
+		BYTE newer[KAD_ID_SIZE] = { 2, static_cast<BYTE>(i) };
+		if (!map.Register(KadSearchKind::Source, newer, start + static_cast<DWORD>(i)))
+			return false;
+	}
+	return map.Size() == KAD_OUTSTANDING_SEARCH_MAX &&
+	       !map.IsActive(KadSearchKind::Source, oldest, start + static_cast<DWORD>(KAD_OUTSTANDING_SEARCH_MAX));
+}
+
+static bool test_source_response_lifecycle()
+{
+	KadOutstandingSearchMap map;
+	BYTE answered[KAD_ID_SIZE] = {};
+	BYTE silent[KAD_ID_SIZE] = {};
+	BYTE keyword[KAD_ID_SIZE] = {};
+	silent[0] = 1;
+	keyword[0] = 2;
+	if (!map.Register(KadSearchKind::Source, answered, 1000) ||
+	    !map.Register(KadSearchKind::Source, silent, 1000) ||
+	    !map.Register(KadSearchKind::Keyword, keyword, 1000))
+		return false;
+	if (!map.MarkSourceAnswered(answered) || map.MarkSourceAnswered(answered) ||
+	    map.MarkSourceAnswered(keyword))
+		return false;
+	if (map.Expire(1000 + KAD_SEARCH_CONTEXT_LIFETIME_MS) != 1 || map.Size() != 0)
+		return false;
+	map.Register(KadSearchKind::Source, answered, 50000);
+	map.Register(KadSearchKind::Source, silent, 50000);
+	map.Register(KadSearchKind::Keyword, keyword, 50000);
+	return map.MarkSourceAnswered(answered) && map.CancelSources() == 1 &&
+	       map.CancelSources() == 0 && map.Size() == 1 &&
+	       !map.IsActive(KadSearchKind::Source, silent, 50001) &&
+	       map.IsActive(KadSearchKind::Keyword, keyword, 50001);
+}
+
 void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 {
 	suite.add_test("kad_classify_source_delivers", test_classify_source_delivers);
@@ -395,6 +465,9 @@ void register_kad_search_res_delivery_smoke_tests(TestSuite& suite)
 	suite.add_test("kad_outstanding_map_bounded", test_outstanding_map_bounded);
 	suite.add_test("kad_outstanding_unknown_target", test_outstanding_unknown_target);
 	suite.add_test("kad_keyword_never_delivery_disposition", test_keyword_disposition_never_maps_to_delivery);
+	suite.add_test("kad_source_reply_expiry_and_cancellation", test_source_response_lifecycle);
+	suite.add_test("kad_source_context_lifetime_across_tick_wrap", test_source_context_wrap);
+	suite.add_test("kad_source_oldest_context_across_tick_wrap", test_source_eviction_across_wrap);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_kad_search_res_delivery_smoke_tests);

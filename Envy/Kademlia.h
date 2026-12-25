@@ -21,12 +21,14 @@
 #include <vector>
 #include <list>
 #include <map>
+#include <optional>
 #include <unordered_map>
 #include "KadRoutingTable.h"
 #include "KadBootstrapRotation.h"
 #include "KadOutstandingRequest.h"
 #include "KadSearchResDelivery.h"
 #include "KadLockOrder.h"
+#include "KadSearchSourceRequest.h"
 #include "KadFirewallCheck.h"
 #include "KadUdpFirewallTester.h"
 #include "KadHello.h"
@@ -174,7 +176,16 @@ public:
 	void SearchKeyword(const KadId& keywordHash);
 
 	// Search for file sources in DHT (FileSize required on SEARCH_SOURCE_REQ).
-	void SearchSource(const KadId& fileHash, QWORD nFileSize);
+	// Returns the admit outcome so the app trigger can advance or hold the
+	// per-download period (budget/ask deferrals stay due for fairness).
+	KadSourceSearchAdmit SearchSource(const KadId& fileHash, QWORD nFileSize, bool reask);
+
+	// Routing-table size for app-trigger gating (0 while bootstrapping).
+	size_t GetTotalContacts();
+
+	// Rate-limited empty-table source-search skip for the once-per-minute status line.
+	void NoteSourceSearchNoContacts();
+	void CancelSourceSearches();
 
 	// Get total stored DHT entries
 	size_t GetStoredEntryCount() const;
@@ -207,7 +218,7 @@ private:
 
 	// Send search/publish packets to a contact
 	void SendSearchKeyRequest(const KadContact& contact, const KadId& targetId);
-	void SendSearchSourceRequest(const KadContact& contact, const KadId& targetId, QWORD nFileSize);
+	bool SendSearchSourceRequest(const KadContact& contact, const KadId& targetId, QWORD nFileSize);
 
 	// Store management
 	bool StoreEntry(const KadIdKey& key, const KadStoredEntry& entry);
@@ -238,6 +249,8 @@ private:
 	uint64_t m_lastBootstrapTime;
 	DWORD m_lastTimerCall;
 	DWORD m_lastStatusLog;
+	std::optional<uint32_t> m_lastSourceNoContactNote;
+	std::optional<uint32_t> m_lastSourceSearchAsk;
 	KadBootstrapRotation m_bootstrapRotation;
 
 	// Aggregate diagnostics: no endpoints, IDs or payloads are logged.
@@ -255,6 +268,8 @@ private:
 	uint32_t m_bootstrapSendFailed;
 	uint32_t m_bootstrapBlocked;
 	uint32_t m_sourceNoContacts;
+	KadSourceSearchStats m_sourceStats;
+	KadSourceSearchPriority m_sourcePriority;
 
 	// Request tracking
 	std::map<DWORD, KadOutstandingRequest> m_outstandingRequests; // Key is request ID

@@ -25,6 +25,7 @@
 #include "Handshakes.h"
 #include "Neighbours.h"
 #include "Datagrams.h"
+#include "Kademlia.h"
 #include "HostCache.h"
 #include "RouteCache.h"
 #include "Transfers.h"
@@ -912,6 +913,8 @@ void CNetwork::PostRun()
 		//DeletePorts();
 		//UPnPFinder.Free();
 	}
+
+	Kademlia.CancelSourceSearches();
 
 	{
 		CQuickLock oLock( m_pHostAddressSection );
