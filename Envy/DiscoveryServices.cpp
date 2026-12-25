@@ -21,6 +21,7 @@
 #include "Envy.h"
 #include "DiscoveryServices.h"
 #include "GWebCachePeriod.h"
+#include "WebCacheUrlPolicy.h"
 #include "BootstrapCatalog.h"
 #include "KadBootstrapColdStart.h"
 #include "KadNodesDat.h"
@@ -1661,6 +1662,9 @@ BOOL CDiscoveryServices::RunWebCacheGet(BOOL bCaches)
 
 			if ( _tcsnicmp( oParts[ 1 ], L"http://", 7 ) == 0 )
 			{
+				// A cache server must not send us to this machine or a LAN host.
+				if (WebCacheUrlPolicy::IsLocalOrPrivateTarget(std::wstring_view(oParts[1])))
+					continue;
 				if ( Add( oParts[ 1 ], CDiscoveryService::dsWebCache, m_nLastQueryProtocol ) )
 				{
 					m_pWebCache->OnURLAdd();

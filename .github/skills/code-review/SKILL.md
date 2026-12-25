@@ -60,6 +60,7 @@ pre-request checklist is satisfied.
 **Privileged governance (never Copilot-only approval):** `AGENTS.md`,
 `.github/copilot-instructions.md`, `.github/skills/**`,
 `.github/settings.yml`, `.github/workflows/**`, `.github/rulesets/**`,
+`.github/zizmor.requirements.txt`,
 and `.github/scripts/` files that classify changes, audit rulesets, or
 otherwise define merge/review/CI gate policy. Copilot loads instructions
 and this skill from the **PR head**; an `APPROVED` from Copilot on a PR
