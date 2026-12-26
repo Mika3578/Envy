@@ -19,6 +19,7 @@
 #pragma once
 
 #include "ManagedSearch.h"
+#include "Ed2kUdpSearch.h"
 
 class CG2Packet;
 class CQueryHit;
@@ -45,6 +46,7 @@ protected:
 	int				m_nPriorityClass;
 	int				m_nPriorityCount;
 	Hashes::Guid	m_oLastSearch;
+	Ed2kUdpSourceBatch<Hashes::Ed2kHash> m_oPendingEd2kSources;
 
 	bool			Add(CManagedSearch* pSearch);
 	bool			Remove(CManagedSearch* pSearch);

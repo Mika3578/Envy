@@ -41,6 +41,7 @@
 - Derive the server UDP port from a nonzero TCP port plus four, rejecting overflow.
 - Save the request opcode before handing the packet to `CDatagrams::Send`, which can release and recycle it before returning.
 - Record the search GUID against the expected reply (`SEARCHRESULT` or `FOUNDSOURCES`) only when the socket accepts the entire datagram. This does not establish delivery.
+- Update the additional files in a GETSOURCES2 batch only after a full socket write. If the transfers lock is busy, keep one batch with its send time and retry on the next search pass. Send only the primary file while that batch is pending. Skip replaced files and newer timestamps.
 - A failed socket attempt remains subject to the host throttle and can be retried later. Rejected search expressions do not consume the host throttle.
 
 #### `Datagrams::OnDatagram()` (Datagrams.cpp)

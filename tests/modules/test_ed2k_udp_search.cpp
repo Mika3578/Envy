@@ -45,6 +45,28 @@ bool test_udp_search_no_request_on_failure()
 	       Ed2kSendUdpSearch(&packet, fail) == 0 && calls == 1;
 }
 
+struct BatchHash
+{
+	unsigned int value;
+	friend bool validAndEqual(BatchHash a, BatchHash b) { return a.value && a.value == b.value; }
+};
+
+bool test_udp_batch_rechecks_downloads()
+{
+	struct File
+	{
+		BatchHash m_oED2K;
+		std::uint32_t m_tLastED2KGlobal;
+	};
+	File files[] = { { { 1 }, 10 }, { { 9 }, 10 }, { { 3 }, 12 } };
+	Ed2kUdpSourceBatch<BatchHash> batch;
+	batch.entries = { { 0, { 1 }, 10 }, { 1, { 2 }, 10 }, { 2, { 3 }, 10 }, { 3, { 4 }, 10 } };
+	batch.sentAt = 20;
+	batch.Apply([&](std::uint32_t serial) { return serial < 3 ? &files[serial] : nullptr; });
+	return batch.entries.empty() && files[0].m_tLastED2KGlobal == 20 && files[1].m_tLastED2KGlobal == 10 &&
+	       files[2].m_tLastED2KGlobal == 12;
+}
+
 bool test_udp_search_port_does_not_wrap()
 {
 	return Ed2kSearchUdpPort(0) == 0 && Ed2kSearchUdpPort(4661) == 4665 &&
@@ -56,6 +78,7 @@ bool test_udp_search_port_does_not_wrap()
 
 void register_ed2k_udp_search_tests(TestSuite& suite)
 {
+	suite.add_test("ED2K UDP search: preserve replaced and newer downloads", test_udp_batch_rechecks_downloads);
 	suite.add_test("ED2K UDP search: capture opcode before recycling", test_udp_search_recycled_packet);
 	suite.add_test("ED2K UDP search: no request on failure", test_udp_search_no_request_on_failure);
 	suite.add_test("ED2K UDP search: reject wrapped port", test_udp_search_port_does_not_wrap);

@@ -446,8 +446,11 @@ CG2Packet* CQuerySearch::ToG2Packet(SOCKADDR_IN* pUDP, DWORD nKey) const
 //////////////////////////////////////////////////////////////////////
 // CQuerySearch to ED2K packet
 
-CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
+CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags, CEd2kUdpSourceBatch* batch) const
 {
+	if (batch)
+		batch->entries.clear();
+
 	BOOL bUTF8, bGetS2, bLargeFiles;
 
 	CEDPacket* pPacket = NULL;
@@ -495,6 +498,9 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 			{
 				// theApp.Message( MSG_DEBUG, ( L"Creating multi-hash capable GetSources2 for: " + m_oED2K.toString() ) );
 
+				if (bUDP && batch)
+					batch->entries.reserve(ED2K_MAXFILESINPACKET - 1);
+
 				// Newer server, send size as well as hash
 				pPacket = CEDPacket::New( bUDP ? ED2K_C2SG_GETSOURCES2 : ED2K_C2S_GETSOURCES );
 				pPacket->Write( m_oED2K );
@@ -510,7 +516,7 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 				}
 
 				// Add any other hashes that need to be searched for.
-				WriteHashesToEDPacket( pPacket, bUDP, bLargeFiles );
+				WriteHashesToEDPacket(pPacket, bUDP, bLargeFiles, batch);
 			}
 			else
 			{
@@ -616,8 +622,11 @@ CEDPacket* CQuerySearch::ToEDPacket(BOOL bUDP, DWORD nServerFlags) const
 	return pPacket;
 }
 
-BOOL CQuerySearch::WriteHashesToEDPacket(CEDPacket* pPacket, BOOL bUDP, BOOL bLargeFiles) const
+BOOL CQuerySearch::WriteHashesToEDPacket(CEDPacket* pPacket, BOOL bUDP, BOOL bLargeFiles, CEd2kUdpSourceBatch* batch) const
 {
+	if (bUDP && !batch)
+		return FALSE;
+
 	//ASSERT( ( pPacket->m_nType == bUDP ) ? ED2K_C2SG_GETSOURCES2 : ED2K_C2S_GETSOURCES );
 
 	CSingleLock pLock( &Transfers.m_pSection );
@@ -664,7 +673,7 @@ BOOL CQuerySearch::WriteHashesToEDPacket(CEDPacket* pPacket, BOOL bUDP, BOOL bLa
 						}
 
 						if ( bUDP )
-							pDownload->m_tLastED2KGlobal = tNow;
+							batch->entries.push_back({ pDownload->m_nSerID, pDownload->m_oED2K, pDownload->m_tLastED2KGlobal });
 						else
 							pDownload->m_tLastED2KLocal = tNow;
 						nFiles ++;

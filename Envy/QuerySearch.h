@@ -19,6 +19,7 @@
 #pragma once
 
 #include "EnvyFile.h"
+#include "Ed2kUdpSearch.h"
 #include "Schema.h"
 
 class CPacket;
@@ -29,6 +30,8 @@ class CG2Packet;
 class CEDPacket;
 class CDCPacket;
 class CQuerySearch;
+
+using CEd2kUdpSourceBatch = Ed2kUdpSourceBatch<Hashes::Ed2kHash>;
 
 
 typedef CComObjectPtr< CQuerySearch > CQuerySearchPtr;
@@ -129,7 +132,7 @@ private:
 public:
 	CG1Packet*				ToG1Packet(DWORD nTTL = 0) const;
 	CG2Packet*				ToG2Packet(SOCKADDR_IN* pUDP, DWORD nKey) const;
-	CEDPacket*				ToEDPacket(BOOL bUDP, DWORD nServerFlags = 0) const;
+	CEDPacket* ToEDPacket(BOOL bUDP, DWORD nServerFlags = 0, CEd2kUdpSourceBatch* batch = nullptr) const;
 	CDCPacket* ToDCPacket(UINT nNmdcCodePage = 0) const;
 
 private:
@@ -167,9 +170,9 @@ public:
 	CString					BuildRegExp(const CString& strPattern) const;
 
 private:
-	BOOL					WriteHashesToEDPacket(CEDPacket* pPacket, BOOL bUDP, BOOL bLargeFiles) const;
+	BOOL WriteHashesToEDPacket(CEDPacket* pPacket, BOOL bUDP, BOOL bLargeFiles, CEd2kUdpSourceBatch* batch) const;
 
-// Utilities
+	// Utilities
 public:
 	static CQuerySearchPtr FromPacket(CPacket* pPacket, const SOCKADDR_IN* pEndpoint = NULL, BOOL bGUID = FALSE, UINT nNmdcCodePage = 0);
 	static CSearchWnd*		OpenWindow(CQuerySearch* pSearch);

@@ -37,6 +37,9 @@
 #include "Ed2kUdpSearch.h"
 #include "DCPacket.h"
 #include "EDClients.h"
+#include "Transfers.h"
+#include "Download.h"
+#include "Downloads.h"
 
 
 #ifdef _DEBUG
@@ -655,6 +658,20 @@ BOOL CManagedSearch::ExecuteDonkeyMesh(const DWORD /*tTicks*/, const DWORD tSecs
 {
 	ASSUME_LOCK( SearchManager.m_pSection );
 
+	// One pending batch across searches. While transfers are busy we can
+	// still query the primary file, but cannot reuse the secondary slots.
+	auto& pending = SearchManager.m_oPendingEd2kSources;
+	const auto flushBatch = [&]()
+	{
+		if (pending.entries.empty())
+			return;
+		CSingleLock lock(&Transfers.m_pSection);
+		if (lock.Lock(0))
+			pending.Apply([](DWORD serial)
+			              { return Downloads.FindBySID(serial); });
+	};
+	flushBatch();
+
 	CQuickLock oLock( HostCache.eDonkey.m_pSection );
 
 	for ( CHostCacheIterator i = HostCache.eDonkey.Begin(); i != HostCache.eDonkey.End(); ++i )
@@ -694,11 +711,20 @@ BOOL CManagedSearch::ExecuteDonkeyMesh(const DWORD /*tTicks*/, const DWORD tSecs
 			handedOff = Datagrams.Send(&endpoint, packet, TRUE, nullptr, TRUE, &socketSent);
 			return handedOff && socketSent;
 		};
-		const BYTE nOpcode = Ed2kSendUdpSearch(m_pSearch->ToEDPacket(TRUE, pHost->m_nUDPFlags), sendQuery);
+		CEd2kUdpSourceBatch batch;
+		auto* extra = pending.entries.empty() ? &batch : nullptr;
+		const BYTE nOpcode = Ed2kSendUdpSearch(m_pSearch->ToEDPacket(TRUE, pHost->m_nUDPFlags, extra), sendQuery);
 		if (!handedOff)
 			continue;
 		if (!nOpcode)
 			return FALSE; // One socket attempt per walk, including short writes.
+
+		if (!batch.entries.empty())
+		{
+			pending.entries.swap(batch.entries);
+			pending.sentAt = GetTickCount();
+			flushBatch();
+		}
 
 		m_pNodes.SetAt(pHost->m_pAddress.s_addr, tSecs);
 		ManagedSearchDebugLogNoteEd2k(g_managedSearchDebugLog);
