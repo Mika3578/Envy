@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "TransferSettingsLimits.h"
 #include "TransferConnectionCapacity.h"
+#include "ConnectionPortPolicy.h"
 #include "PageSettingsConnection.h"
 #include "DlgHelp.h"
 #include "Network.h"
@@ -113,6 +114,7 @@ BOOL CConnectionSettingsPage::OnInitDialog()
 	m_sInHost				= Settings.Connection.InHost;
 	m_bInRandom				= Settings.Connection.RandomPort;
 	m_nInPort				= m_bInRandom ? 0 : Settings.Connection.InPort;
+	m_nAppliedInPort = static_cast<DWORD>(m_nInPort < 65535 ? m_nInPort : 65535);
 	m_bInBind				= Settings.Connection.InBind;
 	m_sOutHost				= Settings.Connection.OutHost;
 	m_bIgnoreLocalIP		= Settings.Connection.IgnoreLocalIP;
@@ -183,7 +185,7 @@ void CConnectionSettingsPage::OnEditChangeInboundHost()
 
 	UpdateData();
 
-	m_wndInBind.EnableWindow( m_sInHost != strAutomatic );
+	UpdateInboundBinding(m_sInHost, strAutomatic);
 }
 
 void CConnectionSettingsPage::OnChangedInboundHost()
@@ -194,7 +196,17 @@ void CConnectionSettingsPage::OnChangedInboundHost()
 	if ( nIndex != CB_ERR )
 		m_wndInHost.GetLBText( nIndex, strSelection );
 
-	m_wndInBind.EnableWindow( strAutomatic != strSelection );
+	UpdateInboundBinding(strSelection, strAutomatic);
+}
+
+void CConnectionSettingsPage::UpdateInboundBinding(const CString& host, const CString& automatic)
+{
+	// Default to binding when the user selects an explicit address. Applying
+	// the page must not force a previously unchecked box back on.
+	const bool explicitHost = !host.IsEmpty() && host.CompareNoCase(automatic) != 0;
+	if (!explicitHost || !m_wndInBind.IsWindowEnabled())
+		m_wndInBind.SetCheck(explicitHost ? BST_CHECKED : BST_UNCHECKED);
+	m_wndInBind.EnableWindow(explicitHost);
 }
 
 void CConnectionSettingsPage::OnChangeInboundPort()
@@ -251,22 +263,28 @@ void CConnectionSettingsPage::OnOK()
 
 	CString strAutomatic = GetInOutHostTranslation();
 
-	if ( m_sInHost.CompareNoCase( strAutomatic ) == 0 )
+	if (m_sInHost.IsEmpty() || m_sInHost.CompareNoCase(strAutomatic) == 0)
 	{
 		m_sInHost.Empty();
 		m_bInBind = FALSE;
 	}
-	else
-		m_bInBind = TRUE;
 
 	if (m_sOutHost.CompareNoCase(strAutomatic) == 0)
 		m_sOutHost.Empty();
 
 	bool bOldEnableUPnP = Settings.Connection.EnableUPnP;
-	DWORD nOldInPort = Settings.Connection.InPort;
+	const DWORD nOldInPort = Settings.Connection.InPort;
+	const bool bRandomPort = (m_bInRandom && m_nInPort == 0);
+	const DWORD nRequestedPort = static_cast<DWORD>(m_nInPort < 65535 ? m_nInPort : 65535);
+	const DWORD nNewInPort = ConnectionSettingsInPortToStore(Settings.Connection.RandomPort, bRandomPort, nOldInPort,
+	                                                         m_nAppliedInPort, nRequestedPort);
+	m_nAppliedInPort = nRequestedPort;
+	const bool bRestart = ConnectionListenerChanged(nOldInPort, nNewInPort, Settings.Connection.InHost != m_sInHost,
+	                                                Settings.Connection.InBind != (m_bInBind != FALSE));
 	Settings.Connection.FirewallState = m_wndCanAccept.GetCurSel();
 	Settings.Connection.InHost = m_sInHost;
-	Settings.Connection.InPort = m_nInPort < 65535 ? m_nInPort : 65535;
+	if (nOldInPort != nNewInPort)
+		Settings.Connection.InPort = nNewInPort;
 
 	// Obsolete for reference & deletion
 	//if ( m_bEnableUPnP && ( (DWORD)m_nInPort != Settings.Connection.InPort || ! Settings.Connection.EnableUPnP ) )
@@ -277,7 +295,7 @@ void CConnectionSettingsPage::OnOK()
 	//		Network.UPnPFinder->StartDiscovery();
 	//}
 
-	Settings.Connection.RandomPort = (m_bInRandom && m_nInPort == 0);
+	Settings.Connection.RandomPort = bRandomPort;
 	Settings.Connection.EnableUPnP = m_bEnableUPnP != FALSE;
 	Settings.Connection.InBind = m_bInBind != FALSE;
 	Settings.Connection.OutHost = m_sOutHost;
@@ -308,7 +326,7 @@ void CConnectionSettingsPage::OnOK()
 		}
 	}
 
-	if ( nOldInPort != Settings.Connection.InPort )
+	if (bRestart)
 	{
 		CWaitCursor wc;
 		Network.Disconnect();

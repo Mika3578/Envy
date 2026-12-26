@@ -89,9 +89,9 @@ Live Uploads/Downloads limit mapping: [transfer-settings.md](../transfer-setting
 | | FirewallState | Firewall Status | Current firewall configuration state |
 | | OutHost | External IP | User's external IP address |
 | | InHost | Listen Address | Local address to bind to |
-| | InPort | Listen Port | TCP port for incoming connections |
-| | InBind | Bind to Address | Whether to bind to specific local address |
-| | RandomPort | Random Port | Use random port selection |
+| | InPort | Listen Port | Port for incoming connections. If binding fails and Envy selects a fallback, applying the same settings keeps that listener. |
+| | InBind | Bind to Address | Force the listeners to use the selected local address. Automatic addressing disables this option. |
+| | RandomPort | Random Port | Choose a port at startup. Apply and OK keep the session port while random mode stays enabled. Changing the listen address or binding still restarts the listeners. |
 | | InSpeed | Inbound Speed | Internet connection download speed (Kbps) |
 | | OutSpeed | Outbound Speed | Internet connection upload speed (Kbps) |
 | | IgnoreLocalIP | Ignore LAN IPs | Ignore local network IP addresses |

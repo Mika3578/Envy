@@ -60,7 +60,10 @@ protected:
 	virtual void DoDataExchange(CDataExchange* pDX);
 
 protected:
+	DWORD m_nAppliedInPort = 0;
+
 	CString GetInOutHostTranslation();
+	void UpdateInboundBinding(const CString& host, const CString& automatic);
 
 	virtual BOOL OnInitDialog();
 	afx_msg void OnEditChangeInboundHost();
