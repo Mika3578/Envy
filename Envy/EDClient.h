@@ -142,6 +142,7 @@ public:
 	BOOL	AttachDownload(CDownloadTransferED2K* pDownload);
 	void	OnDownloadClose();
 	void	OnUploadClose();
+	void NoteLibraryBusyFileRequest() const;
 	CString	GetSourceURL();
 	void	WritePartStatus(CEDPacket* pPacket, CDownload* pDownload);
 	BOOL	SeekNewDownload(CDownloadSource* pExcept = NULL);

@@ -2137,7 +2137,7 @@ void CEDClient::DetermineUserAgent()
 static volatile LONG s_nLibraryBusyFileRequests = 0;
 static volatile LONG s_tLastLibraryBusyLog = -1;
 
-static void NoteLibraryBusyFileRequest(LPCTSTR pszAddress)
+void CEDClient::NoteLibraryBusyFileRequest() const
 {
 	const ULONG nEvents = (ULONG)InterlockedIncrement(&s_nLibraryBusyFileRequests);
 	const DWORD tNow = GetTickCount();
@@ -2148,7 +2148,7 @@ static void NoteLibraryBusyFileRequest(LPCTSTR pszAddress)
 	// Best-effort single winner: a lost update only delays the next message.
 	if (InterlockedCompareExchange(&s_tLastLibraryBusyLog, (LONG)tNow, tLast) == tLast)
 		theApp.Message(MSG_ERROR, L"ED2K file request from %s deferred, library busy (%lu total).",
-		               pszAddress, nEvents);
+		               (LPCTSTR)m_sAddress, nEvents);
 }
 
 BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
@@ -2168,6 +2168,7 @@ BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
 	if ( Security.IsDenied( &m_pHost.sin_addr ) ||
 		 Security.IsClientBanned( m_sUserAgent ) )
 	{
+		m_oDeferredUploadRequest.Cancel(m_oUpED2K, GetTickCount64());
 		pReply->m_nType = ED2K_C2C_FILENOTFOUND;
 		Send( pReply );
 		theApp.Message( MSG_ERROR, L"ED2K upload to %s blocked by security rules.", m_sAddress);
@@ -2176,6 +2177,7 @@ BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
 
 	if ( ! Settings.eDonkey.Enabled && Settings.Connection.RequireForTransfers )
 	{
+		m_oDeferredUploadRequest.Cancel(m_oUpED2K, GetTickCount64());
 		pReply->m_nType = ED2K_C2C_FILENOTFOUND;
 		Send( pReply );
 		return TRUE;
@@ -2207,7 +2209,9 @@ BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
 	// overhead on the hot path.
 	CDownload* pDownload = bSharedAvailable ? NULL : Downloads.FindByED2K(m_oUpED2K, TRUE);
 
-	switch (Ed2kResolveFileRequestOutcome(bLibraryLocked, bSharedAvailable, pDownload != NULL))
+	const auto outcome = Ed2kResolveFileRequestOutcome(bLibraryLocked, bSharedAvailable, pDownload != NULL);
+	m_oDeferredUploadRequest.RecordFileRequest(outcome, m_oUpED2K, GetTickCount64());
+	switch (outcome)
 	{
 	case Ed2kFileRequestOutcome::AnswerShared:
 		Send(pReply);
@@ -2223,7 +2227,7 @@ BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
 		// Send() releases the reply on the answer paths; the deferred path
 		// sends nothing, so release the pooled packet here.
 		pReply->Release();
-		NoteLibraryBusyFileRequest(m_sAddress);
+		NoteLibraryBusyFileRequest();
 		return TRUE;
 
 	case Ed2kFileRequestOutcome::NotFound:

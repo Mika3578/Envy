@@ -8,6 +8,7 @@
 
 #include "test_framework.h"
 #include "../Envy/Ed2kFileRequestOutcome.h"
+#include <initializer_list>
 
 namespace
 {
@@ -70,12 +71,45 @@ bool TestDeferredUdpReaskOnlySilencesPendingFile()
 	// and still reaches the normal negative reply path.
 	const auto nMissing = Ed2kResolveFileRequestOutcome(true, false, false);
 	bool bReportedMissing = false;
-	oRequest.Dispatch(nMissing, oPending, 110, [&] {
+	oRequest.Dispatch(nMissing, oPending, 161, [&] {
 		bReportedMissing = true;
 		return false;
 	});
-	return bReportedMissing && !oRequest.HandleReask(oPending, 111, 60, noRank);
+	return bReportedMissing && !oRequest.HandleReask(oPending, 162, 60, noRank);
 }
+
+bool TestFileRequestBeforeQueueAndUdpReask()
+{
+	using Outcome = Ed2kFileRequestOutcome;
+	const TestUploadHash file{1};
+	const TestUploadHash other{2};
+	const auto noRank = [] { return false; };
+	Ed2kDeferredUploadRequest<TestUploadHash> request;
+	request.RecordFileRequest(Outcome::DeferredBusy, file, 100);
+	if (!request.HandleReask(file, 101, 60, noRank) || request.HandleReask(other, 102, 60, noRank))
+		return false;
+	request.RecordFileRequest(Outcome::AnswerShared, other, 103);
+	if (!request.HandleReask(file, 159, 60, noRank) || request.HandleReask(file, 160, 60, noRank))
+		return false;
+
+	// A definitive result on a duplicate connection wins within the same tick.
+	request.RecordFileRequest(Outcome::DeferredBusy, file, 161);
+	for (const bool sameFile : { false, true })
+	{
+		Ed2kDeferredUploadRequest<TestUploadHash> resolved;
+		resolved.RecordFileRequest(Outcome::NotFound, sameFile ? file : other, 161);
+		auto survivor = request;
+		survivor.MergeFrom(resolved, 162, 60);
+		resolved.MergeFrom(request, 162, 60);
+		if (survivor.HandleReask(file, 163, 60, noRank) == sameFile ||
+		    resolved.HandleReask(file, 163, 60, noRank) == sameFile)
+			return false;
+	}
+	request.RecordFileRequest(Outcome::DeferredBusy, file, 164);
+	request.RecordFileRequest(Outcome::AnswerDownload, file, 165);
+	return !request.HandleReask(file, 166, 60, noRank);
+}
+
 bool TestDeferredUploadSurvivesClientMerge()
 {
 	Ed2kDeferredUploadRequest<TestUploadHash> oSurvivor;
@@ -186,6 +220,7 @@ void register_ed2k_file_request_outcome_smoke_tests( TestSuite& suite )
 {
 	suite.add_test("ed2k_busy_queue_request_preserves_rank", TestBusyQueueRequestPreservesRank);
 	suite.add_test("ed2k_deferred_udp_reask_only_silences_pending_file", TestDeferredUdpReaskOnlySilencesPendingFile);
+	suite.add_test("ed2k_file_request_before_queue_and_udp_reask", TestFileRequestBeforeQueueAndUdpReask);
 	suite.add_test("ed2k_deferred_upload_survives_client_merge", TestDeferredUploadSurvivesClientMerge);
 	suite.add_test("ed2k_deferred_upload_release_and_replacement", TestDeferredUploadReleaseAndReplacement);
 	suite.add_test("ed2k_client_merge_keeps_latest_resolved_request", TestClientMergeKeepsLatestResolvedRequest);
