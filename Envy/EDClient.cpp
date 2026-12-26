@@ -629,6 +629,9 @@ void CEDClient::Merge(CEDClient* pClient)
 		pClient->m_pUploadTransfer = NULL;
 	}
 
+	m_oDeferredUploadRequest.MergeFrom(pClient->m_oDeferredUploadRequest, GetTickCount64(),
+	                                   Settings.eDonkey.DequeueTime * 1000u);
+
 	// Make sure chat/comments values are carried over
 	if ( ! m_bOpenChat )			m_bOpenChat = pClient->m_bOpenChat;
 	if ( ! m_bCommentSent )			m_bCommentSent = pClient->m_bCommentSent;
@@ -1234,7 +1237,13 @@ BOOL CEDClient::OnPacket(CEDPacket* pPacket)
 		case ED2K_C2C_QUEUEREQUEST:
 			return OnQueueRequest( pPacket );
 		case ED2K_C2C_QUEUERELEASE:
-			if ( m_pUploadTransfer ) m_pUploadTransfer->OnQueueRelease( pPacket );
+			if (m_pUploadTransfer)
+			{
+				m_oDeferredUploadRequest.Cancel(m_pUploadTransfer->m_oED2K, GetTickCount64());
+				m_pUploadTransfer->OnQueueRelease(pPacket);
+			}
+			else
+				m_oDeferredUploadRequest.Clear(GetTickCount64());
 			return TRUE;
 		case ED2K_C2C_REQUESTPARTS:
 			if ( m_pUploadTransfer ) m_pUploadTransfer->OnRequestParts( pPacket );
@@ -2129,7 +2138,7 @@ void CEDClient::DetermineUserAgent()
 static volatile LONG s_nLibraryBusyFileRequests = 0;
 static volatile LONG s_tLastLibraryBusyLog = -1;
 
-static void NoteLibraryBusyFileRequest(LPCTSTR pszAddress)
+void CEDClient::NoteLibraryBusyFileRequest() const
 {
 	const ULONG nEvents = (ULONG)InterlockedIncrement(&s_nLibraryBusyFileRequests);
 	const DWORD tNow = GetTickCount();
@@ -2140,7 +2149,7 @@ static void NoteLibraryBusyFileRequest(LPCTSTR pszAddress)
 	// Best-effort single winner: a lost update only delays the next message.
 	if (InterlockedCompareExchange(&s_tLastLibraryBusyLog, (LONG)tNow, tLast) == tLast)
 		theApp.Message(MSG_ERROR, L"ED2K file request from %s deferred, library busy (%lu total).",
-		               pszAddress, nEvents);
+		               (LPCTSTR)m_sAddress, nEvents);
 }
 
 BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
@@ -2160,6 +2169,7 @@ BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
 	if ( Security.IsDenied( &m_pHost.sin_addr ) ||
 		 Security.IsClientBanned( m_sUserAgent ) )
 	{
+		m_oDeferredUploadRequest.Cancel(m_oUpED2K, GetTickCount64());
 		pReply->m_nType = ED2K_C2C_FILENOTFOUND;
 		Send( pReply );
 		theApp.Message( MSG_ERROR, L"ED2K upload to %s blocked by security rules.", m_sAddress);
@@ -2168,6 +2178,7 @@ BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
 
 	if ( ! Settings.eDonkey.Enabled && Settings.Connection.RequireForTransfers )
 	{
+		m_oDeferredUploadRequest.Cancel(m_oUpED2K, GetTickCount64());
 		pReply->m_nType = ED2K_C2C_FILENOTFOUND;
 		Send( pReply );
 		return TRUE;
@@ -2199,7 +2210,9 @@ BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
 	// overhead on the hot path.
 	CDownload* pDownload = bSharedAvailable ? NULL : Downloads.FindByED2K(m_oUpED2K, TRUE);
 
-	switch (Ed2kResolveFileRequestOutcome(bLibraryLocked, bSharedAvailable, pDownload != NULL))
+	const auto outcome = Ed2kResolveFileRequestOutcome(bLibraryLocked, bSharedAvailable, pDownload != NULL);
+	m_oDeferredUploadRequest.RecordFileRequest(outcome, m_oUpED2K, GetTickCount64());
+	switch (outcome)
 	{
 	case Ed2kFileRequestOutcome::AnswerShared:
 		Send(pReply);
@@ -2215,7 +2228,7 @@ BOOL CEDClient::OnFileRequest(CEDPacket* pPacket)
 		// Send() releases the reply on the answer paths; the deferred path
 		// sends nothing, so release the pooled packet here.
 		pReply->Release();
-		NoteLibraryBusyFileRequest(m_sAddress);
+		NoteLibraryBusyFileRequest();
 		return TRUE;
 
 	case Ed2kFileRequestOutcome::NotFound:
@@ -2288,7 +2301,7 @@ BOOL CEDClient::OnFileStatusRequest(CEDPacket* pPacket)
 
 	case Ed2kFileRequestOutcome::DeferredBusy:
 		pReply->Release();
-		NoteLibraryBusyFileRequest(m_sAddress);
+		NoteLibraryBusyFileRequest();
 		return TRUE;
 
 	case Ed2kFileRequestOutcome::NotFound:
@@ -2361,7 +2374,7 @@ BOOL CEDClient::OnHashsetRequest(CEDPacket* pPacket)
 
 	if (nOutcome == Ed2kHashsetRequestOutcome::DeferredBusy)
 	{
-		NoteLibraryBusyFileRequest(m_sAddress);
+		NoteLibraryBusyFileRequest();
 		return TRUE;
 	}
 	if (nOutcome == Ed2kHashsetRequestOutcome::MetadataUnavailable)
@@ -2459,7 +2472,7 @@ BOOL CEDClient::OnHashsetRequest2(CEDPacket* pPacket)
 
 	if (nOutcome == Ed2kHashsetRequestOutcome::DeferredBusy)
 	{
-		NoteLibraryBusyFileRequest(m_sAddress);
+		NoteLibraryBusyFileRequest();
 		return TRUE;
 	}
 	// Only the ED2K option writes a part hashset. Keep the existing reply
@@ -2570,13 +2583,7 @@ BOOL CEDClient::OnQueueRequest(CEDPacket* /*pPacket*/)
 		return TRUE;
 		// MESSAGE: File not requested yet
 
-	if ( ( m_pUploadTransfer ) && validAndUnequal( m_pUploadTransfer->m_oED2K, m_oUpED2K ) )
-		DetachUpload();
-
-	if ( m_pUploadTransfer == NULL )
-		m_pUploadTransfer = new CUploadTransferED2K( this );
-
-	m_pUploadTransfer->Request( m_oUpED2K );
+	CUploadTransferED2K::Request(*this, m_oUpED2K);
 
 	return TRUE;
 }
@@ -3757,13 +3764,19 @@ BOOL CEDClient::OnReaskCallbackTcp(CEDPacket* pPacket)
 BOOL CEDClient::OnUdpReask(CEDPacket* pPacket)
 {
 	if ( pPacket->GetRemaining() < Hashes::Ed2kHash::byteCount ) return FALSE;
-	if ( ! m_oUpED2K || m_pUploadTransfer == NULL ) return FALSE;
-
 	Hashes::Ed2kHash oED2K;
-	pPacket->Read( oED2K );
-	if ( validAndUnequal( oED2K, m_oUpED2K ) ) return FALSE;
+	pPacket->Read(oED2K);
+	if (!oED2K)
+		return FALSE;
 
-	return m_pUploadTransfer->OnReask();
+	// A later file request can change m_oUpED2K while the old upload still owns its queue position.
+	const auto sendRank = [&]
+	{
+		return m_pUploadTransfer && validAndEqual(m_pUploadTransfer->m_oED2K, oED2K) &&
+		       m_pUploadTransfer->OnReask();
+	};
+	return m_oDeferredUploadRequest.HandleReask(
+	    oED2K, GetTickCount64(), Settings.eDonkey.DequeueTime * 1000u, sendRank);
 }
 
 BOOL CEDClient::OnUdpReaskAck(CEDPacket* pPacket)

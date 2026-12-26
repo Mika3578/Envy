@@ -213,6 +213,10 @@ int CFlags::GetFlagIndex(const CString& sCountryCode) const
 
 HICON CFlags::ExtractIcon(int i)
 {
+	// Restored browse profiles can request a flag before the first skin load.
+	if (i < 0 || i >= GetCount())
+		return NULL;
+
 	return m_pImage.ExtractIcon( i );
 }
 
