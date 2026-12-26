@@ -55,6 +55,14 @@ Since no Examples folder exists in the repository, verification was performed ag
 
 **Implementation Location:** `Envy/EDClient.cpp:1196-1270` (OnPacket switch statement)
 
+The upload side checks shared files and eligible active downloads. A temporary
+Library lock timeout without a usable download match defers file request,
+file status and hashset replies. If the file exists but the requested ED2K
+part hashset is unavailable, incomplete or too large for the 16-bit count,
+both hashset handlers defer the reply. A genuine miss still returns `FILENOTFOUND`.
+Files smaller than one ED2K part keep the empty hashset answer when their
+root is available.
+
 ### eMule Extensions (ED2K_PROTOCOL_EMULE)
 
 **Advanced eMule Features:**

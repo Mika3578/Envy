@@ -776,25 +776,25 @@ bool CLibraryBuilder::DetectVirtualFile(LPCTSTR szPath, HANDLE hFile, QWORD& nOf
 
 bool CLibraryBuilder::DetectVirtualID3v1(HANDLE hFile, QWORD& nOffset, QWORD& nLength)
 {
-	if ( nLength <= 128 )
+	if (nLength <= sizeof(ID3V1))
 		return false;
 
 	ID3V1 pInfo = { 0 };
 	DWORD nRead;
 
-	LONG nPosLow  = (LONG)( ( nOffset + nLength - 128 ) & 0xFFFFFFFF );
-	LONG nPosHigh = (LONG)( ( nOffset + nLength - 128 ) >> 32 );
+	LONG nPosLow = (LONG)((nOffset + nLength - sizeof(ID3V1)) & 0xFFFFFFFF);
+	LONG nPosHigh = (LONG)((nOffset + nLength - sizeof(ID3V1)) >> 32);
 	SetFilePointer( hFile, nPosLow, &nPosHigh, FILE_BEGIN );
 
 	if ( ! ReadFile( hFile, &pInfo, sizeof( pInfo ), &nRead, NULL ) )
 		return false;
 	if ( nRead != sizeof( pInfo ) )
 		return false;
-	if ( memcmp( pInfo.szTag, ID3V1_TAG, 3 ) )
+	const QWORD audioSize = Id3v1AudioSize(pInfo, nLength);
+	if (audioSize == nLength)
 		return false;
 
-	nLength -= 128;
-
+	nLength = audioSize;
 	return true;
 }
 
