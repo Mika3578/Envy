@@ -316,7 +316,7 @@ void CConnectionSettingsPage::OnOK()
 	}
 	else if ( bOldEnableUPnP != Settings.Connection.EnableUPnP )
 	{
-		Network.DeletePorts();
+		Network.QueuePortMapping();
 	}
 
 	CSettingsPage::OnOK();

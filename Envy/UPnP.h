@@ -21,7 +21,13 @@
 class CUPnP
 {
 public:
-	CUPnP() {}
+	CUPnP()
+	{
+		GUID id = {};
+		WCHAR text[39] = {};
+		if (SUCCEEDED(CoCreateGuid(&id)) && StringFromGUID2(id, text, _countof(text)) > 0)
+			m_sMappingOwner = CString(L"Envy ") + text;
+	}
 	virtual ~CUPnP() {}
 
 public:
@@ -29,4 +35,7 @@ public:
 	virtual void StartDiscovery() = 0;
 	virtual void StopAsyncFind() = 0;
 	virtual bool IsAsyncFindRunning() = 0;
+
+protected:
+	CString m_sMappingOwner;
 };

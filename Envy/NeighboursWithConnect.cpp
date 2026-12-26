@@ -67,6 +67,7 @@ CNeighboursWithConnect::~CNeighboursWithConnect()
 
 void CNeighboursWithConnect::Close()
 {
+	m_pendingEd2kServer = {};
 	CNeighboursWithRouting::Close();
 
 	m_nBandwidthIn	= 0;
@@ -118,8 +119,13 @@ CNeighbour* CNeighboursWithConnect::ConnectTo(
 		return NULL;
 
 	// If the list of connected computers already has this IP address
-	if ( Get( pAddress ) )
+	if (const auto existing = Get(pAddress))
 	{
+		// Reselecting the active server cancels a deferred switch. The index is IP-only.
+		if (!bAutomatic && nProtocol == PROTOCOL_ED2K && existing->m_nProtocol == PROTOCOL_ED2K &&
+		    ntohs(existing->m_pHost.sin_port) == nPort)
+			m_pendingEd2kServer = {};
+
 		// If not automatic (do), report that we're already connected to that computer, and return no new connection made
 		if ( ! bAutomatic )
 			theApp.Message( MSG_ERROR, IDS_CONNECTION_ALREADY_ABORT, (LPCTSTR)CString( inet_ntoa( pAddress ) ) );
@@ -140,7 +146,7 @@ CNeighbour* CNeighboursWithConnect::ConnectTo(
 			break;
 		case PROTOCOL_ED2K:
 			Settings.eDonkey.Enabled = true;
-			CloseDonkeys();		// Reset the eDonkey2000 network (do)
+			m_pendingEd2kServer = {};
 			break;
 		case PROTOCOL_BT:
 			Settings.BitTorrent.Enabled = true;
@@ -160,6 +166,18 @@ CNeighbour* CNeighboursWithConnect::ConnectTo(
 	// Run network connect (do), and leave if it reports an error
 	if ( ! Network.Connect() )
 		return NULL;
+
+	if (nProtocol == PROTOCOL_ED2K && bAutomatic && m_pendingEd2kServer.address)
+		return NULL;
+
+	// A manual request can start the network before its listener is bound.
+	if (nProtocol == PROTOCOL_ED2K && Settings.Connection.EnableUPnP &&
+	    (!Network.GetListenPort() || Network.IsAwaitingPortMapping()))
+	{
+		if (!bAutomatic)
+			m_pendingEd2kServer = { pAddress.s_addr, nPort };
+		return NULL;
+	}
 
 	// Create a compatible Neighbour object type connected to the IP address, and return the pointer to it
 
@@ -819,6 +837,20 @@ void CNeighboursWithConnect::OnRun()
 	if ( ! pLock.Lock( 100 ) )
 		return;
 
+	// Replay through the normal entry point so address and duplicate checks
+	// run again before creating a socket.
+	if (m_pendingEd2kServer.address)
+	{
+		const auto server = m_pendingEd2kServer.Take(Network.IsConnected() && Settings.eDonkey.Enabled,
+		                                             Network.IsAwaitingPortMapping());
+		if (server.address)
+		{
+			IN_ADDR address = {};
+			address.s_addr = server.address;
+			ConnectTo(address, server.port, PROTOCOL_ED2K, FALSE);
+		}
+	}
+
 	// Maintain the network (do)
 	// Count how many connections of each type we have, calculate how many we should have, and close and open connections accordingly
 	// Makes new connections by getting IP addresses from the host caches for each network
@@ -1018,6 +1050,11 @@ void CNeighboursWithConnect::Maintain()
 		// If we don't have enough hubs for this protocol
 		if ( nCount[ nProtocol ][ ntHub ] < nLimit[ nProtocol ][ ntHub ] )
 		{
+			// An ED2K server login before UPnP has mapped the listen port gets a
+			// LowID: wait for the mapping result, at most PORT_MAPPING_LOGIN_WAIT_MS.
+			if (nProtocol == PROTOCOL_ED2K && m_pendingEd2kServer.BlocksAutomatic(Network.IsAwaitingPortMapping()))
+				continue;
+
 			// Don't try to connect to G1 right away, wait a few seconds to reduce the number of connections
 			if ( nProtocol != PROTOCOL_G2 && Settings.Gnutella2.Enabled )
 			{

@@ -19,6 +19,7 @@
 #pragma once
 
 #include "UPnP.h"
+#include "PortMappingConnectPolicy.h"
 
 class CUPnPNAT : public CUPnP, public CThreadImpl
 {
@@ -40,5 +41,6 @@ protected:
 	void OnRun();
 
 	// Create port mapping
-	WORD MapPort(IStaticPortMappingCollection* pCollection, LPCWSTR szLocalIP, WORD nPort, LPCWSTR szProtocol, LPCWSTR szDescription);
+	PortMappingStep MapPort(IStaticPortMappingCollection* pCollection, LPCWSTR szLocalIP, WORD nPort, PortMappingProtocol protocol);
+	void RemoveOwnedMapping(IStaticPortMappingCollection* pCollection, PortMappingProtocol protocol);
 };

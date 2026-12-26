@@ -111,8 +111,8 @@ Live Uploads/Downloads limit mapping: [transfer-settings.md](../transfer-setting
 | | SlowConnect | Slow Connect Mode | Connect to one network at a time |
 | | EnableFirewallException | Firewall Exception | Add Windows Firewall exception |
 | | DeleteFirewallException | Remove Firewall Exception | Remove firewall exception on exit |
-| | EnableUPnP | UPnP Support | Enable automatic port forwarding |
-| | DeleteUPnPPorts | UPnP Cleanup | Remove port forwarding on exit |
+| | EnableUPnP | UPnP Support | Enable automatic forwarding for the bound TCP/UDP port. After binding, Envy defers ED2K server connections until mapping succeeds, all methods fail, or 40 seconds pass. A manual selection keeps the current server until the replacement connection starts. |
+| | DeleteUPnPPorts | UPnP Cleanup | On disconnect, UPnP deactivation or exit, try to remove rules created by this session. A matching rule from a previous session or another application is reused without taking ownership. It may keep forwarding traffic after exit. Review stale rules on the router. |
 | | UPnPTimeout | UPnP Timeout | Timeout for UPnP device responses (ms) |
 | | UPnPRefreshTime | UPnP Refresh | Port mapping refresh interval |
 | | SkipWANPPPSetup | Skip WAN PPP | Skip WANPPPConn1 device setup |
