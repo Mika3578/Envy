@@ -250,6 +250,16 @@ static bool test_recheck_cancellation_keeps_borrowed_rule()
 	return !pair.Run() && !pair.published && !pair.tcpRemoved && pair.udpRemoved;
 }
 
+static bool test_existing_mapping_is_not_adopted_on_cleanup()
+{
+	constexpr auto owner = "Envy {current}";
+	return PortMappingIsOwned<char>(owner, owner) &&
+	       !PortMappingIsOwned<char>(owner, "Envy {previous}") &&
+	       !PortMappingIsOwned<char>(owner, "Envy") &&
+	       !PortMappingIsOwned<char>(owner, "manual") &&
+	       !PortMappingIsOwned<wchar_t>(L"Envy {current}", L"Envy {other}");
+}
+
 static bool test_legacy_udp_first_rolls_back_on_tcp_failure()
 {
 	TestPortPair pair;
@@ -368,6 +378,7 @@ void register_port_mapping_connect_policy_tests(TestSuite& suite)
 	suite.add_test("ED2K manual selection wins at mapping deadline", test_mapping_expires_between_scheduler_passes);
 	suite.add_test("ED2K manual server selection survives mapping once", test_manual_server_selection_during_mapping);
 	suite.add_test("UPnP activation on a bound listener", test_mapping_activation_on_bound_listener);
+	suite.add_test("UPnP cleanup preserves previous and foreign owners", test_existing_mapping_is_not_adopted_on_cleanup);
 	suite.add_test("MiniUPnP requires explicit enable", test_mini_mapping_requires_explicit_enable);
 	suite.add_test("UPnP recheck: gateway replaced first protocol", test_recheck_first_rule_before_publish);
 	suite.add_test("UPnP recheck: cancelled with borrowed TCP rule", test_recheck_cancellation_keeps_borrowed_rule);

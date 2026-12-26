@@ -119,8 +119,13 @@ CNeighbour* CNeighboursWithConnect::ConnectTo(
 		return NULL;
 
 	// If the list of connected computers already has this IP address
-	if ( Get( pAddress ) )
+	if (const auto existing = Get(pAddress))
 	{
+		// Reselecting the active server cancels a deferred switch. The index is IP-only.
+		if (!bAutomatic && nProtocol == PROTOCOL_ED2K && existing->m_nProtocol == PROTOCOL_ED2K &&
+		    ntohs(existing->m_pHost.sin_port) == nPort)
+			m_pendingEd2kServer = {};
+
 		// If not automatic (do), report that we're already connected to that computer, and return no new connection made
 		if ( ! bAutomatic )
 			theApp.Message( MSG_ERROR, IDS_CONNECTION_ALREADY_ABORT, (LPCTSTR)CString( inet_ntoa( pAddress ) ) );
@@ -142,7 +147,6 @@ CNeighbour* CNeighboursWithConnect::ConnectTo(
 		case PROTOCOL_ED2K:
 			Settings.eDonkey.Enabled = true;
 			m_pendingEd2kServer = {};
-			CloseDonkeys();		// Reset the eDonkey2000 network (do)
 			break;
 		case PROTOCOL_BT:
 			Settings.BitTorrent.Enabled = true;

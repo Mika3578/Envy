@@ -94,6 +94,10 @@ BOOL CEDNeighbour::ConnectTo(const IN_ADDR* pAddress, WORD nPort, BOOL bAutomati
 	m_nState		= nrsConnecting;
 	m_bAutomatic	= bAutomatic;
 
+	// Keep the old session through mapping and synchronous connect failures.
+	if (!bAutomatic)
+		Neighbours.CloseDonkeys();
+
 	Neighbours.Add( this );
 
 	return TRUE;

@@ -925,10 +925,10 @@ void CNetwork::PostRun()
 	// Invalidate outstanding discovery and service callbacks before reusing a
 	// listener port. Joining a worker while holding m_pSection can deadlock.
 	m_nListenPort = 0;
-	if (m_bPortMappingCleanup.exchange(false))
-		DeletePorts();
-	else if (UPnPFinder)
-		UPnPFinder->StopAsyncFind();
+	// A later settings change while offline has no network worker to drain
+	// a cleanup request. Retire this listener's mappings before the worker exits.
+	m_bPortMappingCleanup = false;
+	DeletePorts();
 
 	{
 		CQuickLock oLock( m_pSection );
@@ -952,9 +952,6 @@ void CNetwork::PostRun()
 
 		DiscoveryServices.Stop();
 
-		// UPnP handled in Network.Clear():
-		//DeletePorts();
-		//UPnPFinder.Free();
 	}
 
 	{
@@ -1662,7 +1659,9 @@ void CNetwork::QueuePortMapping()
 {
 	if (!Settings.Connection.EnableUPnP)
 	{
-		m_bPortMappingCleanup = true;
+		// PostRun handles an unbound or disconnecting listener.
+		if (GetListenPort())
+			m_bPortMappingCleanup = true;
 		return;
 	}
 	// Bind and explicit activation start a wait. Routine refreshes never extend it.
