@@ -100,6 +100,17 @@ HRESULT ReadNatMapping(IStaticPortMappingCollection* collection, WORD port,
 	}
 	return E_FAIL;
 }
+
+bool NatMappingMatches(IStaticPortMapping* entry, LPCWSTR localIP, WORD port)
+{
+	CComBSTR client;
+	long externalPort = 0, internalPort = 0;
+	VARIANT_BOOL enabled = VARIANT_FALSE;
+	return entry && SUCCEEDED(entry->get_InternalClient(&client)) &&
+	       SUCCEEDED(entry->get_ExternalPort(&externalPort)) && externalPort == port &&
+	       SUCCEEDED(entry->get_InternalPort(&internalPort)) && SUCCEEDED(entry->get_Enabled(&enabled)) &&
+	       PortMappingEndpointMatches(port, internalPort, CString(client).CompareNoCase(localIP) == 0, enabled == VARIANT_TRUE);
+}
 }
 
 void CUPnPNAT::RemoveOwnedMapping(IStaticPortMappingCollection* collection, PortMappingProtocol protocol)
@@ -200,12 +211,19 @@ void CUPnPNAT::OnRun()
 				IP_ADAPTER_INFO& pInfo = *(PIP_ADAPTER_INFO)pAdapterInfo.get();
 				CString strLocalIP( (LPCSTR)( pInfo.IpAddressList.IpAddress.String ) );
 
+				const auto verify = [&](PortMappingProtocol protocol)
+				{
+					CComPtr<IStaticPortMapping> entry;
+					const CComBSTR name(NatProtocolName(protocol));
+					return ReadNatMapping(pCollection, nPort, name, entry) == S_OK &&
+					       NatMappingMatches(entry, strLocalIP, nPort);
+				};
 				for (int i = 0; i < 5 && IsThreadEnabled(); ++i)
 				{
 					bSuccess = TryPortMappingPair(PortMappingProtocol::Tcp, [&](PortMappingProtocol protocol)
 					                              { return MapPort(pCollection, strLocalIP, nPort, protocol); }, [&](PortMappingProtocol protocol)
 					                              { RemoveOwnedMapping(pCollection, protocol); }, [&]
-					                              { return IsThreadEnabled() && PortMappingMatchesListener(Network.GetListenPort(), nPort); }, [&]
+					                              { return IsThreadEnabled() && PortMappingMatchesListener(Network.GetListenPort(), nPort); }, verify, [&]
 					                              { return Network.OnMapSuccess(nPort, m_sExternalAddress.IsEmpty() ? nullptr : m_sExternalAddress.GetString()); });
 					if (bSuccess || !PortMappingMatchesListener(Network.GetListenPort(), nPort))
 						break;
@@ -261,13 +279,7 @@ PortMappingStep CUPnPNAT::MapPort(IStaticPortMappingCollection* collection, LPCW
 			return { false, true };
 	}
 
-	CComBSTR client;
-	long externalPort = 0, internalPort = 0;
-	VARIANT_BOOL enabled = VARIANT_FALSE;
-	const bool usable = entry && SUCCEEDED(entry->get_InternalClient(&client)) &&
-	                    SUCCEEDED(entry->get_ExternalPort(&externalPort)) && externalPort == port &&
-	                    SUCCEEDED(entry->get_InternalPort(&internalPort)) && SUCCEEDED(entry->get_Enabled(&enabled)) &&
-	                    PortMappingEndpointMatches(port, internalPort, CString(client).CompareNoCase(localIP) == 0, enabled == VARIANT_TRUE);
+	const bool usable = NatMappingMatches(entry, localIP, port);
 
 	if (usable)
 	{

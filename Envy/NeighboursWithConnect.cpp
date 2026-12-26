@@ -67,6 +67,7 @@ CNeighboursWithConnect::~CNeighboursWithConnect()
 
 void CNeighboursWithConnect::Close()
 {
+	m_pendingEd2kServer = {};
 	CNeighboursWithRouting::Close();
 
 	m_nBandwidthIn	= 0;
@@ -140,6 +141,7 @@ CNeighbour* CNeighboursWithConnect::ConnectTo(
 			break;
 		case PROTOCOL_ED2K:
 			Settings.eDonkey.Enabled = true;
+			m_pendingEd2kServer = {};
 			CloseDonkeys();		// Reset the eDonkey2000 network (do)
 			break;
 		case PROTOCOL_BT:
@@ -160,6 +162,18 @@ CNeighbour* CNeighboursWithConnect::ConnectTo(
 	// Run network connect (do), and leave if it reports an error
 	if ( ! Network.Connect() )
 		return NULL;
+
+	if (nProtocol == PROTOCOL_ED2K && bAutomatic && m_pendingEd2kServer.address)
+		return NULL;
+
+	// A manual request can start the network before its listener is bound.
+	if (nProtocol == PROTOCOL_ED2K && Settings.Connection.EnableUPnP &&
+	    (!Network.GetListenPort() || Network.IsAwaitingPortMapping()))
+	{
+		if (!bAutomatic)
+			m_pendingEd2kServer = { pAddress.s_addr, nPort };
+		return NULL;
+	}
 
 	// Create a compatible Neighbour object type connected to the IP address, and return the pointer to it
 
@@ -819,6 +833,20 @@ void CNeighboursWithConnect::OnRun()
 	if ( ! pLock.Lock( 100 ) )
 		return;
 
+	// Replay through the normal entry point so address and duplicate checks
+	// run again before creating a socket.
+	if (m_pendingEd2kServer.address)
+	{
+		const auto server = m_pendingEd2kServer.Take(Network.IsConnected() && Settings.eDonkey.Enabled,
+		                                             Network.IsAwaitingPortMapping());
+		if (server.address)
+		{
+			IN_ADDR address = {};
+			address.s_addr = server.address;
+			ConnectTo(address, server.port, PROTOCOL_ED2K, FALSE);
+		}
+	}
+
 	// Maintain the network (do)
 	// Count how many connections of each type we have, calculate how many we should have, and close and open connections accordingly
 	// Makes new connections by getting IP addresses from the host caches for each network
@@ -1020,7 +1048,7 @@ void CNeighboursWithConnect::Maintain()
 		{
 			// An ED2K server login before UPnP has mapped the listen port gets a
 			// LowID: wait for the mapping result, at most PORT_MAPPING_LOGIN_WAIT_MS.
-			if (nProtocol == PROTOCOL_ED2K && Network.IsAwaitingPortMapping())
+			if (nProtocol == PROTOCOL_ED2K && m_pendingEd2kServer.BlocksAutomatic(Network.IsAwaitingPortMapping()))
 				continue;
 
 			// Don't try to connect to G1 right away, wait a few seconds to reduce the number of connections

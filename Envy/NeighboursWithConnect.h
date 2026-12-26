@@ -23,6 +23,7 @@
 #pragma once
 
 #include "NeighboursWithRouting.h"
+#include "PortMappingConnectPolicy.h"
 
 class CConnection;
 
@@ -31,6 +32,7 @@ class CConnection;
 class CNeighboursWithConnect : public CNeighboursWithRouting
 {
 protected:
+	PendingEd2kServer m_pendingEd2kServer;
 	CNeighboursWithConnect();
 	virtual ~CNeighboursWithConnect();
 

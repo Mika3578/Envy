@@ -109,6 +109,10 @@ struct TestPortPair
 	int calls = 0;
 	int changePortAfter = 0;
 	bool accept = true;
+	bool replaced = false;
+	bool cancelOnVerify = false;
+	bool published = false;
+	int checks = 0;
 	bool tcpRemoved = false;
 	bool udpRemoved = false;
 	bool udpRemoveAttempted = false;
@@ -131,7 +135,13 @@ struct TestPortPair
 				    (protocol == PortMappingProtocol::Tcp ? tcpRemoved : udpRemoved) = true;
 		    },
 		    [&] { return PortMappingMatchesListener(activePort, 4662); },
-		    [&] { return accept; });
+		    [&](PortMappingProtocol protocol) {
+			    ++checks;
+			    if (cancelOnVerify)
+				    activePort = 0;
+			    return protocol == first && !replaced;
+		    },
+		    [&] { published = true; return accept; });
 	}
 };
 }
@@ -215,6 +225,31 @@ static bool test_publish_rejection_preserves_borrowed_mapping()
 	return !pair.Run() && !pair.tcpRemoved && pair.udpRemoved;
 }
 
+static bool test_recheck_first_rule_before_publish()
+{
+	for (auto first : { PortMappingProtocol::Tcp, PortMappingProtocol::Udp })
+	{
+		TestPortPair valid;
+		if (!valid.Run(first) || valid.calls != 2 || valid.checks != 1 || !valid.published)
+			return false;
+
+		TestPortPair overwritten;
+		overwritten.replaced = true;
+		if (overwritten.Run(first) || overwritten.published || overwritten.checks != 1 ||
+		    !overwritten.tcpRemoved || !overwritten.udpRemoved)
+			return false;
+	}
+	return true;
+}
+
+static bool test_recheck_cancellation_keeps_borrowed_rule()
+{
+	TestPortPair pair;
+	pair.tcp.create = false;
+	pair.cancelOnVerify = true;
+	return !pair.Run() && !pair.published && !pair.tcpRemoved && pair.udpRemoved;
+}
+
 static bool test_legacy_udp_first_rolls_back_on_tcp_failure()
 {
 	TestPortPair pair;
@@ -223,8 +258,119 @@ static bool test_legacy_udp_first_rolls_back_on_tcp_failure()
 	return !pair.Run(PortMappingProtocol::Udp) && !pair.tcpRemoved && pair.udpRemoved;
 }
 
+static bool test_mapping_activation_on_bound_listener()
+{
+	const auto start = PortMappingWaitStart(true, 4662, 90000);
+	const auto queued = PortMappingProgressFromUPnP(true, false, true);
+	return start == 90000 && PortMappingWaitStart(false, 4662, 90000) == 0 &&
+	       PortMappingWaitStart(true, 0, 90000) == 0 && PortMappingWaitStart(true, 4662, 0) != 0 &&
+	       PortMappingDefersServerLogin(true, start, start + 1, queued) &&
+	       !PortMappingDefersServerLogin(true, start, start + PORT_MAPPING_LOGIN_WAIT_MS, queued);
+}
+
+static bool test_mini_mapping_requires_explicit_enable()
+{
+	return MiniMappingEnabled("1") && !MiniMappingEnabled("") && !MiniMappingEnabled("0") &&
+	       !MiniMappingEnabled("tru") && !MiniMappingEnabled("fal") && !MiniMappingEnabled("1x") &&
+	       !MiniMappingEnabled(" 1") && !MiniMappingEnabled("2");
+}
+
+static bool test_manual_server_selection_during_mapping()
+{
+	PendingEd2kServer pending{ 1, 4661 };
+	if (pending.Take(true, true).address)
+		return false;
+	pending = { 2, 4242 };
+	const auto selected = pending.Take(true, false);
+	if (selected.address != 2 || selected.port != 4242 || pending.Take(true, false).address)
+		return false;
+	pending = { 3, 4661 };
+	return !pending.Take(false, true).address && !pending.Take(true, false).address;
+}
+
+static bool test_mapping_expires_between_scheduler_passes()
+{
+	PendingEd2kServer pending{ 1, 4661 };
+	if (pending.Take(true, true).address || !pending.BlocksAutomatic(false))
+		return false;
+	return pending.Take(true, false).address == 1 && !pending.BlocksAutomatic(false) &&
+	       pending.BlocksAutomatic(true);
+}
+
+static bool test_discovery_cancellation_rejects_reused_handle()
+{
+	PortMappingDiscovery state;
+	const auto first = state.Begin(4662, false);
+	if (!state.Activate(first, 17) || !state.Close(first) || state.Matches(first, 17, 4662))
+		return false;
+	std::int32_t handle = 0;
+	if (!state.TakeClosedHandle(handle) || handle != 17 || state.TakeClosedHandle(handle))
+		return false;
+	const auto second = state.Begin(4662, false);
+	return state.Activate(second, 17) && !state.Matches(first, 17, 4662) && !state.Close(first) &&
+	       !state.Matches(second, 18, 4662) && !state.Matches(second, 17, 4663) &&
+	       state.Matches(second, 17, 4662);
+}
+
+static bool test_discovery_timeout_during_pair()
+{
+	PortMappingDiscovery state;
+	const auto id = state.Begin(4662, false);
+	if (!state.Activate(id, 17))
+		return false;
+	std::int32_t handle = 0;
+	if (state.TakeClosedHandle(handle))
+		return false;
+	int removed = 0;
+	int published = 0;
+	const bool accepted = TryPortMappingPair(PortMappingProtocol::Udp,
+	    [](PortMappingProtocol) { return PortMappingStep{ true, true }; },
+	    [&](PortMappingProtocol) { ++removed; }, [&] { return state.Matches(id, 17, 4662); },
+	    [&](PortMappingProtocol) { return state.Close(id); }, [&] { ++published; return true; });
+	return !accepted && !published && removed == 2 && !state.Close(id) &&
+	       state.TakeClosedHandle(handle) && handle == 17 && !state.TakeClosedHandle(handle);
+}
+
+static bool test_discovery_cancel_during_create()
+{
+	PortMappingDiscovery state;
+	const auto id = state.Begin(4662, false);
+	return state.Close(id) && !state.Activate(id, 17) && !state.active;
+}
+
+static bool test_reentrant_shutdown_defers_cleanup_until_join()
+{
+	PortMappingWorkerShutdown worker;
+	int joins = 0;
+	int removed = 0;
+	bool joined = false;
+	bool premature = false;
+	auto clean = [&]
+	{
+		premature = !joined;
+		++removed;
+	};
+	worker.Run(false, [&]
+	{
+		++joins;
+		worker.Run(true, [&] { ++joins; }, clean);
+		joined = true;
+	}, clean);
+	return joins == 1 && removed == 1 && !premature && !worker.stopping && !worker.cleanup;
+}
+
 void register_port_mapping_connect_policy_tests(TestSuite& suite)
 {
+	suite.add_test("UPnP nested cleanup waits for worker exit", test_reentrant_shutdown_defers_cleanup_until_join);
+	suite.add_test("UPnP reused handle rejects old discovery", test_discovery_cancellation_rejects_reused_handle);
+	suite.add_test("UPnP timeout during final read rolls back both rules", test_discovery_timeout_during_pair);
+	suite.add_test("UPnP cancellation during creation", test_discovery_cancel_during_create);
+	suite.add_test("ED2K manual selection wins at mapping deadline", test_mapping_expires_between_scheduler_passes);
+	suite.add_test("ED2K manual server selection survives mapping once", test_manual_server_selection_during_mapping);
+	suite.add_test("UPnP activation on a bound listener", test_mapping_activation_on_bound_listener);
+	suite.add_test("MiniUPnP requires explicit enable", test_mini_mapping_requires_explicit_enable);
+	suite.add_test("UPnP recheck: gateway replaced first protocol", test_recheck_first_rule_before_publish);
+	suite.add_test("UPnP recheck: cancelled with borrowed TCP rule", test_recheck_cancellation_keeps_borrowed_rule);
 	suite.add_test("UPnP cleanup: preserve the active port across control URLs", test_cleanup_preserves_active_port_across_control_urls);
 	suite.add_test("UPnP rollback: failed TCP read-back", test_failed_tcp_readback_rolls_back_tcp_only);
 	suite.add_test("UPnP rollback: UDP add failure", test_udp_add_failure_rolls_back_tcp);

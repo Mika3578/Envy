@@ -19,7 +19,16 @@
 #pragma once
 
 #include "UPnP.h"
+#include "PortMappingConnectPolicy.h"
 #include <atomic>
+#include <memory>
+
+class CUPnPFinder;
+struct FinderCallbackContext
+{
+	CCriticalSection section;
+	CUPnPFinder* owner = nullptr;
+};
 
 
 class CUPnPFinder : public CUPnP
@@ -38,11 +47,12 @@ public:
 	typedef CComPtr< IUPnPDevice > DevicePointer;
 	typedef CComPtr< IUPnPService > ServicePointer;
 
-	void StartDiscovery(bool bSecondTry);
+	void StartDiscovery(std::uint64_t retryGeneration);
 	void AddDevice(DevicePointer pDevice, bool bAddChilds, int nLevel = 0);
 	void RemoveDevice(CComBSTR bsUDN);
-	bool OnSearchComplete();
-	bool IsCurrentDiscovery(LONG handle) const;
+	void OnSearchComplete(std::uint64_t id, LONG handle);
+	bool IsCurrentDiscovery(std::uint64_t id, LONG handle);
+	bool HasActiveDiscovery();
 
 	static CString translateUPnPResult(HRESULT hr);
 	static HRESULT UPnPMessage(HRESULT hr);
@@ -71,12 +81,14 @@ private:
 		CComBSTR m_udn;
 	};
 
-	void ProcessAsyncFind(BSTR bsSearchType) noexcept;
+	void ProcessAsyncFind(BSTR bsSearchType, std::uint64_t id);
+	void CancelFind(LONG handle) noexcept;
+	void FailDiscovery(std::uint64_t id);
 	HRESULT	GetDeviceServices(DevicePointer pDevice);
-	void	StartPortMapping();
-	HRESULT	MapPort(const ServicePointer& service);
+	void StartPortMapping(const PortMappingDiscovery& attempt);
+	HRESULT MapPort(const ServicePointer& service, const PortMappingDiscovery& attempt);
 	void	DeleteExistingPortMappings(ServicePointer pService);
-	void CreatePortMappings(ServicePointer pService, WORD nPort);
+	void CreatePortMappings(ServicePointer service, const PortMappingDiscovery& attempt);
 	HRESULT SaveServices(CComPtr< IEnumUnknown >, const LONG nTotalItems);
 
 	HRESULT InvokeAction(ServicePointer pService, CComBSTR action, LPCTSTR pszInArgString, CString& strResult);
@@ -92,26 +104,24 @@ private:
 
 // Public members
 public:
-	DWORD	m_tLastEvent;	// When the last event was received?
+	std::atomic<DWORD> m_tLastEvent; // When the last event was received?
 
-// Private members
+	// Private members
 private:
 	std::vector< CAdapt< DevicePointer > >	m_pDevices;
 	std::vector< CAdapt< ServicePointer> >	m_pServices;
-	CComPtr< IUPnPServiceCallback > 		m_pServiceCallback;
-	CComPtr< IUPnPDeviceFinderCallback >	m_pDeviceFinderCallback;
-	FinderPointer							m_pDeviceFinder;
-
-	std::atomic<LONG> m_nAsyncFindHandle;
-	std::atomic<WORD> m_nDiscoveryPort{ 0 };
-	std::atomic<bool> m_bAsyncFindRunning;
+	std::shared_ptr<std::atomic<std::uint64_t>> m_mappedGeneration = std::make_shared<std::atomic<std::uint64_t>>(0);
+	FinderPointer m_pDeviceFinder;
+	std::shared_ptr<FinderCallbackContext> m_callbacks = std::make_shared<FinderCallbackContext>();
+	CCriticalSection m_discoverySection;
+	PortMappingDiscovery m_discovery;
+	std::uint64_t m_retryGeneration = 0;
 	bool	m_bPortIsFree;
 	CString m_sLocalIP;
 	CString m_sExternalIP;
 	bool	m_bADSL;			// Is the device ADSL?
 	bool	m_bADSLFailed;		// Did port mapping failed for the ADSL device?
 	bool	m_bInited;
-	bool	m_bSecondTry;
 	bool	m_bDisableWANIPSetup;
 	bool	m_bDisableWANPPPSetup;
 	ServicePointer m_pWANIPService;
@@ -124,12 +134,14 @@ private:
 class CDeviceFinderCallback : public IUnknownImplementation< IUPnPDeviceFinderCallback >
 {
 public:
-	CDeviceFinderCallback(CUPnPFinder& instance)
-		: m_instance( instance )
+	CDeviceFinderCallback(const std::shared_ptr<FinderCallbackContext>& context, std::uint64_t id)
+	    : m_context(context)
+	    , m_generation(id)
 	{}
 
 private:
-	CUPnPFinder& m_instance;
+	std::shared_ptr<FinderCallbackContext> m_context;
+	const std::uint64_t m_generation;
 
 	HRESULT __stdcall DeviceAdded(LONG nFindData, IUPnPDevice* pDevice);
 	HRESULT __stdcall DeviceRemoved(LONG nFindData, BSTR bsUDN);
@@ -141,12 +153,14 @@ private:
 class CServiceCallback : public IUnknownImplementation< IUPnPServiceCallback >
 {
 public:
-	CServiceCallback(CUPnPFinder& instance)
-		: m_instance( instance )
+	CServiceCallback(const std::shared_ptr<std::atomic<std::uint64_t>>& mapped, std::uint64_t id)
+	    : m_mapped(mapped)
+	    , m_generation(id)
 	{}
 
 private:
-	CUPnPFinder& m_instance;
+	std::shared_ptr<std::atomic<std::uint64_t>> m_mapped;
+	const std::uint64_t m_generation;
 
 	HRESULT __stdcall StateVariableChanged(IUPnPService* pService, LPCWSTR pszStateVarName, VARIANT varValue);
 	HRESULT __stdcall ServiceInstanceDied(IUPnPService* pService);

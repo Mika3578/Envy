@@ -215,12 +215,22 @@ CMiniUPnP::~CMiniUPnP()
 
 void CMiniUPnP::StartDiscovery()
 {
-	BeginThread( "MiniUPnP" );
+	CQuickLock lock(m_pLifecycle);
+	if (!m_shutdown.stopping && !IsThreadAlive() && !BeginThread("MiniUPnP"))
+		Network.OnMapFailed(Network.GetListenPort());
+}
+
+void CMiniUPnP::StopWorker(bool remove)
+{
+	CQuickLock lock(m_pLifecycle);
+	m_shutdown.Run(remove, [this]
+	               { CloseThread(INFINITE); }, [this]
+	               { CleanOwnedMappings(0); });
 }
 
 void CMiniUPnP::StopAsyncFind()
 {
-	CloseThread();
+	StopWorker(false);
 }
 
 namespace
@@ -237,7 +247,7 @@ struct MiniUPnPMapping
 	bool Matches(const char* expectedClient, WORD expectedPort) const
 	{
 		return PortMappingEndpointMatches(expectedPort, atoi(port), strcmp(client, expectedClient) == 0,
-		                                  enabled[0] != '0' && _stricmp(enabled, "false") != 0);
+		                                  MiniMappingEnabled(enabled));
 	}
 };
 
@@ -249,6 +259,8 @@ const char* MiniProtocolName(PortMappingProtocol protocol)
 int ReadMiniMapping(const char* control, const char* service, const char* port,
                     const char* protocol, MiniUPnPMapping& mapping)
 {
+	// The library leaves optional fields unchanged when the gateway omits them.
+	mapping = {};
 	return UPNP_GetSpecificPortMappingEntry(control, service, port, protocol, nullptr,
 	                                        mapping.client, mapping.port, mapping.description, mapping.enabled, nullptr);
 }
@@ -303,12 +315,13 @@ void CMiniUPnP::CleanOwnedMappings(WORD keepPort)
 
 void CMiniUPnP::DeletePorts()
 {
-	CleanOwnedMappings(0);
+	StopWorker(true);
 }
 
 bool CMiniUPnP::IsAsyncFindRunning()
 {
-	return IsThreadAlive();
+	CQuickLock lock(m_pLifecycle);
+	return m_shutdown.stopping || IsThreadAlive();
 }
 
 PortMappingStep CMiniUPnP::MapAndVerifyProtocol(PortMappingProtocol protocol, WORD nPort,
@@ -357,10 +370,18 @@ PortMappingStep CMiniUPnP::MapAndVerifyProtocol(PortMappingProtocol protocol, WO
 
 bool CMiniUPnP::TryMapPortPair(WORD nPort, const char* pszInternalIP, int& nCommandResult)
 {
+	const auto verify = [&](PortMappingProtocol protocol)
+	{
+		CStringA port;
+		port.Format("%u", nPort);
+		MiniUPnPMapping entry;
+		nCommandResult = ReadMiniMapping(m_sControlURL, m_sServiceType, port, MiniProtocolName(protocol), entry);
+		return nCommandResult == UPNPCOMMAND_SUCCESS && entry.Matches(pszInternalIP, nPort);
+	};
 	return TryPortMappingPair(PortMappingProtocol::Tcp, [&](PortMappingProtocol protocol)
 	                          { return MapAndVerifyProtocol(protocol, nPort, pszInternalIP, nCommandResult); }, [&](PortMappingProtocol protocol)
 	                          { RemoveOwnedMapping(nPort, protocol); }, [&]
-	                          { return IsThreadEnabled() && PortMappingMatchesListener(Network.GetListenPort(), nPort); }, [&]
+	                          { return IsThreadEnabled() && PortMappingMatchesListener(Network.GetListenPort(), nPort); }, verify, [&]
 	                          { return Network.OnMapSuccess(nPort, (LPCTSTR)CA2T(m_sExternalAddress)); });
 }
 

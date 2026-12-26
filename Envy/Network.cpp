@@ -187,6 +187,7 @@ void CNetwork::Clear()
 
 	Firewall.Free();
 	UPnPFinder.Free();
+	m_pRetiredMiniUPnP.Free();
 	QueryKeys.Free();
 	QueryRoute.Free();
 	NodeRoute.Free();
@@ -801,6 +802,15 @@ void CNetwork::OnRun()
 				continue;
 			}
 
+			// Only the network worker owns the active and retired mapping backends.
+			// A settings change may have re-enabled mapping while cleanup was pending.
+			if (m_bPortMappingCleanup.exchange(false))
+			{
+				DeletePorts();
+				if (bListen && Settings.Connection.EnableUPnP)
+					QueuePortMapping();
+			}
+
 			const bool bUPnPBusy = ( UPnPFinder && UPnPFinder->IsAsyncFindRunning() );
 
 			// Advance/refresh NAT only after sockets are bound; never block listen/neighbours.
@@ -808,6 +818,7 @@ void CNetwork::OnRun()
 			{
 				if (m_bPortMappingQueued)
 				{
+					m_bUPnPPortsForwarded = TRI_UNKNOWN;
 					m_bPortMappingQueued = false;
 					MapPorts();
 				}
@@ -816,8 +827,17 @@ void CNetwork::OnRun()
 					// Try another UPnP method tier
 					if ( m_nUPnPTier < UPNP_MAX )
 					{
+						// Keep the owner token and any unconfirmed removals alive
+						// across fallback, including a failed WAN-address refresh.
+						if (m_nUPnPTier == 0 && UPnPFinder)
+						{
+							m_pRetiredMiniUPnP.Attach(UPnPFinder.Detach());
+						}
+						else
+							UPnPFinder.Free();
+						// Publish pending before exposing the new tier to login readers.
+						m_bUPnPPortsForwarded = TRI_UNKNOWN;
 						++m_nUPnPTier;
-						UPnPFinder.Free();
 						MapPorts();
 					}
 				}
@@ -825,7 +845,7 @@ void CNetwork::OnRun()
 				{
 					// Refresh UPnP port mappings
 					const DWORD tNow = GetTickCount();
-					if ( tNow > m_tUPnPMap + Settings.Connection.UPnPRefreshTime )
+					if (tNow - m_tUPnPMap.load() > Settings.Connection.UPnPRefreshTime)
 						MapPorts();
 				}
 			}
@@ -855,9 +875,9 @@ void CNetwork::OnRun()
 					}
 
 					bListen = true;
-					// A previous listener's discovery must finish before this one's starts.
-					m_bPortMappingQueued = Settings.Connection.EnableUPnP;
 					m_nListenPort = ntohs(m_pHost.sin_port);
+					if (Settings.Connection.EnableUPnP)
+						QueuePortMapping();
 
 					Neighbours.Connect();
 
@@ -870,8 +890,6 @@ void CNetwork::OnRun()
 					// Bind first, then start async NAT (D-011 / #141)
 					if ( Settings.Connection.EnableUPnP )
 					{
-						const ULONGLONG tMapStart = GetTickCount64();
-						m_tPortMappingWait = tMapStart ? tMapStart : 1;
 						if (Settings.eDonkey.Enabled)
 							theApp.Message(MSG_INFO, L"eDonkey server login deferred until UPnP port mapping completes (at most %u s).",
 							               PORT_MAPPING_LOGIN_WAIT_MS / 1000u);
@@ -904,11 +922,18 @@ void CNetwork::OnRun()
 
 void CNetwork::PostRun()
 {
+	// Invalidate outstanding discovery and service callbacks before reusing a
+	// listener port. Joining a worker while holding m_pSection can deadlock.
+	m_nListenPort = 0;
+	if (m_bPortMappingCleanup.exchange(false))
+		DeletePorts();
+	else if (UPnPFinder)
+		UPnPFinder->StopAsyncFind();
+
 	{
 		CQuickLock oLock( m_pSection );
 
 		m_bConnected = false;
-		m_nListenPort = 0;
 		m_tPortMappingWait = 0;
 		m_bPortMappingQueued = false;
 
@@ -1633,6 +1658,22 @@ void CNetwork::MapPorts()
 	}
 }
 
+void CNetwork::QueuePortMapping()
+{
+	if (!Settings.Connection.EnableUPnP)
+	{
+		m_bPortMappingCleanup = true;
+		return;
+	}
+	// Bind and explicit activation start a wait. Routine refreshes never extend it.
+	const auto start = PortMappingWaitStart(Settings.Connection.EnableUPnP, GetListenPort(), GetTickCount64());
+	if (start)
+	{
+		m_tPortMappingWait = start;
+		m_bPortMappingQueued = true;
+	}
+}
+
 void CNetwork::DeletePorts()
 {
 	// Legacy way
@@ -1641,9 +1682,12 @@ void CNetwork::DeletePorts()
 
 	if ( UPnPFinder && Settings.Connection.DeleteUPnPPorts )
 		UPnPFinder->DeletePorts();
+	if (m_pRetiredMiniUPnP && Settings.Connection.DeleteUPnPPorts)
+		m_pRetiredMiniUPnP->DeletePorts();
 
 	m_bUPnPPortsForwarded = TRI_UNKNOWN;
 	m_tUPnPMap = 0;
+	m_bPortMappingQueued = false;
 	m_tPortMappingWait = 0;
 }
 
@@ -1651,9 +1695,12 @@ bool CNetwork::IsAwaitingPortMapping() const
 {
 	// MapPorts() moves to the next method tier after a failure, so a failure
 	// below UPNP_MAX is still pending; only a failure of the last tier is final.
+	// Read tier before result, paired with the pending publication on fallback.
+	const bool queued = m_bPortMappingQueued.load();
+	const bool lastTier = m_nUPnPTier.load() >= UPNP_MAX;
 	const TRISTATE result = m_bUPnPPortsForwarded.load();
 	const PortMappingProgress eProgress = PortMappingProgressFromUPnP(
-	    result == TRI_TRUE, result == TRI_FALSE && m_nUPnPTier >= UPNP_MAX, m_bPortMappingQueued.load());
+	    result == TRI_TRUE, result == TRI_FALSE && lastTier, queued);
 	return PortMappingDefersServerLogin(Settings.Connection.EnableUPnP, m_tPortMappingWait.load(), GetTickCount64(), eProgress);
 }
 
@@ -1668,7 +1715,7 @@ bool CNetwork::OnMapSuccess(WORD nMappedPort, LPCTSTR pszExternalAddress)
 		AcquireLocalAddress(pszExternalAddress);
 
 	if ( m_nUPnPTier )
-		theApp.Message( MSG_INFO, L"UPnP port mapping succeeded. (Method %u).", m_nUPnPTier );
+		theApp.Message(MSG_INFO, L"UPnP port mapping succeeded. (Method %u).", m_nUPnPTier.load());
 	else
 		theApp.Message( MSG_INFO, L"UPnP port mapping succeeded." );
 
@@ -1685,7 +1732,7 @@ void CNetwork::OnMapFailed(WORD nAttemptedPort)
 	    !PortMappingMatchesListener(GetListenPort(), nAttemptedPort))
 		return;
 
-	theApp.Message( MSG_ERROR, L"UPnP port mapping failed. (Method %u).", m_nUPnPTier );
+	theApp.Message(MSG_ERROR, L"UPnP port mapping failed. (Method %u).", m_nUPnPTier.load());
 
 	m_bUPnPPortsForwarded = TRI_FALSE;
 	m_tUPnPMap = GetTickCount();

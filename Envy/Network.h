@@ -61,6 +61,7 @@ public:
 	CAutoPtr< CRouteCache >	QueryRoute;
 	CAutoPtr< CQueryKeys >	QueryKeys;
 	CAutoPtr< CUPnP >		UPnPFinder;
+	CAutoPtr<CUPnP> m_pRetiredMiniUPnP;
 	CAutoPtr< CFirewall >	Firewall;			// Windows Firewall
 
 	CMutexEx		m_pSection;
@@ -76,11 +77,12 @@ protected:
 	CStringA		m_sHostName;
 	CList< ULONG >	m_pHostAddresses;
 
-	DWORD			m_nUPnPTier;				// UPnP tier number (0..UPNP_MAX)
-	DWORD			m_tUPnPMap;					// Time of last UPnP port mapping
-	std::atomic<WORD> m_nListenPort{ 0 };       // Shared TCP/UDP port after both listeners start
+	std::atomic<DWORD> m_nUPnPTier{ 0 };  // UPnP tier number (0..UPNP_MAX)
+	std::atomic<DWORD> m_tUPnPMap;        // Time of last UPnP port mapping
+	std::atomic<WORD> m_nListenPort{ 0 }; // Shared TCP/UDP port after both listeners start
+	std::atomic<bool> m_bPortMappingCleanup{ false };
 	std::atomic<bool> m_bPortMappingQueued{ false }; // Previous discovery may still be finishing
-	std::atomic<ULONGLONG> m_tPortMappingWait{ 0 };  // Bind-time tick, cleared on teardown or success
+	std::atomic<ULONGLONG> m_tPortMappingWait{ 0 };  // Bind or activation tick, cleared on teardown or success
 
 	typedef struct
 	{
@@ -215,6 +217,7 @@ public:
 	void OnMapFailed(WORD nAttemptedPort);                                     // UPnP error (called by UPnP-services)
 
 	void		MapPorts(); 		// Create TCP/UDP port mappings
+	void QueuePortMapping();
 	void		DeletePorts();		// Remove TCP/UDP port mappings
 
 	// Safe ways to: accept/close socket, send/receive data

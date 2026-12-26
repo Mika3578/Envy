@@ -37,6 +37,11 @@ public:
 	virtual bool IsAsyncFindRunning();
 
 protected:
+	// Only lifecycle callers take this lock. The worker must be able to exit
+	// while a stop or cleanup waits for it.
+	CCriticalSection m_pLifecycle;
+	PortMappingWorkerShutdown m_shutdown;
+	void StopWorker(bool remove);
 	struct OwnedMapping
 	{
 		std::string controlURL;

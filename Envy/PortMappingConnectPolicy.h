@@ -24,6 +24,130 @@
 
 constexpr std::uint32_t PORT_MAPPING_LOGIN_WAIT_MS = 40u * 1000u;
 
+// MiniUPnP exposes only three characters. A truncated "tru" cannot prove
+// that the gateway returned a valid boolean.
+inline bool MiniMappingEnabled(std::string_view value) noexcept
+{
+	return value == "1";
+}
+
+inline std::uint64_t PortMappingWaitStart(bool enabled, std::uint16_t listener, std::uint64_t now) noexcept
+{
+	return enabled && listener ? (now ? now : 1) : 0;
+}
+
+// Manual server selection replaces the previous selection. Store only the
+// endpoint, never a pointer into the host cache. The network lock owns it.
+struct PendingEd2kServer
+{
+	std::uint32_t address = 0;
+	std::uint16_t port = 0;
+
+	bool BlocksAutomatic(bool waiting) const noexcept
+	{
+		// The wait may expire between the manual and automatic scheduler passes.
+		return address != 0 || waiting;
+	}
+
+	PendingEd2kServer Take(bool enabled, bool waiting) noexcept
+	{
+		if (!enabled)
+			*this = {};
+		if (waiting)
+			return {};
+
+		const auto selected = *this;
+		*this = {};
+		return selected;
+	}
+};
+
+// Joining the worker may dispatch Windows messages. A nested cleanup must
+// wait for the outer join and must never touch a still-active worker's rules.
+struct PortMappingWorkerShutdown
+{
+	bool stopping = false;
+	bool cleanup = false;
+
+	template<typename Join, typename Clean>
+	void Run(bool remove, Join join, Clean clean)
+	{
+		cleanup = cleanup || remove;
+		if (stopping)
+			return;
+
+		stopping = true;
+		struct Reset
+		{
+			bool& flag;
+			~Reset() { flag = false; }
+		} reset{ stopping };
+		join();
+		if (cleanup)
+		{
+			clean();
+			cleanup = false;
+		}
+	}
+};
+
+// The finder serializes these transitions. A COM handle and a port can both
+// be reused, so each callback must also carry its original generation.
+struct PortMappingDiscovery
+{
+	std::uint64_t generation = 0;
+	std::int32_t handle = 0;
+	std::uint16_t port = 0;
+	bool active = false;
+	bool retry = false;
+	bool processing = false;
+	bool ownsHandle = false;
+
+	std::uint64_t Begin(std::uint16_t listener, bool second) noexcept
+	{
+		port = listener;
+		retry = second;
+		processing = false;
+		active = false;
+		return ++generation;
+	}
+
+	bool Activate(std::uint64_t id, std::int32_t value) noexcept
+	{
+		if (id != generation || !port || active || ownsHandle)
+			return false;
+		handle = value;
+		ownsHandle = true;
+		active = true;
+		return true;
+	}
+
+	bool Matches(std::uint64_t id, std::int32_t value, std::uint16_t listener) const noexcept
+	{
+		return active && id == generation && value == handle && port == listener;
+	}
+
+	// A completed search can still produce device notifications. Only the
+	// network worker releases the COM handle, outside the discovery lock.
+	bool TakeClosedHandle(std::int32_t& value) noexcept
+	{
+		if (active || !ownsHandle)
+			return false;
+		value = handle;
+		ownsHandle = false;
+		return true;
+	}
+
+	bool Close(std::uint64_t id) noexcept
+	{
+		if (id != generation)
+			return false;
+		++generation;
+		active = false;
+		return true;
+	}
+};
+
 enum class PortMappingProgress
 {
 	Pending, // discovery or a fallback method is still running
@@ -86,8 +210,9 @@ struct PortMappingStep
 
 // A successful Add followed by a failed read-back still needs rollback.
 // Each backend checks ownership again before removing a created entry.
-template<typename Map, typename Remove, typename IsCurrent, typename Accept>
-bool TryPortMappingPair(PortMappingProtocol first, Map map, Remove remove, IsCurrent isCurrent, Accept accept)
+template<typename Map, typename Remove, typename IsCurrent, typename Verify, typename Accept>
+bool TryPortMappingPair(PortMappingProtocol first, Map map, Remove remove, IsCurrent isCurrent,
+                        Verify verify, Accept accept)
 {
 	if (!isCurrent())
 		return false;
@@ -97,7 +222,9 @@ bool TryPortMappingPair(PortMappingProtocol first, Map map, Remove remove, IsCur
 	if (firstStep.usable && isCurrent())
 	{
 		const auto secondStep = map(second);
-		if (secondStep.usable && isCurrent() && accept())
+		// A gateway may replace the first rule when the second protocol is added.
+		// Read it back without creating another mapping, then recheck cancellation.
+		if (secondStep.usable && isCurrent() && verify(first) && isCurrent() && accept())
 			return true;
 		if (secondStep.created)
 			remove(second);

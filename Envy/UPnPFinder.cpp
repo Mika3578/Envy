@@ -37,19 +37,17 @@ static char THIS_FILE[] = __FILE__;
 CUPnPFinder::CUPnPFinder()
 	: m_pDevices		( )
 	, m_pServices		( )
-	, m_nAsyncFindHandle( 0 )
-	, m_bAsyncFindRunning( false )
 	, m_bADSL			( false )
 	, m_bADSLFailed 	( false )
 	, m_bPortIsFree 	( true )
 	, m_sLocalIP		( )
 	, m_sExternalIP 	( )
 	, m_bInited 		( false )
-	, m_bSecondTry		( false )
 	, m_tLastEvent		( GetTickCount() )
 	, m_bDisableWANIPSetup( false )
 	, m_bDisableWANPPPSetup( false )
 {
+	m_callbacks->owner = this;
 }
 
 bool CUPnPFinder::Init()
@@ -59,9 +57,7 @@ bool CUPnPFinder::Init()
 		m_bDisableWANIPSetup  = Settings.Connection.SkipWANIPSetup;
 		m_bDisableWANPPPSetup = Settings.Connection.SkipWANPPPSetup;
 		m_pDeviceFinder = CreateFinderInstance();
-		m_pServiceCallback = new CServiceCallback( *this );
-		m_pDeviceFinderCallback = new CDeviceFinderCallback( *this );
-		m_bInited = ( m_pDeviceFinder && m_pServiceCallback && m_pDeviceFinderCallback );
+		m_bInited = m_pDeviceFinder != nullptr;
 	}
 
 	return m_bInited;
@@ -80,7 +76,8 @@ CUPnPFinder::FinderPointer CUPnPFinder::CreateFinderInstance() noexcept
 CUPnPFinder::~CUPnPFinder()
 {
 	StopAsyncFind();
-
+	CQuickLock lock(m_callbacks->section);
+	m_callbacks->owner = nullptr;
 	m_pDevices.clear();
 	m_pServices.clear();
 }
@@ -88,117 +85,123 @@ CUPnPFinder::~CUPnPFinder()
 // Helper function to check if UPnP Device Host service is healthy
 // Note IsServiceHealthy() moved to Network
 
-// Helper function for processing the AsyncFind search
-void CUPnPFinder::ProcessAsyncFind(BSTR bsSearchType) noexcept
+// Keep SEH around the COM boundary only. Cancellation may synchronously
+// dispatch callbacks, so the discovery lock must already be released.
+void CUPnPFinder::CancelFind(LONG handle) noexcept
 {
-	HRESULT hr;
-
-	// We have to start the AsyncFind.
-	if ( ! m_pDeviceFinderCallback || ! m_pDeviceFinder )
+	__try
 	{
-		Network.OnMapFailed(m_nDiscoveryPort);
-		return;
+		m_pDeviceFinder->CancelAsyncFind(handle);
 	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+	}
+}
 
+static HRESULT CreateFind(IUPnPDeviceFinder* finder, BSTR type, IUPnPDeviceFinderCallback* callback, LONG* handle) noexcept
+{
+	__try
+	{
+		return finder->CreateAsyncFind(type, 0, callback, handle);
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+		return E_FAIL;
+	}
+}
+
+static HRESULT StartFind(IUPnPDeviceFinder* finder, LONG handle) noexcept
+{
+	__try
+	{
+		return finder->StartAsyncFind(handle);
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+		return E_FAIL;
+	}
+}
+
+void CUPnPFinder::FailDiscovery(std::uint64_t id)
+{
+	CQuickLock lock(m_discoverySection);
+	if (m_discovery.Close(id))
+		Network.OnMapFailed(m_discovery.port);
+}
+
+void CUPnPFinder::ProcessAsyncFind(BSTR bsSearchType, std::uint64_t id)
+{
+	CComPtr<IUPnPDeviceFinderCallback> callback = new CDeviceFinderCallback(m_callbacks, id);
 	LONG handle = 0;
-	__try
+	if (FAILED(CreateFind(m_pDeviceFinder, bsSearchType, callback, &handle)))
 	{
-		hr = m_pDeviceFinder->CreateAsyncFind(bsSearchType, NULL, m_pDeviceFinderCallback, &handle);
-	}
-	__except( EXCEPTION_EXECUTE_HANDLER )
-	{
-		hr = E_FAIL;
-	}
-
-	if ( FAILED( hr ) )
-	{
-		Network.OnMapFailed(m_nDiscoveryPort);
+		FailDiscovery(id);
 		return;
 	}
 
-	m_nAsyncFindHandle = handle;
-	m_bAsyncFindRunning = true;
-	m_tLastEvent = GetTickCount();
-
-	__try
+	bool activated;
 	{
-		hr = m_pDeviceFinder->StartAsyncFind( m_nAsyncFindHandle );
+		CQuickLock lock(m_discoverySection);
+		activated = m_discovery.Activate(id, handle);
+		if (activated)
+			m_tLastEvent = GetTickCount();
 	}
-	__except( EXCEPTION_EXECUTE_HANDLER )
-	{
-		hr = E_FAIL;
-	}
-
-	if ( FAILED( hr ) )
-	{
-		__try
-		{
-			/*hr =*/ m_pDeviceFinder->CancelAsyncFind( m_nAsyncFindHandle );
-		}
-		__except( EXCEPTION_EXECUTE_HANDLER )
-		{
-		}
-		m_bAsyncFindRunning = false;
-		Network.OnMapFailed(m_nDiscoveryPort);
-	}
+	if (!activated)
+		CancelFind(handle);
+	else if (FAILED(StartFind(m_pDeviceFinder, handle)))
+		FailDiscovery(id);
 }
 
 void CUPnPFinder::StartDiscovery()
 {
-	StartDiscovery( false );
+	StopAsyncFind();
+	StartDiscovery(0);
 }
 
-// Helper function for stopping the async find if proceeding
 void CUPnPFinder::StopAsyncFind()
 {
-	// This will stop the async find if it is in progress
-	// ToDo: Locked up in WinME, cancelling was required (Update?)
-
-	if ( m_bInited && IsAsyncFindRunning() )
+	std::int32_t handle = 0;
+	bool release;
 	{
-		__try
-		{
-			m_pDeviceFinder->CancelAsyncFind( m_nAsyncFindHandle );
-		}
-		__except( EXCEPTION_EXECUTE_HANDLER )
-		{
-		}
+		CQuickLock lock(m_discoverySection);
+		*m_mappedGeneration = 0;
+		m_retryGeneration = 0;
+		m_discovery.Close(m_discovery.generation);
+		release = m_discovery.TakeClosedHandle(handle);
 	}
-
-	if ( m_bSecondTry )
-		m_bAsyncFindRunning = false;
+	if (release)
+		CancelFind(handle);
 }
 
-// Start the discovery of the UPnP gateway devices
-void CUPnPFinder::StartDiscovery(bool bSecondTry)
+void CUPnPFinder::StartDiscovery(std::uint64_t retryGeneration)
 {
-	if ( bSecondTry && m_bSecondTry )	// Already did 2 tries
+	std::uint64_t id;
+	{
+		CQuickLock lock(m_discoverySection);
+		const WORD port = Network.GetListenPort();
+		if (!port || (retryGeneration && (retryGeneration != m_discovery.generation || port != m_discovery.port)))
+			return;
+		id = m_discovery.Begin(port, retryGeneration != 0);
+	}
+	if (!Init())
+	{
+		FailDiscovery(id);
 		return;
+	}
 
-	if ( ! Init() )
-		return;
-
-	//if ( ! bSecondTry )
-	//	theApp.Message( MSG_INFO, L"Trying to setup port forwarding with UPnP..." );
-
-	// On tests, in some cases the search for WANConnectionDevice had no results and only a search for InternetGatewayDevice
-	// showed up the UPnP root Device which contained the WANConnectionDevice as a child.  Not sure if there are cases where
-	// a search for InternetGatewayDevice only would have similar bad effects, but to be sure we do "normal" search first, then fallback
-	static const CString strDeviceType1( L"urn:schemas-upnp-org:device:WANConnectionDevice:1" );
-	static const CString strDeviceType2( L"urn:schemas-upnp-org:device:InternetGatewayDevice:1" );
-
-	StopAsyncFind();		// If AsyncFind is in progress, stop it
-	m_bSecondTry = bSecondTry;
-	m_nDiscoveryPort = Network.GetListenPort();
-
-	m_bPortIsFree = true;
-	//Network.m_bUPnPPortsForwarded = TRI_UNKNOWN;
-
-	// We have to process the AsyncFind
-	ProcessAsyncFind( CComBSTR( bSecondTry ? strDeviceType2 : strDeviceType1 ) );
-
-	// We should not release the device finder object
-	//return;
+	{
+		CQuickLock lock(m_callbacks->section);
+		m_pDevices.clear();
+		m_pWANIPService.Release();
+		m_bADSL = m_bADSLFailed = false;
+		m_bDisableWANIPSetup = Settings.Connection.SkipWANIPSetup;
+		m_bDisableWANPPPSetup = Settings.Connection.SkipWANPPPSetup;
+		m_bPortIsFree = true;
+	}
+	// Some gateways only expose WANConnectionDevice beneath the root device.
+	ProcessAsyncFind(CComBSTR(retryGeneration ? L"urn:schemas-upnp-org:device:InternetGatewayDevice:1"
+	                                          : L"urn:schemas-upnp-org:device:WANConnectionDevice:1"),
+	                 id);
 }
 
 // Helper function for adding devices to the list
@@ -290,32 +293,41 @@ void CUPnPFinder::RemoveDevice(CComBSTR bsUDN)
 	}
 }
 
-bool CUPnPFinder::OnSearchComplete()
+void CUPnPFinder::OnSearchComplete(std::uint64_t id, LONG handle)
 {
-	if ( m_pDevices.empty() )
+	PortMappingDiscovery attempt;
 	{
-		if ( m_bSecondTry )
-			Network.OnMapFailed(m_nDiscoveryPort);
+		CQuickLock lock(m_discoverySection);
+		if (!m_discovery.Matches(id, handle, Network.GetListenPort()) || m_discovery.processing)
+			return;
+		m_discovery.processing = true;
+		attempt = m_discovery;
+	}
+
+	const auto devices = m_pDevices;
+	for (const auto& device : devices)
+	{
+		GetDeviceServices(device);
+		StartPortMapping(attempt);
+		if (!IsCurrentDiscovery(id, handle))
+			return;
+	}
+	if (!m_bPortIsFree)
+	{
+		CString strMessage;
+		LoadString(strMessage, IDS_NETWORK_UPNP_FAILED);
+		theApp.Message(MSG_WARNING, L"%s", (LPCTSTR)strMessage);
+	}
+	// Finding a device is not evidence that either mapping succeeded.
+	// Retry from the network worker, outside the COM callback.
+	CQuickLock lock(m_discoverySection);
+	if (m_discovery.Close(id))
+	{
+		if (m_discovery.retry)
+			Network.OnMapFailed(m_discovery.port);
 		else
-			theApp.Message( MSG_INFO, L"Found no UPnP gateway devices - will retry with different parameters..." );
-		return false;	// No devices found
+			m_retryGeneration = m_discovery.generation;
 	}
-
-	for ( std::size_t pos = 0; pos < m_pDevices.size(); pos++ )
-	{
-		GetDeviceServices( m_pDevices[ pos ] );
-		StartPortMapping();
-
-		if ( ! m_bPortIsFree )	// Warn only once
-		{
-			// Add more descriptive explanation!!!
-			CString strMessage;
-			LoadString( strMessage, IDS_NETWORK_UPNP_FAILED );
-			MsgBox( strMessage, MB_OK|MB_ICONEXCLAMATION );
-			break;
-		}
-	}
-	return true;
 }
 
 // Function to populate the service list for the device
@@ -389,7 +401,7 @@ HRESULT CUPnPFinder::SaveServices(CComPtr< IEnumUnknown > pEU, const LONG nTotal
 	return hr;
 }
 
-HRESULT CUPnPFinder::MapPort(const ServicePointer& service)
+HRESULT CUPnPFinder::MapPort(const ServicePointer& service, const PortMappingDiscovery& attempt)
 {
 	CComBSTR bsServiceId;
 
@@ -459,9 +471,8 @@ HRESULT CUPnPFinder::MapPort(const ServicePointer& service)
 		// Add a callback to detect device status changes
 		// ??? How it will work if two devices are active ???
 
-		hr = service->AddCallback( m_pServiceCallback );
-		// Marshaller adds a ref here, so we should release it
-		// m_pServiceCallback->Release();
+		CComPtr<IUPnPServiceCallback> callback = new CServiceCallback(m_mappedGeneration, attempt.generation);
+		hr = service->AddCallback(callback);
 		if ( FAILED( hr ) )
 			UPnPMessage( hr );
 		else
@@ -471,7 +482,7 @@ HRESULT CUPnPFinder::MapPort(const ServicePointer& service)
 		m_sLocalIP = GetLocalRoutableIP( service );
 		if ( ! m_sLocalIP.IsEmpty() )
 		{
-			CreatePortMappings(service, m_nDiscoveryPort);
+			CreatePortMappings(service, attempt);
 			//	Network.m_bUPnPDeviceConnected = TRI_TRUE;
 		}
 	}
@@ -492,9 +503,16 @@ HRESULT CUPnPFinder::MapPort(const ServicePointer& service)
 	return S_OK;
 }
 
-void CUPnPFinder::StartPortMapping()
+void CUPnPFinder::StartPortMapping(const PortMappingDiscovery& attempt)
 {
-	std::for_each( m_pServices.begin(), m_pServices.end(), std::bind( &CUPnPFinder::MapPort, this, _1 ) );		// Was boost::bind, is std::bind but tr1 for VS2008
+	for (const auto& service : m_pServices)
+	{
+		if (!IsCurrentDiscovery(attempt.generation, attempt.handle))
+			return;
+		MapPort(service, attempt);
+	}
+	if (!IsCurrentDiscovery(attempt.generation, attempt.handle))
+		return;
 	if ( m_bADSL && ! Settings.Connection.SkipWANIPSetup &&
 		( Network.m_bUPnPPortsForwarded == TRI_UNKNOWN || m_bADSLFailed ) && m_pWANIPService != NULL )
 	{
@@ -502,7 +520,7 @@ void CUPnPFinder::StartPortMapping()
 		theApp.Message( MSG_DEBUG, L"Configuration failed or it wasn't an ADSL device. Retrying with WANIPConn setup..." );
 		m_bDisableWANIPSetup = false;
 		m_bDisableWANPPPSetup = true;
-		MapPort( m_pWANIPService );
+		MapPort(m_pWANIPService, attempt);
 	}
 }
 
@@ -510,27 +528,46 @@ void CUPnPFinder::DeletePorts()
 {
 	if ( ! m_bInited )
 		return;
-	std::for_each( m_pServices.begin(), m_pServices.end(), std::bind( &CUPnPFinder::DeleteExistingPortMappings, this, _1 ) );		// Was boost::bind, is std::bind but tr1 for VS2008
+	// Drain in-flight callbacks before copying their COM references. Do not
+	// hold the callback lock during router I/O.
+	decltype(m_pServices) services;
+	{
+		CQuickLock lock(m_callbacks->section);
+		services = m_pServices;
+	}
+	for (const auto& service : services)
+		DeleteExistingPortMappings(service);
+}
+
+bool CUPnPFinder::HasActiveDiscovery()
+{
+	CQuickLock lock(m_discoverySection);
+	return m_discovery.active || m_retryGeneration != 0;
 }
 
 bool CUPnPFinder::IsAsyncFindRunning()
 {
-	if ( m_pDeviceFinder && m_bAsyncFindRunning )
+	std::int32_t handle = 0;
+	bool release;
+	std::uint64_t retry;
 	{
-		if ( GetTickCount() > m_tLastEvent + Settings.Connection.UPnPTimeout )
+		CQuickLock lock(m_discoverySection);
+		retry = m_retryGeneration;
+		m_retryGeneration = 0;
+		if (m_discovery.active)
 		{
-			__try
-			{
-				m_pDeviceFinder->CancelAsyncFind( m_nAsyncFindHandle );
-			}
-			__except( EXCEPTION_EXECUTE_HANDLER )
-			{
-			}
-			m_bAsyncFindRunning = false;
-			Network.OnMapFailed(m_nDiscoveryPort);
+			if (GetTickCount() - m_tLastEvent.load() <= Settings.Connection.UPnPTimeout)
+				return true;
+			m_discovery.Close(m_discovery.generation);
+			Network.OnMapFailed(m_discovery.port);
 		}
+		release = m_discovery.TakeClosedHandle(handle);
 	}
-	return m_bAsyncFindRunning;
+	if (release)
+		CancelFind(handle);
+	if (retry)
+		StartDiscovery(retry);
+	return HasActiveDiscovery();
 }
 
 // Finds a local IP address routable from UPnP device
@@ -623,9 +660,11 @@ void CUPnPFinder::DeleteExistingPortMappings(ServicePointer service)
 	}
 }
 
-void CUPnPFinder::CreatePortMappings(ServicePointer service, WORD port)
+void CUPnPFinder::CreatePortMappings(ServicePointer service, const PortMappingDiscovery& attempt)
 {
-	if (m_sLocalIP.IsEmpty() || m_sMappingOwner.IsEmpty() || !m_bPortIsFree)
+	const WORD port = attempt.port;
+	// A foreign entry on one gateway must not prevent trying other services.
+	if (m_sLocalIP.IsEmpty() || m_sMappingOwner.IsEmpty())
 		return;
 
 	WCHAR host[MAX_COMPUTERNAME_LENGTH + 1] = {};
@@ -708,11 +747,25 @@ void CUPnPFinder::CreatePortMappings(ServicePointer service, WORD port)
 		return { SUCCEEDED(read(key, fields)) && matches(fields), true };
 	};
 
+	const auto verify = [&](PortMappingProtocol protocol)
+	{
+		CStringArray fields;
+		return SUCCEEDED(read(makeKey(protocol), fields)) && matches(fields);
+	};
+
 	// Some routers overwrite a TCP rule when UDP is added afterwards.
-	if (TryPortMappingPair(PortMappingProtocol::Udp, map, remove, [&]
-	                       { return PortMappingMatchesListener(Network.GetListenPort(), port); }, [&]
-	                       { return Network.OnMapSuccess(port); }))
-		m_bAsyncFindRunning = false;
+	const auto current = [&]
+	{ return IsCurrentDiscovery(attempt.generation, attempt.handle); };
+	TryPortMappingPair(PortMappingProtocol::Udp, map, remove, current, verify, [&]
+	                   {
+		CQuickLock lock(m_discoverySection);
+		if (!m_discovery.Matches(attempt.generation, attempt.handle, Network.GetListenPort()))
+			return false;
+		m_discovery.Close(attempt.generation);
+		if (!Network.OnMapSuccess(port))
+			return false;
+		*m_mappedGeneration = attempt.generation;
+		return true; });
 }
 
 // Invoke the action for the selected service.
@@ -1020,55 +1073,35 @@ void CUPnPFinder::DestroyVars(const INT_PTR nCount, VARIANT*** pppVars)
 //	CDeviceFinderCallback
 //
 
-bool CUPnPFinder::IsCurrentDiscovery(LONG handle) const
+bool CUPnPFinder::IsCurrentDiscovery(std::uint64_t id, LONG handle)
 {
-	return m_bAsyncFindRunning && handle == m_nAsyncFindHandle &&
-	       PortMappingMatchesListener(Network.GetListenPort(), m_nDiscoveryPort);
+	CQuickLock lock(m_discoverySection);
+	return m_discovery.Matches(id, handle, Network.GetListenPort());
 }
 
-// Called when a device is added
-// nFindData--AsyncFindHandle; pDevice--COM interface pointer of the device being added
 HRESULT CDeviceFinderCallback::DeviceAdded(LONG nFindData, IUPnPDevice* pDevice)
 {
-	if (!m_instance.IsCurrentDiscovery(nFindData))
-		return S_OK;
-	//	ATLTRACE2( atlTraceCOM, 1, L"Device Added\n" );
-	m_instance.AddDevice( pDevice, true );
+	CQuickLock lock(m_context->section);
+	auto* owner = m_context->owner;
+	if (owner && owner->IsCurrentDiscovery(m_generation, nFindData))
+		owner->AddDevice(pDevice, true);
 	return S_OK;
 }
 
-// Called when a device is removed
-// nFindData--AsyncFindHandle; bsUDN--UDN of the device being removed
 HRESULT CDeviceFinderCallback::DeviceRemoved(LONG nFindData, BSTR bsUDN)
 {
-	if (!m_instance.IsCurrentDiscovery(nFindData))
-		return S_OK;
-	//	ATLTRACE2( atlTraceCOM, 1, "Device Removed: %s\n", bsUDN );
-	m_instance.RemoveDevice( bsUDN );
+	CQuickLock lock(m_context->section);
+	auto* owner = m_context->owner;
+	if (owner && owner->IsCurrentDiscovery(m_generation, nFindData))
+		owner->RemoveDevice(bsUDN);
 	return S_OK;
 }
 
-// Called when the search is complete; nFindData--AsyncFindHandle
 HRESULT CDeviceFinderCallback::SearchComplete(LONG nFindData)
 {
-	if (!m_instance.IsCurrentDiscovery(nFindData))
-		return S_OK;
-	// StopAsyncFind must be here, do not move to OnSearchComplete
-	// Otherwise, "Service died" message is shown,
-	// and it means that the service still was active.
-	bool bRetry = ! m_instance.OnSearchComplete();
-	m_instance.StopAsyncFind();
-	if ( bRetry )
-	{
-		try
-		{
-			m_instance.StartDiscovery( true );
-		}
-		catch ( CException* e )
-		{
-			e->Delete();
-		}
-	}
+	CQuickLock lock(m_context->section);
+	if (m_context->owner)
+		m_context->owner->OnSearchComplete(m_generation, nFindData);
 	return S_OK;
 }
 
@@ -1083,7 +1116,8 @@ HRESULT CDeviceFinderCallback::SearchComplete(LONG nFindData)
 HRESULT CServiceCallback::StateVariableChanged(IUPnPService* pService, LPCWSTR pszStateVarName, VARIANT varValue)
 {
 	CComBSTR bsServiceId;
-	m_instance.m_tLastEvent = GetTickCount();
+	if (m_mapped->load() != m_generation)
+		return S_OK;
 
 	HRESULT hr = pService->get_Id( &bsServiceId );
 	if ( FAILED( hr ) )
@@ -1096,7 +1130,7 @@ HRESULT CServiceCallback::StateVariableChanged(IUPnPService* pService, LPCWSTR p
 
 	// Re-examine state variable change only when discovery was finished
 	// We are not interested in the initial values; we will request them explicitly
-	if ( ! m_instance.IsAsyncFindRunning() )
+	if (m_mapped->load() == m_generation)
 	{
 		if ( _wcsicmp( pszStateVarName, L"ExternalIPAddress" ) == 0 )
 			Network.AcquireLocalAddress( strValue.Trim() );
