@@ -216,6 +216,7 @@ inline void CEDPacket::CEDPacketPool::FreePoolImpl(CPacket* pPacket)
 #define	ED2K_S2C_SERVERSTATUS			0x34	// <USER 4><FILES 4>
 #define ED2K_S2C_SERVERIDENT			0x41	// <HASH 16><IP 4><PORT 2>{1 TAG_SET}
 #define ED2K_S2C_CALLBACKREQUESTED		0x35	// <IP 4><PORT 2>
+#define ED2K_S2C_CALLBACKFAIL 0x36              // Empty or <LowID 4><reason 1> with optional tail
 
 // Client - Server, Global (UDP)
 #define ED2K_C2SG_SEARCHREQUEST3		0x90	// <1 tag set><search_tree>

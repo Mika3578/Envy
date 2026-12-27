@@ -21,6 +21,7 @@
 #include "Envy.h"
 #include "EDNeighbour.h"
 #include "EDPacket.h"
+#include "Ed2kCallbackRefusal.h"
 #include "EDClients.h"
 #include "PacketLengthValidate.h"
 #include "Neighbours.h"
@@ -282,6 +283,18 @@ BOOL CEDNeighbour::OnPacket(CEDPacket* pPacket)
 		return OnServerIdent( pPacket );
 	case ED2K_S2C_CALLBACKREQUESTED:
 		return OnCallbackRequested( pPacket );
+	case ED2K_S2C_CALLBACKFAIL:
+	{
+		// A refusal is not a session rejection. Leave pending peers on
+		// their normal timers until a request can be correlated safely.
+		const auto refusal = Ed2kReadCallbackRefusal(pPacket->m_pBuffer, pPacket->m_nLength);
+		if (refusal.form == Ed2kCallbackRefusal::Form::Invalid)
+		{
+			++Statistics.Current.eDonkey.Dropped;
+			++m_nDropCount;
+		}
+		return TRUE;
+	}
 	case ED2K_S2C_SEARCHRESULTS:
 		return OnSearchResults( pPacket );
 	case ED2K_S2C_FOUNDSOURCES:
