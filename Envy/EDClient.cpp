@@ -3683,9 +3683,8 @@ BOOL CEDClient::OnUdpQueueFull(CEDPacket* /*pPacket*/)
 	if ( ! m_pDownloadTransfer )
 		return FALSE;
 
-	if ( CDownloadSource* pSource = GetSource() )
-		pSource->m_tAttempt = GetTickCount() + Settings.eDonkey.ReAskTime * 1000;
-	m_pDownloadTransfer->Close( TRI_UNKNOWN );
+	// A full queue is a temporary refusal and must not consume a source failure.
+	m_pDownloadTransfer->Close(TRI_TRUE, Settings.eDonkey.ReAskTime);
 
 	return TRUE;
 }

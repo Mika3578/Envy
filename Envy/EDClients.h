@@ -66,6 +66,8 @@ public:
 	BOOL			OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* pBuffer, DWORD nLength, BYTE nOpcode);	// Server search result packet received (raw buffer for concatenated packets)
 
 protected:
+	CEDClient* FindUdpPeer(const SOCKADDR_IN* pHost) const;
+	CEDClient* TakeUdpReask(const SOCKADDR_IN* pHost, CEDPacket* pPacket) const;
 	CEDClient*		GetByID(DWORD nClientID, IN_ADDR* pServer, const Hashes::Guid& oGUID) const;
 	CEDClient*		GetByGUID(const Hashes::Guid& oGUID) const;
 
