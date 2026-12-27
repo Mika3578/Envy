@@ -327,7 +327,8 @@ BOOL CUploadTransferED2K::OnQueueRelease(CEDPacket* /*pPacket*/)
 
 BOOL CUploadTransferED2K::OnRequestParts(CEDPacket* pPacket)
 {
-	if ( pPacket->GetRemaining() < Hashes::Ed2kHash::byteCount + 4 * 3 * 2 )
+	DWORD nOffset[2][3];
+	if (pPacket->GetRemaining() != Hashes::Ed2kHash::byteCount + sizeof(nOffset))
 	{
 		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
 		Close();
@@ -349,8 +350,7 @@ BOOL CUploadTransferED2K::OnRequestParts(CEDPacket* pPacket)
 		return FALSE;
 	}
 
-	DWORD nOffset[2][3];
-	pPacket->Read( nOffset, sizeof( DWORD ) * 2 * 3 );
+	pPacket->Read(nOffset, sizeof(nOffset));
 
 	for ( int nRequest = 0; nRequest < 3; nRequest++ )
 	{
@@ -931,7 +931,8 @@ BOOL CUploadTransferED2K::OnStartUpload(CEDPacket* /*pPacket*/)
 
 BOOL CUploadTransferED2K::OnRequestParts64(CEDPacket* pPacket)
 {
-	if ( pPacket->GetRemaining() < Hashes::Ed2kHash::byteCount + 4 * 3 * 2 )
+	QWORD nOffset[2][3];
+	if (pPacket->GetRemaining() != Hashes::Ed2kHash::byteCount + sizeof(nOffset))
 	{
 		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
 		Close();
@@ -953,8 +954,7 @@ BOOL CUploadTransferED2K::OnRequestParts64(CEDPacket* pPacket)
 		return FALSE;
 	}
 
-	QWORD nOffset[2][3];
-	pPacket->Read( nOffset, sizeof( QWORD ) * 2 * 3 );
+	pPacket->Read(nOffset, sizeof(nOffset));
 
 	for ( int nRequest = 0; nRequest < 3; nRequest++ )
 	{

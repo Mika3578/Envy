@@ -581,6 +581,22 @@ inline BOOL HostBrowserHttpBufferOk(std::uint64_t nBuffered)
 	return nBuffered <= HOST_BROWSER_HTTP_BODY_MAX;
 }
 
+// SENDINGPART carries an exclusive end offset. A partial reply can be
+// shorter than the request, but the frame must match its own range.
+inline bool Ed2kPartDataFits(std::uint64_t nStart, std::uint64_t nEnd, std::uint64_t nFileSize,
+                             std::uint32_t nRemaining)
+{
+	return nStart < nEnd && nEnd <= nFileSize && nEnd - nStart == nRemaining;
+}
+
+// Every COMPRESSEDPART chunk repeats the total compressed length.
+inline bool Ed2kPartInputFits(std::uint64_t nTotal, std::uint64_t nRead, std::uint32_t nBuffered,
+                              std::uint32_t nIncoming)
+{
+	return nIncoming != 0 && nRead <= nTotal && nBuffered <= nTotal - nRead &&
+	       nIncoming <= nTotal - nRead - nBuffered;
+}
+
 // Max uncompressed bytes for one ED2K COMPRESSEDPART stream (#81 zip-bomb).
 // Wire "size" is compressed length; expansion must not exceed one ED2K part
 // (9500 KiB, same as HashLib ED2K_PART_SIZE).

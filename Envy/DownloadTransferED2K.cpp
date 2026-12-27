@@ -595,25 +595,16 @@ BOOL CDownloadTransferED2K::OnSendingPart(CEDPacket* pPacket)
 		return TRUE;
 
 	QWORD nOffset = pPacket->ReadLongLE();
-	QWORD nLength = pPacket->ReadLongLE();
+	QWORD nEnd = pPacket->ReadLongLE();
 
-	if ( nLength <= nOffset )
+	if (!Ed2kPartDataFits(nOffset, nEnd, m_pDownload->m_nSize, pPacket->GetRemaining()))
 	{
-		if ( nLength == nOffset ) return TRUE;
-		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
-		Close( TRI_FALSE );
+		theApp.Message(MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType);
+		Close(TRI_FALSE);
 		return FALSE;
 	}
 
-	nLength -= nOffset;
-
-	if ( nLength > (QWORD)pPacket->GetRemaining() )
-	{
-		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
-		Close( TRI_FALSE );
-		return FALSE;
-	}
-
+	const QWORD nLength = nEnd - nOffset;
 	/*BOOL bUseful =*/ m_pDownload->SubmitData( nOffset, pPacket->m_pBuffer + pPacket->m_nPosition, nLength );
 
 	m_oRequested.erase( Fragments::Fragment( nOffset, nOffset + nLength ) );
@@ -629,7 +620,7 @@ BOOL CDownloadTransferED2K::OnSendingPart(CEDPacket* pPacket)
 
 BOOL CDownloadTransferED2K::OnCompressedPart(CEDPacket* pPacket)
 {
-	if ( pPacket->GetRemaining() <= Hashes::Ed2kHash::byteCount + 8 )
+	if (pPacket->GetRemaining() <= Hashes::Ed2kHash::byteCount + sizeof(DWORD) + sizeof(DWORD))
 	{
 		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
 		Close( TRI_FALSE );
@@ -656,18 +647,8 @@ BOOL CDownloadTransferED2K::OnCompressedPart(CEDPacket* pPacket)
 	if (!EnsureCompressedPartStream(nBaseOffset, nBaseLength))
 		return FALSE;
 
-	m_pInflateBuffer->Add( pPacket->m_pBuffer + pPacket->m_nPosition, pPacket->GetRemaining() );
-
-	auto_array< BYTE > pBuffer( new BYTE[ BUFFER_SIZE ] );
-
-	if (!DrainCompressedPartInflate(pBuffer.get()))
+	if (!DrainCompressedPartInflate(pPacket))
 		return FALSE;
-
-	if ( m_nInflateRead >= m_nInflateLength )
-	{
-		CBuffer::InflateStreamCleanup( m_pInflatePtr );
-		m_pInflateBuffer->Clear();
-	}
 
 	m_pSource->SetValid();
 
@@ -988,7 +969,8 @@ bool CDownloadTransferED2K::SendFragmentRequests()
 		}
 	}
 
-	if ( ! m_oRequested.empty() )
+	// The last data range can end before the compressed stream footer.
+	if (!m_oRequested.empty() || m_pInflatePtr != nullptr)
 		return true;
 
 	Send( CEDPacket::New( ED2K_C2C_QUEUERELEASE ) );
@@ -1028,45 +1010,72 @@ BOOL CDownloadTransferED2K::EnsureCompressedPartStream(QWORD nBaseOffset, QWORD 
 	return TRUE;
 }
 
-BOOL CDownloadTransferED2K::DrainCompressedPartInflate(BYTE* pBuffer)
+BOOL CDownloadTransferED2K::DrainCompressedPartInflate(CEDPacket* pPacket)
 {
-	if (m_pInflateBuffer->m_nLength == 0 || m_nInflateRead >= m_nInflateLength)
-		return TRUE;
+	const auto reject = [this]() -> BOOL
+	{
+		CBuffer::InflateStreamCleanup(m_pInflatePtr);
+		m_pInflateBuffer->Clear();
+		theApp.Message(MSG_ERROR, IDS_DOWNLOAD_INFLATE_ERROR, (LPCTSTR)m_pDownload->GetDisplayName());
+		Close(TRI_FALSE);
+		return FALSE;
+	};
 
+	const DWORD nIncoming = pPacket->GetRemaining();
+	if (!Ed2kPartInputFits(m_nInflateLength, m_nInflateRead, m_pInflateBuffer->m_nLength, nIncoming))
+		return reject();
+
+	if (!m_pInflateBuffer->Add(pPacket->m_pBuffer + pPacket->m_nPosition, nIncoming))
+	{
+		CBuffer::InflateStreamCleanup(m_pInflatePtr);
+		m_pInflateBuffer->Clear();
+		Close(TRI_TRUE);
+		return FALSE;
+	}
+
+	auto_array<BYTE> pBuffer(new BYTE[BUFFER_SIZE]);
 	m_pInflatePtr->next_in = m_pInflateBuffer->m_pBuffer;
 	m_pInflatePtr->avail_in = m_pInflateBuffer->m_nLength;
+	const bool finalInput = m_nInflateRead + m_pInflateBuffer->m_nLength == m_nInflateLength;
+	bool finished = false;
 
 	do
 	{
-		m_pInflatePtr->next_out = pBuffer;
+		m_pInflatePtr->next_out = pBuffer.get();
 		m_pInflatePtr->avail_out = BUFFER_SIZE;
+		const int result = CBuffer::Inflate(m_pInflatePtr, Z_SYNC_FLUSH);
+		const QWORD nLength = BUFFER_SIZE - m_pInflatePtr->avail_out;
 
-		CBuffer::Inflate(m_pInflatePtr, Z_SYNC_FLUSH);
+		// Filling the output buffer can require another call with no input.
+		if (result == Z_BUF_ERROR && !m_pInflatePtr->avail_in && !finalInput)
+			break;
+		if (result != Z_OK && result != Z_STREAM_END)
+			return reject();
 
-		if (m_pInflatePtr->avail_out >= BUFFER_SIZE)
-			continue;
+		finished = result == Z_STREAM_END;
+		if (finished && (!finalInput || m_pInflatePtr->avail_in || (!m_nInflateWritten && !nLength)))
+			return reject();
+		if (!finished && finalInput && m_pInflatePtr->avail_out != 0)
+			return reject();
 
-		QWORD nOffset = m_nInflateOffset + m_nInflateWritten;
-		QWORD nLength = BUFFER_SIZE - m_pInflatePtr->avail_out;
-
+		if (!nLength)
+			break;
 		if (!AcceptCompressedPartChunk(nLength))
 			return FALSE;
 
-		m_pDownload->SubmitData(nOffset, pBuffer, nLength);
-
+		const QWORD nOffset = m_nInflateOffset + m_nInflateWritten;
+		m_pDownload->SubmitData(nOffset, pBuffer.get(), nLength);
 		m_oRequested.erase(Fragments::Fragment(nOffset, nOffset + nLength));
-
 		m_pSource->AddFragment(nOffset, nLength, (nOffset % ED2K_PART_SIZE) ? TRUE : FALSE);
-
 		m_nDownloaded += nLength;
 		m_nInflateWritten += nLength;
-	} while (m_pInflatePtr->avail_out == 0);
+	} while (!finished && m_pInflatePtr->avail_out == 0);
 
-	if (m_pInflatePtr->avail_in < m_pInflateBuffer->m_nLength)
-	{
-		m_nInflateRead += (m_pInflateBuffer->m_nLength - m_pInflatePtr->avail_in);
-		m_pInflateBuffer->Remove(m_pInflateBuffer->m_nLength - m_pInflatePtr->avail_in);
-	}
+	const DWORD nConsumed = m_pInflateBuffer->m_nLength - m_pInflatePtr->avail_in;
+	m_nInflateRead += nConsumed;
+	m_pInflateBuffer->Remove(nConsumed);
+	if (finished)
+		CBuffer::InflateStreamCleanup(m_pInflatePtr);
 	return TRUE;
 }
 
@@ -1207,28 +1216,18 @@ BOOL CDownloadTransferED2K::OnSendingPart64(CEDPacket* pPacket)
 		return TRUE;
 
 	QWORD nOffset = pPacket->ReadLongLE();
-		  nOffset = ( (QWORD)pPacket->ReadLongLE() << 32 ) | nOffset;
+	nOffset |= static_cast<QWORD>(pPacket->ReadLongLE()) << 32;
+	QWORD nEnd = pPacket->ReadLongLE();
+	nEnd |= static_cast<QWORD>(pPacket->ReadLongLE()) << 32;
 
-	QWORD nLength = pPacket->ReadLongLE();
-		  nLength = ( (QWORD)pPacket->ReadLongLE() << 32 ) | nLength;
-
-	if ( nLength <= nOffset )
+	if (!Ed2kPartDataFits(nOffset, nEnd, m_pDownload->m_nSize, pPacket->GetRemaining()))
 	{
-		if ( nLength == nOffset ) return TRUE;
-		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
-		Close( TRI_FALSE );
+		theApp.Message(MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType);
+		Close(TRI_FALSE);
 		return FALSE;
 	}
 
-	nLength -= nOffset;
-
-	if ( nLength > (QWORD)pPacket->GetRemaining() )
-	{
-		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
-		Close( TRI_FALSE );
-		return FALSE;
-	}
-
+	const QWORD nLength = nEnd - nOffset;
 	/*BOOL bUseful =*/ m_pDownload->SubmitData( nOffset, pPacket->m_pBuffer + pPacket->m_nPosition, nLength );
 
 	m_oRequested.erase( Fragments::Fragment( nOffset, nOffset + nLength ) );
@@ -1246,7 +1245,7 @@ BOOL CDownloadTransferED2K::OnCompressedPart64(CEDPacket* pPacket)
 {
 	//if ( m_nState != dtsDownloading ) return TRUE;
 
-	if ( pPacket->GetRemaining() <= Hashes::Ed2kHash::byteCount + 16 )
+	if (pPacket->GetRemaining() <= Hashes::Ed2kHash::byteCount + sizeof(QWORD) + sizeof(DWORD))
 	{
 		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
 		Close( TRI_FALSE );
@@ -1275,18 +1274,8 @@ BOOL CDownloadTransferED2K::OnCompressedPart64(CEDPacket* pPacket)
 	if (!EnsureCompressedPartStream(nBaseOffset, nBaseLength))
 		return FALSE;
 
-	m_pInflateBuffer->Add( pPacket->m_pBuffer + pPacket->m_nPosition, pPacket->GetRemaining() );
-
-	auto_array< BYTE > pBuffer( new BYTE[ BUFFER_SIZE ] );
-
-	if (!DrainCompressedPartInflate(pBuffer.get()))
+	if (!DrainCompressedPartInflate(pPacket))
 		return FALSE;
-
-	if ( m_nInflateRead >= m_nInflateLength )
-	{
-		CBuffer::InflateStreamCleanup( m_pInflatePtr );
-		m_pInflateBuffer->Clear();
-	}
 
 	m_pSource->SetValid();
 
