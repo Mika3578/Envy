@@ -1,0 +1,1 @@
+Respect large-file limits in ED2K server offers and directory replies. Skip empty or unknown sizes and use the transferred size for ED2K upload queue limits. Preserve split size fields for servers and older readers.

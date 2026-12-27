@@ -50,7 +50,7 @@ Since no Examples folder exists in the repository, verification was performed ag
 - ✅ **ED2K_C2C_ASKSHAREDDIRS** (0x5D) - Browse shared directories
 - ✅ **ED2K_C2C_VIEWSHAREDDIR** (0x5E) - View shared directory
 - ✅ **ED2K_C2C_ASKSHAREDDIRSANSWER** (0x5F) - Browse answer
-- ✅ **ED2K_C2C_VIEWSHAREDDIRANSWER** (0x60) - View directory answer
+- ✅ **ED2K_C2C_VIEWSHAREDDIRANSWER** (0x60) - View directory answer. Count and emit shared files using the same eligibility check. Omit unknown and zero effective sizes. Sizes above 4,290,048,000 bytes require local and remote large-file support. Versioned eMule and aMule peers use one compact FILESIZE tag, using UINT64 above UINT32_MAX. Other families and servers retain split size tags for compatibility with older readers. The software code selects encoding only and never grants access. See eMule ListenSocket.cpp and aMule BaseClient.cpp. Live browsing remains unverified.
 - ✅ **ED2K_C2C_ASKSHAREDDIRSDENIED** (0x61) - Browse denied
 
 **Implementation Location:** `Envy/EDClient.cpp:1196-1270` (OnPacket switch statement)
@@ -95,6 +95,8 @@ Since no Examples folder exists in the repository, verification was performed ag
 - ✅ **ED2K_C2S_SEARCHUSER** (0x1A) - Search user/browse
 - ✅ **ED2K_C2S_GETSOURCES** (0x19) - Get file sources
 - ✅ **ED2K_C2S_CALLBACKREQUEST** (0x1C) - Callback request
+
+For initial and incremental OFFERFILES (0x15), skip zero and unknown sizes. The configured minimum is inclusive in MiB. Apply ED2K queue size limits to the effective library file size used for transfer. Above 441 parts (4,290,048,000 bytes), both local support and the server TCP large-file flag (0x100) are required. Send FILESIZE and FILESIZE_HI for these larger entries, even when the high field is zero below 4 GiB. See eMule SharedFileList.cpp and aMule SharedFileList.cpp and KnownFile.cpp. Live server acceptance remains unverified.
 
 **Server Responses:**
 - ✅ **ED2K_S2C_REJECTED** (0x05) - Server rejection

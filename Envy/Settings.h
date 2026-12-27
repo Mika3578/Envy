@@ -508,7 +508,7 @@ public:
 		DWORD		ExtendedRequest;
 		bool		SendPortServer;			// Send port in tag to ed2k servers. (not needed for newer servers)
 		bool		MagnetSearch;			// Search for magnets over ed2k (lower server load)
-		DWORD		MinServerFileSize;		// Minimum size a file in the library must be in order to be included in the server file list. (In KB)
+		DWORD MinServerFileSize;            // Minimum file size for an ED2K server offer in MiB.
 		DWORD		DefaultServerFlags;		// Default server flags (for UDP searches)
 		bool		LargeFileSupport;		// Allow 64 bit file sizes (for server)
 		bool		Endgame;				// Allow endgame mode when completing downloads. (Download same chunk from multiple sources)

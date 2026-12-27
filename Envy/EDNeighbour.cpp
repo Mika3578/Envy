@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "EDNeighbour.h"
+#include "Ed2kDirectoryListing.h"
 #include "EDPacket.h"
 #include "EDClients.h"
 #include "PacketLengthValidate.h"
@@ -679,9 +680,8 @@ BOOL CEDNeighbour::OnFoundSources(CEDPacket* pPacket)
 
 bool CEDNeighbour::IsGoodSize(QWORD nFileSize) const
 {
-	return ( nFileSize != SIZE_UNKNOWN ) &&
-		   ( Settings.eDonkey.MinServerFileSize == 0 || ( nFileSize >= (QWORD)Settings.eDonkey.MinServerFileSize * 1024ull * 1024ull ) ) &&
-		   ( nFileSize <= MAX_SIZE_32BIT || ( Settings.eDonkey.LargeFileSupport && ( m_nTCPFlags & ED2K_SERVER_TCP_64BITSIZE ) ) );
+	return Ed2kServerSizeAllowed(nFileSize, Settings.eDonkey.MinServerFileSize,
+	                             Settings.eDonkey.LargeFileSupport != FALSE, (m_nTCPFlags & ED2K_SERVER_TCP_64BITSIZE) != 0);
 }
 
 // The login message is the first message send by the client to the server after TCP connection establishment.

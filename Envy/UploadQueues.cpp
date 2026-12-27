@@ -273,6 +273,11 @@ BOOL CUploadQueues::CanUpload(PROTOCOLID nProtocol, CLibraryFile const * const p
 	if ( pFile->m_nSize == 0 ) return FALSE;
 	if ( ! pFile->IsAvailable() ) return FALSE;
 
+	// ED2K offers and transfers describe the virtual file when one is present.
+	const QWORD size = nProtocol == PROTOCOL_ED2K ? pFile->GetSize() : pFile->m_nSize;
+	if (nProtocol == PROTOCOL_ED2K && (size == 0 || size == SIZE_UNKNOWN))
+		return FALSE;
+
 	if ( nProtocol == PROTOCOL_G1 || nProtocol == PROTOCOL_G2 )
 		nProtocol = PROTOCOL_HTTP;
 
@@ -282,7 +287,7 @@ BOOL CUploadQueues::CanUpload(PROTOCOLID nProtocol, CLibraryFile const * const p
 	{
 		CUploadQueue* pQueue = GetNext( pos );
 
-		if ( pQueue->CanAccept(	nProtocol, pFile->m_sName, pFile->m_nSize, CUploadQueue::ulqLibrary, pFile->m_sShareTags ) )
+		if (pQueue->CanAccept(nProtocol, pFile->m_sName, size, CUploadQueue::ulqLibrary, pFile->m_sShareTags))
 		{
 			if ( ! bCanQueue || ! pQueue->IsFull() )
 				return TRUE;

@@ -1802,6 +1802,9 @@
     <ClInclude Include="DownloadWithTransfers.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Ed2kDirectoryListing.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="EDClient.h">
       <Filter>Header Files</Filter>
     </ClInclude>
