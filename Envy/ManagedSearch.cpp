@@ -299,6 +299,7 @@ BOOL CManagedSearch::ExecuteNeighbours(const DWORD tTicks, const DWORD tSecs)
 			m_tMoreResults = tTicks;
 			m_pNodes.SetAt( nAddress, tSecs );
 
+			++nCount;
 			theApp.Message( MSG_DEBUG | MSG_FACILITY_SEARCH, L"Asking ed2k neighbour for additional search results" );
 			continue;
 		}
@@ -386,13 +387,15 @@ BOOL CManagedSearch::ExecuteNeighbours(const DWORD tTicks, const DWORD tSecs)
 		}
 
 		// Try to send the search
-		if ( pPacket != NULL )
+		const bool ed2k = pNeighbour->m_nProtocol == PROTOCOL_ED2K;
+		bool sent = false;
+		if (pPacket != NULL)
 		{
-			const bool ed2k = pNeighbour->m_nProtocol == PROTOCOL_ED2K;
 			if (!ed2k)
 				m_pNodes.SetAt(nAddress, tSecs);
 
-			if (pNeighbour->SendQuery(m_pSearch, pPacket, TRUE))
+			sent = pNeighbour->SendQuery(m_pSearch, pPacket, TRUE) != FALSE;
+			if (sent)
 			{
 				if (ed2k)
 					m_pNodes.SetAt(nAddress, tSecs);
@@ -423,7 +426,8 @@ BOOL CManagedSearch::ExecuteNeighbours(const DWORD tTicks, const DWORD tSecs)
 			pPacket->Release();
 		}
 
-		nCount++;
+		if (!ed2k || sent)
+			++nCount;
 	}
 
 	return ( nCount > 0 );

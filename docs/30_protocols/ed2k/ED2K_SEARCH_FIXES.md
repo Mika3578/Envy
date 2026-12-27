@@ -18,6 +18,9 @@ Return sources for A, then results for B with the continuation flag. Check
 that B owns both the results and the next page. Repeat with a rejected
 query, an unavailable continuation packet and a magnet lookup. Verify
 that a failed continuation retains its marker and does not enqueue a GUID.
+With one ED2K server and no mesh search, count an initial query, source
+request or continuation only when the server send path accepts it. Check
+that allocation failure and refusal leave the count unchanged, then retry.
 Send two text searches before the first reply. Deliver both results in
 order. Only the second search can use a continuation because 0x21 carries
 no search identifier. Check both values of the second continuation flag.
