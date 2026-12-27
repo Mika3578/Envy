@@ -21,7 +21,6 @@
 #include "NeighboursWithG2.h"
 
 class CEDNeighbour;
-class CDownloadWithTiger;
 
 
 // Add methods helpful for eDonkey2000 that use the list of connected neighbours
@@ -44,7 +43,6 @@ public:
 
 	// Do things to all the eDonkey2000 computers we're connected to
 	void CloseDonkeys();                           // Disconnect from all the eDonkey2000 computers we're connected to
-	void SendDonkeyDownload(const CDownloadWithTiger* pDownload);	// Tell all the connected eDonkey2000 computers about pDownload
 
 	// Send eDonkey2000 packets
 	BOOL PushDonkey(DWORD nClientID, const IN_ADDR& pServerAddress, WORD nServerPort); // Send a callback request packet

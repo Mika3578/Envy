@@ -154,28 +154,6 @@ void CNeighboursWithED2K::CloseDonkeys()
 }
 
 //////////////////////////////////////////////////////////////////////
-// CNeighboursWithED2K advertise a new download
-
-// Takes a pointer to a CDownload object (do)
-// Tells all the eDonkey2000 computers we're connected to about it
-void CNeighboursWithED2K::SendDonkeyDownload(const CDownloadWithTiger* pDownload)
-{
-	CSingleLock pLock( &Network.m_pSection );
-	if ( ! SafeLock( pLock ) ) return;
-
-	// Loop through the list of neighbours
-	for ( POSITION pos = GetIterator(); pos; )
-	{
-		// Get the neighbour under the current position, and move to the next position
-		CEDNeighbour* pNeighbour = (CEDNeighbour*)GetNext( pos );
-
-		// If this neighbour is running eDonkey2000 software, Tell it about this download
-		if ( pNeighbour->m_nProtocol == PROTOCOL_ED2K )
-			pNeighbour->SendSharedDownload( pDownload );
-	}
-}
-
-//////////////////////////////////////////////////////////////////////
 // CNeighboursWithED2K server push
 
 BOOL CNeighboursWithED2K::PushDonkey(DWORD nClientID, const IN_ADDR& pServerAddress, WORD nServerPort)

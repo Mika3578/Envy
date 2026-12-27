@@ -27,7 +27,6 @@
 #include "FragmentedFile.h"
 #include "HashDatabase.h"
 
-#include "Neighbours.h"
 #include "Transfers.h"
 #include "Library.h"
 #include "SharedFile.h"
@@ -334,6 +333,29 @@ BOOL CDownloadWithTiger::NeedHashset() const
 	         !Ed2kPartHashsetComplete(m_nSize, m_pHashset.GetBlockCount())));
 }
 
+bool CDownloadWithTiger::HasVerifiedEd2kPart()
+{
+	CSingleLock lock(&m_pTigerSection);
+	if (!lock.Lock(0) || !m_oED2K || !m_pHashset.IsAvailable() || !m_pHashsetBlock ||
+	    m_pHashset.GetBlockCount() != m_nHashsetBlock)
+		return false;
+
+	Hashes::Ed2kHash root;
+	m_pHashset.GetRoot(&root[0]);
+	root.validate();
+	if (!validAndEqual(m_oED2K, root))
+		return false;
+
+	// A restored verification map can outlive the file or an individual range.
+	augment::auto_ptr<CFragmentedFile> file(GetFile());
+	if (!file.get() || file->GetTotal() != m_nSize || !file->IsOpen())
+		return false;
+
+	return Ed2kHasVerifiedDataPart(m_nSize, m_pHashsetBlock, m_nHashsetBlock, TRI_TRUE,
+	                               [&](QWORD offset, QWORD length)
+	                               { return !file->DoesRangeOverlap(offset, length); });
+}
+
 BOOL CDownloadWithTiger::SetHashset(BYTE* pSource, DWORD nSource)
 {
 	CQuickLock oLock( m_pTigerSection );
@@ -398,8 +420,6 @@ BOOL CDownloadWithTiger::SetHashset(BYTE* pSource, DWORD nSource)
 	SetModified();
 
 	theApp.Message( MSG_INFO, IDS_DOWNLOAD_HASHSET_READY, (LPCTSTR)GetDisplayName(), Settings.SmartVolume( ED2K_PART_SIZE ) );
-
-	Neighbours.SendDonkeyDownload( this );
 
 	return TRUE;
 }

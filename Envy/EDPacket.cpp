@@ -259,7 +259,7 @@ void CEDPacket::WriteFile(const CEnvyFile* pEnvyFile, QWORD nSize,
 
 	// Envy is built without RTTI (/GR-), so dynamic_cast is unusable here.
 	// Contract: complete files (bPartial == false) are always CLibraryFile;
-	// partial files (bPartial == true) are CDownload and never take this cast.
+	// partial records may be snapshots and must never take this cast.
 	const CLibraryFile* pFile = bPartial ?
 		nullptr : static_cast< const CLibraryFile* >( pEnvyFile );
 
