@@ -87,6 +87,8 @@ Since no Examples folder exists in the repository, verification was performed ag
 
 ### Client-to-Server Communication (TCP)
 
+A successful server Send means the local output queue accepted a complete TCP frame. The six-byte header contains the protocol, a little-endian length including the opcode, and the opcode. Reserve space for the entire frame after optional compression. A failed reservation keeps the previous queue intact and leaves the outgoing counters unchanged. Socket delivery and server acceptance require separate evidence. See eMule Community packets.cpp and aMule src/Packet.cpp.
+
 **Server Communication:**
 - ✅ **ED2K_C2S_LOGINREQUEST** (0x01) - Server login
 - ✅ **ED2K_C2S_GETSERVERLIST** (0x14) - Get server list

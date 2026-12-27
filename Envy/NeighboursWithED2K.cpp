@@ -200,9 +200,9 @@ BOOL CNeighboursWithED2K::PushDonkey(DWORD nClientID, const IN_ADDR& pServerAddr
 		if (!pPacket)
 			return FALSE;
 		pPacket->WriteLongLE(nClientID);
-		if (pNeighbour->Send(pPacket))
-			return TRUE;
+		const BOOL queued = pNeighbour->Send(pPacket, FALSE);
 		pPacket->Release();
+		return queued;
 	}
 
 	return FALSE;
