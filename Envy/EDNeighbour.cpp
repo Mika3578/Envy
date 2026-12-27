@@ -296,8 +296,17 @@ BOOL CEDNeighbour::OnPacket(CEDPacket* pPacket)
 //////////////////////////////////////////////////////////////////////
 // CEDNeighbour server packets
 
-BOOL CEDNeighbour::OnRejected(CEDPacket* /*pPacket*/)
+BOOL CEDNeighbour::OnRejected(CEDPacket* pPacket)
 {
+	// A command rejection has no request ID. With replies outstanding,
+	// guessing which entry to discard can route hits to a different search.
+	if (m_nState == nrsConnected && m_nClientID != 0 && m_pQueries.GetCount() == 0 &&
+	    pPacket->m_nEdProtocol == ED2K_PROTOCOL_EDONKEY && pPacket->GetRemaining() == 0)
+	{
+		theApp.Message(MSG_DEBUG, L"eDonkey server %s rejected a command.", (LPCTSTR)m_sAddress);
+		return TRUE;
+	}
+
 	Close( IDS_ED2K_SERVER_REJECTED );
 	return FALSE;
 }

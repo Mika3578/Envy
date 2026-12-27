@@ -98,6 +98,14 @@ Since no Examples folder exists in the repository, verification was performed ag
 
 **Server Responses:**
 - ✅ **ED2K_S2C_REJECTED** (0x05) - Server rejection
+  - After login with a nonzero client ID, an empty rejection indicates a
+    dropped command. Continue processing the session when no search replies
+    are pending. With a pending reply the rejection cannot identify which
+    request failed, so close the session to avoid shifting result ownership.
+  - Retain the close during login or for an unexpected protocol or body.
+    IDCHANGE with a zero ID still refuses login. To check both paths, feed
+    an empty rejection followed by SERVERSTATUS to a connected HighID and
+    LowID client, then repeat before login and with a pending search.
 - ✅ **ED2K_S2C_SERVERMESSAGE** (0x38) - Server message
 - ✅ **ED2K_S2C_IDCHANGE** (0x40) - Client ID change
 - ✅ **ED2K_S2C_SERVERLIST** (0x32) - Server list
