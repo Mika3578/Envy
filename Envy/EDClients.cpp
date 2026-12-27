@@ -685,7 +685,7 @@ Hashes::Guid CEDClients::GetUDPSearchGUID(DWORD nServerIP, WORD nServerUDPPort, 
 		}
 	}
 
-	// Fallback to empty GUID (will match last search via QueryHit matching logic)
+	// Text replies require a current mapping. Source replies also carry a file hash.
 	return Hashes::Guid();
 }
 
@@ -724,6 +724,16 @@ void CEDClients::CleanupStaleUDPSearchGUIDs()
 	}
 }
 
+static void RecordED2KServerReply(CHostCacheHostPtr pServer)
+{
+	Datagrams.SetStable();
+	pServer->m_tAck = 0;
+	pServer->m_nFailures = 0;
+	pServer->m_tFailure = 0;
+	pServer->m_bCheckedLocally = TRUE;
+	HostCache.eDonkey.Update(pServer);
+}
+
 BOOL CEDClients::OnServerSearchResult(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 {
 	CQuickLock oLock( HostCache.eDonkey.m_pSection );
@@ -747,19 +757,13 @@ BOOL CEDClients::OnServerSearchResult(const SOCKADDR_IN* pHost, CEDPacket* pPack
 	WORD nServerUDPPort = htons( pHost->sin_port );
 	Hashes::Guid oSearchGUID = GetUDPSearchGUID( pHost->sin_addr.s_addr, nServerUDPPort, pPacket->m_nType );
 
+	if (pPacket->m_nType == ED2K_S2CG_SEARCHRESULT && !oSearchGUID.isValid())
+		return TRUE;
+
 	// Decode packet and create hits
 	if ( CQueryHit* pHits = CQueryHit::FromEDPacket( pPacket, &pAddress, bUnicode, oSearchGUID ) )
 	{
-		// Assume UDP is stable
-		Datagrams.SetStable();
-
-		// Update the server variables
-		pServer->m_tAck			= 0;
-		pServer->m_nFailures	= 0;
-		pServer->m_tFailure		= 0;
-		pServer->m_bCheckedLocally	= TRUE;
-
-		HostCache.eDonkey.Update( pServer );
+		RecordED2KServerReply(pServer);
 
 		if ( pPacket->m_nType == ED2K_S2CG_SEARCHRESULT )
 		{
@@ -801,17 +805,6 @@ BOOL CEDClients::OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* p
 	WORD nServerUDPPort = htons( pHost->sin_port );
 	Hashes::Guid oSearchGUID = GetUDPSearchGUID( pHost->sin_addr.s_addr, nServerUDPPort, nOpcode );
 
-	// Assume UDP is stable
-	Datagrams.SetStable();
-
-	// Update the server variables
-	pServer->m_tAck			= 0;
-	pServer->m_nFailures	= 0;
-	pServer->m_tFailure		= 0;
-	pServer->m_bCheckedLocally	= TRUE;
-
-	HostCache.eDonkey.Update( pServer );
-
 	// Loop through concatenated ED2K UDP sub-packets (eMule-compatible)
 	// Format: [0xE3][opcode][payload] [0xE3][opcode][payload] ...
 	// Parse each packet sequentially until we can't parse any more
@@ -829,6 +822,11 @@ BOOL CEDClients::OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* p
 			// Not a matching ED2K packet, stop parsing
 			break;
 		}
+
+		// Consume an unmatched text reply before the single-packet fallback
+		// can attribute it to another search. Other protocols still fall through.
+		if (nOpcode == ED2K_S2CG_SEARCHRESULT && !oSearchGUID.isValid())
+			return TRUE;
 
 		// Calculate remaining bytes in buffer after this header
 		DWORD nRemainingBytes = nLength - nOffset - sizeof( ED2K_UDP_HEADER );
@@ -853,6 +851,9 @@ BOOL CEDClients::OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* p
 				// Decode packet and create hits
 				if ( CQueryHit* pHits = CQueryHit::FromEDPacket( pPacket, &pAddress, bUnicode, oSearchGUID ) )
 				{
+					if (!bHandled)
+						RecordED2KServerReply(pServer);
+
 					if ( nOpcode == ED2K_S2CG_SEARCHRESULT )
 					{
 						Network.OnQueryHits( pHits );
@@ -873,14 +874,7 @@ BOOL CEDClients::OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* p
 					// Move to next potential sub-packet
 					nOffset += nPacketSize;
 
-					// Check if there's another packet header
-					if ( nOffset + sizeof( ED2K_UDP_HEADER ) > nLength )
-						break;
-
-					// Peek at next protocol byte to see if there's another ED2K packet
-					const BYTE nNextProtocol = pBuffer[ nOffset ];
-					if ( nNextProtocol != ED2K_PROTOCOL_EDONKEY )
-						break; // Not another ED2K packet, stop parsing
+					// Release this packet before the loop validates the next header.
 				}
 				else
 				{

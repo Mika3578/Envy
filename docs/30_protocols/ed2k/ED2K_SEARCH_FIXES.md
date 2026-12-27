@@ -15,22 +15,25 @@
 - **Tracks**: Server IP, UDP port, opcode, and search GUID with timestamp
 - **Purpose**: Associate incoming UDP responses with originating search
 
-#### `EDClients::GetUDPSearchGUID()` (EDClients.cpp)
-- **Added**: Retrieves search GUID for incoming UDP responses
-- **Features**:
-  - Server-specific lookup using IP, port, and opcode
-  - Automatic cleanup of stale entries (older than 60 seconds)
-  - Returns empty GUID if not found or stale (fallback to "last search")
-- **Purpose**: Correctly match UDP search results to originating search
+#### Receiving server results
 
-#### `EDClients::OnServerSearchResultRaw()` (EDClients.cpp)
-- **Added**: Specialized handler for concatenated ED2K UDP sub-packets
-- **Features**:
-  - Parses multiple sub-packets in single datagram (eMule-compatible)
-  - Correctly extracts Unicode flag from server flags (bit 8, not bit 0)
-  - Retrieves associated search GUID for each sub-packet
-  - Handles compressed packets (ED2K_PROTOCOL_EMULE_PACKED)
-- **Purpose**: Support servers that concatenate multiple search results
+A UDP text result (0x99) needs a current search GUID for the sender IP,
+UDP port and reply opcode. Results arriving at or after 60 seconds or
+after registration failure are ignored. This is a local time window.
+A delayed reply from the same endpoint can still match a newer search.
+Source replies (0x9B) are routed by file hash even without a GUID.
+
+The raw handler checks the ED2K header before consuming an unmatched
+reply. A valid concatenated datagram can deliver several hits. Credit
+server health on the first successful decode only. A malformed tail
+ends processing without retracting earlier hits. The single-packet
+fallback applies the same text search check.
+
+For regression testing, deliver two 0x99 replies in one datagram and
+verify one cache update and two packet releases. Repeat at 59,999 and
+60,000 ms and from a different port. Check that the fallback cannot
+route an unmatched hit to another search and that 0x9B still reaches
+the matching download. Test an invalid first entry and a short tail.
 
 #### `EDClients::CleanupStaleUDPSearchGUIDs()` (EDClients.cpp)
 - **Added**: Periodic cleanup of expired GUID entries
