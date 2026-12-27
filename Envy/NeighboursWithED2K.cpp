@@ -82,23 +82,42 @@ void CNeighboursWithED2K::RunGlobalStatsRequests()
 		// Check if this server could be asked for stats
 		if ( pHost->CanQuery( tSecs ) && ( tSecs > pHost->m_tStats + Settings.eDonkey.StatsServerThrottle ) )
 		{
+			// Throttle attempts even when the socket is unavailable. Only a
+			// complete send creates a request or starts a failure timer.
 			pHost->m_tStats = tSecs;
-			pHost->m_tAck = Network.IsFirewalled( CHECK_UDP ) ? 0 : GetTickCount();		// Don't count failures when UDP status is uncertain
+			pHost->m_oEd2kStatus = {};
+			const WORD port = Ed2kUdpStatusRequest::UdpPort(pHost->m_nPort);
+			if (!port)
+				return;
 			WORD nKeyLow = 0;
-			if ( ! TryGetSecureRandomNum< WORD >( nKeyLow, (WORD)0, (WORD)0xFFFF ) )
+			if (!TryGetSecureRandomNum<WORD>(nKeyLow, (WORD)0, (WORD)0xFFFF))
 			{
-				theApp.Message( MSG_ERROR, L"ED2K UDP status key: secure RNG unavailable" );
+				theApp.Message(MSG_ERROR, L"ED2K UDP status key: secure RNG unavailable");
 				return;
 			}
-			pHost->m_nKeyValue = 0x55AA0000 + nKeyLow;
-			pHost->m_nUDPPort = pHost->m_nPort + 4;
-
-			theApp.Message( MSG_INFO, L"Sending status request to eDonkey server %s:%u", (LPCTSTR)CString( inet_ntoa( pHost->m_pAddress ) ), pHost->m_nUDPPort );
-
-			if ( CEDPacket* pPacket = CEDPacket::New( ED2K_C2SG_SERVERSTATUSREQUEST ) )
+			const DWORD challenge = 0x55AA0000u + nKeyLow;
+			CEDPacket* pPacket = CEDPacket::New(ED2K_C2SG_SERVERSTATUSREQUEST);
+			if (!pPacket)
+				return;
+			pPacket->WriteLongLE(challenge);
+			if (pPacket->m_nLength != sizeof(challenge))
 			{
-				pPacket->WriteLongLE( pHost->m_nKeyValue );
-				Datagrams.Send( &pHost->m_pAddress, pHost->m_nUDPPort, pPacket );
+				pPacket->Release();
+				return;
+			}
+
+			SOCKADDR_IN endpoint = {};
+			endpoint.sin_family = AF_INET;
+			endpoint.sin_addr = pHost->m_pAddress;
+			endpoint.sin_port = htons(port);
+			BOOL socketSent = FALSE;
+			if (Datagrams.Send(&endpoint, pPacket, TRUE, nullptr, TRUE, &socketSent) && socketSent)
+			{
+				pHost->m_nUDPPort = port;
+				pHost->m_oEd2kStatus = { GetTickCount64() + Settings.Connection.TimeoutHandshake, challenge, port };
+				pHost->m_tAck = Network.IsFirewalled(CHECK_UDP) ? 0 : tSecs;
+				theApp.Message(MSG_INFO, L"Sent status request to eDonkey server %s:%u",
+				               (LPCTSTR)CString(inet_ntoa(pHost->m_pAddress)), port);
 			}
 			return;
 		}

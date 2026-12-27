@@ -447,6 +447,7 @@ public:
 #define ED2K_ST_LASTPING			0x86
 #define ED2K_ST_MAXUSERS			0x87
 #define ED2K_ST_MAXFILES			0x88
+#define ED2K_ST_HARDFILES 0x89
 #define ED2K_ST_UDPFLAGS			0x92
 
 // Client tags

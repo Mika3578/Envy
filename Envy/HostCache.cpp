@@ -33,6 +33,7 @@
 #include "KadNodesDat.h"
 #include "KadBootstrapColdStart.h"
 #include "GProfile.h"
+#include <optional>
 
 #ifdef _DEBUG
 #undef THIS_FILE
@@ -625,6 +626,8 @@ void CHostCacheList::OnResolve(LPCTSTR szAddress, const IN_ADDR* pAddress, WORD 
 		m_Hosts.erase( std::find_if( m_Hosts.begin(), m_Hosts.end(),
 			std::bind2nd( is_host(), pHost ) ) );
 
+		if (pHost->m_pAddress.s_addr != pAddress->s_addr || pHost->m_nPort != nPort)
+			pHost->ResetEd2kStatus();
 		pHost->m_pAddress = *pAddress;
 		pHost->m_nPort = nPort;
 		pHost->m_sCountry = theApp.GetCountryCode( pHost->m_pAddress );
@@ -661,7 +664,10 @@ void CHostCacheList::OnFailure(const IN_ADDR* pAddress, WORD nPort, bool bRemove
 
 		// Clear current IP address to re-resolve name later
 		if ( ! pHost->m_sAddress.IsEmpty() )
+		{
+			pHost->ResetEd2kStatus();
 			pHost->m_pAddress.s_addr = INADDR_ANY;
+		}
 
 		if ( ! pHost->m_bPriority && ( bRemove || pHost->m_nFailures > Settings.Connection.FailureLimit ) )
 			Remove( pHost );
@@ -772,7 +778,7 @@ void CHostCacheList::PruneOldHosts(DWORD tNow)
 			break;
 
 		case PROTOCOL_ED2K:
-			if ( pHost->m_tAck && tNow > pHost->m_tAck + Settings.Connection.TimeoutHandshake )
+			if (pHost->m_oEd2kStatus.Expire(GetTickCount64()) && pHost->m_tAck)
 			{
 				pHost->m_tAck = 0;
 				pHost->m_tFailure = pHost->m_tStats;
@@ -987,54 +993,118 @@ int CHostCache::ImportHubList(CFile* pFile)
 	return nHubs;
 }
 
-int CHostCache::ImportMET(CFile* pFile)
+namespace
 {
-	BYTE nVersion = 0;
-	pFile->Read( &nVersion, sizeof( nVersion ) );
-	if ( nVersion != 0xE0 &&
-		 nVersion != ED2K_MET &&
-		 nVersion != ED2K_MET_I64TAGS ) return 0;
+struct Ed2kServerMetEntry
+{
+	IN_ADDR address{};
+	WORD port = 0;
+	std::optional<CString> name, description;
+	std::optional<DWORD> users, flags;
+	std::optional<DWORD> softFiles, hardFiles;
 
-	int nServers = 0;
-	DWORD nCount = 0;
-
-	pFile->Read( &nCount, sizeof( nCount ) );
-
-	while ( nCount-- > 0 )
+	void ReadTag(const CEDTag& tag)
 	{
-		IN_ADDR pAddress;
-		WORD nPort;
-		DWORD nTags;
+		if (tag.Check(ED2K_ST_SERVERNAME, ED2K_TAG_STRING))
+			name = tag.m_sValue;
+		else if (tag.Check(ED2K_ST_DESCRIPTION, ED2K_TAG_STRING))
+			description = tag.m_sValue;
+		if (tag.m_nType != ED2K_TAG_INT || tag.m_nValue > MAXDWORD)
+			return;
 
-		if ( pFile->Read( &pAddress, sizeof( pAddress ) ) != sizeof( pAddress ) ) break;
-		if ( pFile->Read( &nPort, sizeof( nPort ) ) != sizeof( nPort ) ) break;
-		if ( pFile->Read( &nTags, sizeof( nTags ) ) != sizeof( nTags ) ) break;
-
-		CQuickLock oLock( eDonkey.m_pSection );
-		CHostCacheHostPtr pServer = eDonkey.Add( &pAddress, nPort );
-
-		while ( nTags-- > 0 )
+		const DWORD value = static_cast<DWORD>(tag.m_nValue);
+		switch (tag.m_nKey)
 		{
-			CEDTag pTag;
-			if ( ! pTag.Read( pFile ) ) break;
-			if ( pServer == NULL ) continue;
-
-			if ( pTag.Check( ED2K_ST_SERVERNAME, ED2K_TAG_STRING ) )
-				pServer->m_sName = pTag.m_sValue;
-			else if ( pTag.Check( ED2K_ST_DESCRIPTION, ED2K_TAG_STRING ) )
-				pServer->m_sDescription = pTag.m_sValue;
-			else if ( pTag.Check( ED2K_ST_MAXUSERS, ED2K_TAG_INT ) )
-				pServer->m_nUserLimit = (DWORD)pTag.m_nValue;
-			else if ( pTag.Check( ED2K_ST_MAXFILES, ED2K_TAG_INT ) )
-				pServer->m_nFileLimit = (DWORD)pTag.m_nValue;
-			else if ( pTag.Check( ED2K_ST_UDPFLAGS, ED2K_TAG_INT ) )
-				pServer->m_nUDPFlags = (DWORD)pTag.m_nValue;
+		case ED2K_ST_MAXUSERS:
+			users = value;
+			break;
+		case ED2K_ST_MAXFILES:
+			softFiles = value;
+			break;
+		case ED2K_ST_HARDFILES:
+			hardFiles = value;
+			break;
+		case ED2K_ST_UDPFLAGS:
+			flags = value;
+			break;
 		}
-
-		nServers++;
 	}
 
-	return nServers;
+	bool Read(CFile& file)
+	{
+		DWORD count = 0;
+		if (file.Read(&address, sizeof(address)) != sizeof(address) ||
+		    file.Read(&port, sizeof(port)) != sizeof(port) || file.Read(&count, sizeof(count)) != sizeof(count))
+			return false;
+
+		for (DWORD i = 0; i < count; ++i)
+		{
+			CEDTag tag;
+			if (!tag.Read(&file))
+				return false;
+			ReadTag(tag);
+		}
+		return true;
+	}
+
+	bool Store(CHostCacheList& list) const
+	{
+		if (!port || address.s_addr == INADDR_ANY || address.s_addr == INADDR_NONE)
+			return false;
+
+		CQuickLock lock(list.m_pSection);
+		// Add updates the port of an IP match, so check the old endpoint first.
+		const auto* existing = list.Find(&address);
+		const auto action = existing ? existing->m_oEd2kStatus.ImportPolicy(existing->m_nPort, port,
+		                                                                    existing->m_tEd2kStatusUntil,
+		                                                                    GetTickCount64())
+		                             : Ed2kServerImport::Full;
+		if (action == Ed2kServerImport::Skip)
+			return false;
+
+		auto* server = list.Add(&address, port);
+		if (!server)
+			return false;
+		if (name)
+			server->m_sName = *name;
+		if (description)
+			server->m_sDescription = *description;
+		if (action == Ed2kServerImport::Full)
+		{
+			if (users)
+				server->m_nUserLimit = *users;
+			if (flags)
+				server->m_nUDPFlags = *flags;
+			if (softFiles)
+				server->m_nFileLimit = *softFiles;
+			if (hardFiles)
+				server->m_nEd2kHardFiles = *hardFiles;
+		}
+		return true;
+	}
+};
+} // namespace
+
+int CHostCache::ImportMET(CFile* pFile)
+{
+	BYTE version = 0;
+	DWORD count = 0;
+	if (!pFile || pFile->Read(&version, sizeof(version)) != sizeof(version) ||
+	    (version != 0xE0 && version != ED2K_MET && version != ED2K_MET_I64TAGS) ||
+	    pFile->Read(&count, sizeof(count)) != sizeof(count))
+		return 0;
+
+	int imported = 0;
+	for (DWORD i = 0; i < count && imported < INT_MAX; ++i)
+	{
+		// A partial record cannot identify the next record or update an existing server.
+		Ed2kServerMetEntry entry;
+		if (!entry.Read(*pFile))
+			break;
+		if (entry.Store(eDonkey))
+			++imported;
+	}
+	return imported;
 }
 
 int CHostCache::ImportNodes(CFile* pFile, CArray<CHostCacheHostPtr>* pAddedHosts, int* pnAddedHosts)
@@ -1721,8 +1791,12 @@ bool CHostCacheHost::Update(WORD nPort, DWORD tSeen, LPCTSTR pszVendor, DWORD nU
 {
 	bool bChanged = FALSE;
 
-	if ( nPort )
+	if (nPort)
+	{
+		if (m_nPort != nPort)
+			ResetEd2kStatus();
 		m_nUDPPort = m_nPort = nPort;
+	}
 
 	if ( m_nProtocol == PROTOCOL_ED2K && nPort )
 		m_nUDPPort += 4;

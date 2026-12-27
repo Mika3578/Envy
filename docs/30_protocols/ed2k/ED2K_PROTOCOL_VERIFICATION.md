@@ -111,6 +111,28 @@ Since no Examples folder exists in the repository, verification was performed ag
 
 ### Client-to-Server Communication (UDP)
 
+A 0x96 status request uses the server TCP port plus four. Only a full
+datagram send creates a pending challenge. The 0x97 reply must contain
+the challenge, user count and file count (12 bytes) and arrive from the
+requested endpoint within the handshake timeout. A valid reply consumes
+the challenge. Short, mismatched, duplicate and late replies cannot update
+server capabilities or reachability. Status requests are not restored
+from the host cache. A server address or TCP port change cancels a pending
+request. The challenge correlates replies but does not authenticate peers.
+
+A status reply of at least 24 bytes supplies both file limits. Shorter
+accepted replies restore the 1,000-file soft fallback and clear the hard
+limit. The hard limit is held in memory. Server list imports read a complete
+record before updating the cache. Only accepted records count. For one
+configured status polling interval after a valid reply, a matching list
+entry can update the name and description but cannot override the reported
+limits, user capacity or UDP flags. During this interval or a pending request,
+a list entry with another port on the same address is skipped. A later list
+refresh updates only the limits present as valid integer tags (0x88 for the
+soft limit and 0x89 for the hard limit). An explicit zero clears its own
+limit. An omitted or out-of-range value preserves the previous limit for
+that endpoint.
+
 **UDP Server Communication:**
 - ✅ **ED2K_C2SG_SEARCHREQUEST** (0x98) - UDP search
 - ✅ **ED2K_C2SG_GETSOURCES** (0x9A) - UDP get sources
