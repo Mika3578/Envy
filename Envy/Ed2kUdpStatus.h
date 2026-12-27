@@ -4,6 +4,13 @@
 
 #include <cstdint>
 
+enum class Ed2kServerImport
+{
+	Skip,
+	MetadataOnly,
+	Full
+};
+
 // A server status request is scoped to one host cache entry and is never
 // serialized. Other UDP traffic can clear the host's general ACK timer.
 struct Ed2kUdpStatusRequest
@@ -30,6 +37,15 @@ struct Ed2kUdpStatusRequest
 			return false;
 		*this = {};
 		return true;
+	}
+
+	Ed2kServerImport ImportPolicy(std::uint16_t tcp, std::uint16_t incoming, std::uint64_t statusUntil,
+	                              std::uint64_t now) const noexcept
+	{
+		const bool fresh = statusUntil && now <= statusUntil;
+		if (tcp != incoming && (fresh || (challenge && now <= deadline)))
+			return Ed2kServerImport::Skip;
+		return fresh ? Ed2kServerImport::MetadataOnly : Ed2kServerImport::Full;
 	}
 
 	std::uint64_t deadline = 0;

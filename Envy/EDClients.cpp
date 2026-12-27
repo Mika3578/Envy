@@ -597,10 +597,11 @@ BOOL CEDClients::OnServerStatus(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 	pPacket->ReadLongLE(); // Indexed files
 	const DWORD nMaxUsers = nLen >= 16 ? pPacket->ReadLongLE() : 0;
 	DWORD nFileLimit = 1000;
+	DWORD hardFiles = 0;
 	if (nLen >= 24)
 	{
 		nFileLimit = pPacket->ReadLongLE(); // Soft limit
-		pPacket->ReadLongLE();              // Hard limit
+		hardFiles = pPacket->ReadLongLE();
 	}
 	const DWORD nUDPFlags = nLen >= 28 ? pPacket->ReadLongLE() : 0;
 	if (nLen >= 32)
@@ -620,7 +621,10 @@ BOOL CEDClients::OnServerStatus(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 	pServer->m_bCheckedLocally	= TRUE;
 	pServer->m_nUserCount	= nUsers;
 	pServer->m_nUserLimit	= nMaxUsers;
-	pServer->m_nFileLimit	= nFileLimit;
+	pServer->m_nFileLimit = nFileLimit;
+	pServer->m_nEd2kHardFiles = hardFiles;
+	// Prefer this reply to a list import for one normal status refresh interval.
+	pServer->m_tEd2kStatusUntil = GetTickCount64() + 1000ULL * Settings.eDonkey.StatsServerThrottle;
 	pServer->m_nUDPFlags	= nUDPFlags;
 
 	if ( pServer->Seen() < pServer->m_tStats )

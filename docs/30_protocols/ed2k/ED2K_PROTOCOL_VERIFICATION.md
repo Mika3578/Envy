@@ -120,6 +120,16 @@ server capabilities or reachability. Status requests are not restored
 from the host cache. A server address or TCP port change cancels a pending
 request. The challenge correlates replies but does not authenticate peers.
 
+A status reply of at least 24 bytes supplies both file limits. Shorter
+accepted replies restore the 1,000-file soft fallback and clear the hard
+limit. The hard limit is held in memory. Server list imports read a complete
+record before updating the cache. Only accepted records count. For one
+configured status polling interval after a valid reply, a matching list
+entry can update the name and description but cannot override the reported
+limits, user capacity or UDP flags. During this interval or a pending request,
+a list entry with another port on the same address is skipped. A later list
+refresh can replace the limits together from tags 0x88 and 0x89.
+
 **UDP Server Communication:**
 - ✅ **ED2K_C2SG_SEARCHREQUEST** (0x98) - UDP search
 - ✅ **ED2K_C2SG_GETSOURCES** (0x9A) - UDP get sources

@@ -27,11 +27,30 @@ bool test_ed2k_status_request()
 	       Request::UdpPort(0) == 0 && Request::UdpPort(65531) == 65535 &&
 	       Request::UdpPort(65532) == 0 && Request::UdpPort(65535) == 0;
 }
+
+bool test_ed2k_server_import_priority()
+{
+	using Action = Ed2kServerImport;
+	Ed2kUdpStatusRequest request;
+	constexpr std::uint64_t now = 0x100000020ull;
+	if (request.ImportPolicy(4661, 4662, 0, now) != Action::Full ||
+	    request.ImportPolicy(4661, 4661, now, now) != Action::MetadataOnly ||
+	    request.ImportPolicy(4661, 4662, now, now) != Action::Skip ||
+	    request.ImportPolicy(4661, 4662, now, now + 1) != Action::Full)
+		return false;
+
+	request = { now + 5, 123, 4665 };
+	return request.ImportPolicy(4661, 4662, now, now + 5) == Action::Skip &&
+	       request.ImportPolicy(4661, 4661, now, now + 5) == Action::Full &&
+	       request.ImportPolicy(4661, 4662, now, now + 6) == Action::Full &&
+	       request.Consume(123, 4661, 4665, now + 5);
+}
 } // namespace
 
 void register_ed2k_udp_status_tests(TestSuite& suite)
 {
 	suite.add_test("ED2K status requires a current single-use request", test_ed2k_status_request);
+	suite.add_test("ED2K server lists respect pending and recent status", test_ed2k_server_import_priority);
 }
 
 ENVY_REGISTER_TEST_MODULE(register_ed2k_udp_status_tests);

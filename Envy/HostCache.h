@@ -68,6 +68,9 @@ public:
 	DWORD		m_tAck; 			// Time when we sent something requires acknowledgment (0 - not required)
 	DWORD		m_tStats;			// ED2K stats UDP request
 	Ed2kUdpStatusRequest m_oEd2kStatus;
+	// Endpoint-specific values are never serialized into the host cache.
+	ULONGLONG m_tEd2kStatusUntil = 0;
+	DWORD m_nEd2kHardFiles = 0;
 	DWORD		m_tFailure; 		// Last failure time
 	DWORD		m_nFailures;		// Failures counter
 	DWORD		m_nDailyUptime;		// Daily uptime (G1)
@@ -113,6 +116,9 @@ private:
 		if (m_nProtocol == PROTOCOL_ED2K)
 		{
 			m_oEd2kStatus = {};
+			m_tEd2kStatusUntil = 0;
+			m_nFileLimit = 0;
+			m_nEd2kHardFiles = 0;
 			m_tAck = 0;
 		}
 	}
