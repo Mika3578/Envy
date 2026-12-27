@@ -1001,8 +1001,7 @@ struct Ed2kServerMetEntry
 	WORD port = 0;
 	std::optional<CString> name, description;
 	std::optional<DWORD> users, flags;
-	DWORD softFiles = 0;
-	DWORD hardFiles = 0;
+	std::optional<DWORD> softFiles, hardFiles;
 
 	void ReadTag(const CEDTag& tag)
 	{
@@ -1076,8 +1075,10 @@ struct Ed2kServerMetEntry
 				server->m_nUserLimit = *users;
 			if (flags)
 				server->m_nUDPFlags = *flags;
-			server->m_nFileLimit = softFiles;
-			server->m_nEd2kHardFiles = hardFiles;
+			if (softFiles)
+				server->m_nFileLimit = *softFiles;
+			if (hardFiles)
+				server->m_nEd2kHardFiles = *hardFiles;
 		}
 		return true;
 	}

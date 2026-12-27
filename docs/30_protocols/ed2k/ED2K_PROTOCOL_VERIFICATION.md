@@ -128,7 +128,10 @@ configured status polling interval after a valid reply, a matching list
 entry can update the name and description but cannot override the reported
 limits, user capacity or UDP flags. During this interval or a pending request,
 a list entry with another port on the same address is skipped. A later list
-refresh can replace the limits together from tags 0x88 and 0x89.
+refresh updates only the limits present as valid integer tags (0x88 for the
+soft limit and 0x89 for the hard limit). An explicit zero clears its own
+limit. An omitted or out-of-range value preserves the previous limit for
+that endpoint.
 
 **UDP Server Communication:**
 - ✅ **ED2K_C2SG_SEARCHREQUEST** (0x98) - UDP search
