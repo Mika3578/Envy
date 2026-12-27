@@ -2,7 +2,26 @@
 
 **Date:** January 16, 2026 (Updated: January 17, 2026)
 **Issue:** Search results not appearing in search window, UDP results matching wrong searches
-**Status:** ✅ **FIXED** - Complete UDP/TCP search modernization with GUID tracking
+**Status:** Partial. The historical notes below describe several revisions.
+Current server and peer behavior still requires live validation.
+
+## TCP reply ownership
+
+Only an admitted SEARCHREQUEST (0x16) and an accepted MORERESULTS (0x21)
+reserve an entry for SEARCHRESULTS (0x33). A magnet lookup sent as 0x16
+also needs an entry. GETSOURCES (0x19) receives FOUNDSOURCES (0x42) by
+file hash. It must leave the reply queue and any pending continuation
+alone. Admission means local submission, not delivery to the server.
+
+For regression testing, interleave a source lookup A and a text search B.
+Return sources for A, then results for B with the continuation flag. Check
+that B owns both the results and the next page. Repeat with a rejected
+query, an unavailable continuation packet and a magnet lookup. Verify
+that a failed continuation retains its marker and does not enqueue a GUID.
+Send two text searches before the first reply. Deliver both results in
+order. Only the second search can use a continuation because 0x21 carries
+no search identifier. Check both values of the second continuation flag.
+This does not resolve a missing or out-of-order 0x33 reply.
 
 ---
 
@@ -253,4 +272,4 @@ After these changes:
 ---
 
 **Last Updated:** January 17, 2026
-**Status:** ✅ **COMPLETE** - All ED2K search issues resolved, UDP/TCP searches fully functional
+**Status:** Live TCP and UDP interoperability remains unverified.

@@ -642,8 +642,8 @@ BOOL CEDNeighbour::OnSearchResults(CEDPacket* pPacket)
 	// Process the 'more results available' packet.
 	if ( pPacket->m_nType == ED2K_S2C_SEARCHRESULTS && pPacket->GetRemaining() == 1 && bHasValidGUID )
 	{
-		// This will be remembered by the neighbour, and if the search continues, more results can be requested.
-		if ( pPacket->ReadByte() == TRUE )
+		// A continuation has no search ID on the wire and advances the server's latest search.
+		if (pPacket->ReadByte() == TRUE && m_pQueries.GetCount() == 0)
 		{
 			m_oMoreResultsGUID = oGUID;
 			theApp.Message( MSG_DEBUG, L"Additional results packet received." );
@@ -858,9 +858,13 @@ BOOL CEDNeighbour::SendQuery(const CQuerySearch* pSearch, CPacket* pPacket, BOOL
 	if ( m_nClientID == 0 )
 		return FALSE;	// We're not ready
 
-	// Add GUID for all queries that might return SEARCHRESULTS
-	// This includes text searches and GetSources requests (in case servers send SEARCHRESULTS instead of FOUNDSOURCES)
-	m_pQueries.AddTail( pSearch->m_oGUID );
+	// GETSOURCES is answered by hash in FOUNDSOURCES. A magnet lookup
+	// can still use SEARCHREQUEST, so classify by the actual opcode.
+	const bool expectsResults = static_cast<CEDPacket*>(pPacket)->m_nType == ED2K_C2S_SEARCHREQUEST;
+	if (!CNeighbour::SendQuery(pSearch, pPacket, bLocal))
+		return FALSE;
 
-	return CNeighbour::SendQuery( pSearch, pPacket, bLocal );
+	if (expectsResults)
+		m_pQueries.AddTail(pSearch->m_oGUID);
+	return TRUE;
 }
