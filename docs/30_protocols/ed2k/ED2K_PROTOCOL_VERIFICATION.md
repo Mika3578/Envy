@@ -107,7 +107,14 @@ Since no Examples folder exists in the repository, verification was performed ag
 - ✅ **ED2K_S2C_SERVERIDENT** (0x41) - Server identification
 - ✅ **ED2K_S2C_CALLBACKREQUESTED** (0x35) - Callback requested
 
-**Implementation Location:** `Envy/EDNeighbour.cpp:244-277` (server packet handler)
+Each accepted nonzero IDCHANGE replaces the server TCP flags. A legacy
+four-byte ID or an incomplete flags field clears the previous flags.
+CALLBACKREQUESTED requires the complete six-byte IPv4 and port prefix.
+The classic handler ignores trailing fields. It counts short, denied or
+invalid endpoints as ED2K drops before calling `PushTo`. Scheduling a
+connection does not establish that the peer was reached.
+
+**Implementation Location:** `Envy/EDNeighbour.cpp` (OnIdChange and OnCallbackRequested)
 
 ### Client-to-Server Communication (UDP)
 
@@ -116,14 +123,14 @@ Since no Examples folder exists in the repository, verification was performed ag
 - ✅ **ED2K_C2SG_GETSOURCES** (0x9A) - UDP get sources
 - ✅ **ED2K_C2SG_GETSOURCES2** (0x94) - UDP get sources v2 (large files)
 - ✅ **ED2K_C2SG_SERVERSTATUSREQUEST** (0x96) - UDP status request
-- ✅ **ED2K_C2SG_CALLBACKREQUEST** (0x9C) - UDP callback request
+- **ED2K_C2SG_CALLBACKREQUEST** (0x9C) - Diagnostic label only. No active server UDP callback path.
 - ✅ **ED2K_C2SG_LIST_REQ** (0xA0) - UDP list request
 
 **UDP Server Responses:**
 - ✅ **ED2K_S2CG_SERVERSTATUS** (0x97) - UDP server status
 - ✅ **ED2K_S2CG_SEARCHRESULT** (0x99) - UDP search result
 - ✅ **ED2K_S2CG_FOUNDSOURCES** (0x9B) - UDP found sources
-- ✅ **ED2K_S2CG_CALLBACKFAIL** (0x9E) - UDP callback failed
+- **ED2K_S2CG_CALLBACKFAIL** (0x9E) - Diagnostic label only. No active server UDP callback path.
 
 **Implementation Location:** `Envy/EDClients.cpp:418-450` (UDP packet handler)
 
@@ -256,7 +263,7 @@ Since no Examples folder exists in the repository, verification was performed ag
 
 ### Network Operations
 - ✅ **TCP Connections:** Client-to-client, client-to-server
-- ✅ **UDP Communications:** UDP searches, status queries, callbacks
+- ✅ **UDP Communications:** UDP searches and status queries. Classic server callbacks use TCP.
 - ⚠️ **DHT Operations:** Kad2 code present; live eMule/aMule interop unverified
 - ⚠️ **NAT Traversal:** UPnP exists; IPv6 dual-stack is not done
 

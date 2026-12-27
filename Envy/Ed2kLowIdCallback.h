@@ -320,7 +320,7 @@ struct Ed2kC2cCallbackConsumeGuard
 	}
 };
 
-// ---- Classic server callback (regression seam) ----
+// ---- Classic server callback ----
 
 inline BOOL Ed2kServerCallbackRequestedPayloadOk(DWORD nRemaining)
 {
@@ -335,6 +335,18 @@ inline BOOL Ed2kServerCallbackRequestedParse(const BYTE* pData, DWORD nLen, DWOR
 	*pnIp = (DWORD)pData[0] | ((DWORD)pData[1] << 8) | ((DWORD)pData[2] << 16) | ((DWORD)pData[3] << 24);
 	*pnPort = (WORD)((DWORD)pData[4] | ((DWORD)pData[5] << 8));
 	return TRUE;
+}
+
+// Only the mandatory endpoint is needed for a classic callback. Leave any
+// optional peer capabilities and user hash outside the endpoint decoder.
+template<typename Packet>
+inline BOOL Ed2kReadServerCallback(Packet& packet, DWORD& address, WORD& port)
+{
+	BYTE endpoint[Ed2kServerCallbackRequestedExactBytes()];
+	if (!Ed2kServerCallbackRequestedPayloadOk(packet.GetRemaining()))
+		return FALSE;
+	packet.Read(endpoint, sizeof(endpoint));
+	return Ed2kServerCallbackRequestedParse(endpoint, sizeof(endpoint), &address, &port);
 }
 
 // LowID identity: ClientID alone is insufficient — server endpoint must match (CEDClient::Equals).
@@ -358,6 +370,14 @@ inline BOOL Ed2kLowIdSameIdDifferentServerCollide(DWORD nIdA, DWORD nServerIpA, 
 inline BOOL Ed2kLowIdConnectUsesServerPush(DWORD nClientId)
 {
 	return Ed2kIsLowIdValue(nClientId);
+}
+
+// After the client ID, each IDCHANGE replaces the previous capabilities.
+// A legacy reply without a complete flags word advertises none.
+template<typename Packet>
+inline DWORD Ed2kReadIdChangeTcpFlags(Packet& packet)
+{
+	return packet.GetRemaining() >= sizeof(DWORD) ? packet.ReadLongLE() : 0u;
 }
 
 // LowID names a peer only within the server endpoint that assigned it.

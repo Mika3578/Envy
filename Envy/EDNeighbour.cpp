@@ -22,6 +22,7 @@
 #include "EDNeighbour.h"
 #include "EDPacket.h"
 #include "EDClients.h"
+#include "Ed2kLowIdCallback.h"
 #include "PacketLengthValidate.h"
 #include "Neighbours.h"
 #include "Network.h"
@@ -388,8 +389,7 @@ BOOL CEDNeighbour::OnIdChange(CEDPacket* pPacket)
 		return FALSE;
 	}
 
-	if ( pPacket->GetRemaining() >= 4 )
-		m_nTCPFlags = pPacket->ReadLongLE();
+	m_nTCPFlags = Ed2kReadIdChangeTcpFlags(*pPacket);
 
 	if ( m_nClientID == 0 )
 	{
@@ -563,8 +563,9 @@ BOOL CEDNeighbour::OnServerIdent(CEDPacket* pPacket)
 
 BOOL CEDNeighbour::OnCallbackRequested(CEDPacket* pPacket)
 {
-	// Check if packet is too small
-	if ( pPacket->GetRemaining() < 6 )
+	DWORD nAddress = 0;
+	WORD nPort = 0;
+	if (!Ed2kReadServerCallback(*pPacket, nAddress, nPort))
 	{
 		// Ignore packet and return that it was handled
 		theApp.Message( MSG_NOTICE, IDS_PROTOCOL_SIZE_PACKET, m_sAddress, L"push" );
@@ -573,15 +574,11 @@ BOOL CEDNeighbour::OnCallbackRequested(CEDPacket* pPacket)
 		return TRUE;
 	}
 
-	// Get IP address and port
-	DWORD nAddress	= pPacket->ReadLongLE();
-	WORD nPort		= pPacket->ReadShortLE();
-
 	// Check the security list to make sure the IP address isn't on it
 	if ( Security.IsDenied( (IN_ADDR*)&nAddress ) )
 	{
 		// Failed security check, ignore packet and return that it was handled
-		++Statistics.Current.Gnutella1.Dropped;
+		++Statistics.Current.eDonkey.Dropped;
 		++m_nDropCount;
 		return TRUE;
 	}
