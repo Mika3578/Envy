@@ -42,6 +42,8 @@
 #include "Schema.h"
 #include "XML.h"
 
+#include <cstring>
+
 #ifdef _DEBUG
 #undef THIS_FILE
 static char THIS_FILE[] = __FILE__;
@@ -391,7 +393,12 @@ BOOL CEDNeighbour::OnIdChange(CEDPacket* pPacket)
 	if ( pPacket->GetRemaining() >= 4 )
 		m_nTCPFlags = pPacket->ReadLongLE();
 
-	if ( m_nClientID == 0 )
+	// The first OFFERFILES is serialized synchronously with this server's ID.
+	const DWORD previousID = m_nClientID;
+	m_nClientID = nClientID;
+	m_nState = nrsConnected;
+
+	if (!previousID)
 	{
 		theApp.Message( MSG_INFO, IDS_ED2K_SERVER_ONLINE, (LPCTSTR)m_sAddress, nClientID );
 
@@ -402,13 +409,10 @@ BOOL CEDNeighbour::OnIdChange(CEDPacket* pPacket)
 	}
 	else
 	{
-		theApp.Message( MSG_INFO, IDS_ED2K_SERVER_IDCHANGE, (LPCTSTR)m_sAddress, m_nClientID, nClientID );
+		theApp.Message(MSG_INFO, IDS_ED2K_SERVER_IDCHANGE, (LPCTSTR)m_sAddress, previousID, nClientID);
 	}
 
 	theApp.Message( MSG_DEBUG, L"eDonkey server %s TCP flags: %s", (LPCTSTR)m_sAddress, GetED2KServerTCPFlags( m_nTCPFlags ) );
-
-	m_nState	= nrsConnected;
-	m_nClientID	= nClientID;
 
 	if ( ! CEDPacket::IsLowID( m_nClientID ) )
 	{
@@ -759,15 +763,20 @@ BOOL CEDNeighbour::SendSharedFiles()
 	if ( ! pPacket )
 		return FALSE;	// Out of memory
 
-	m_nFilesSent = 0;
+	DWORD offered = 0;
 
-	pPacket->WriteLongLE( m_nFilesSent );		// Write number of files. (Update this later)
+	pPacket->WriteLongLE(offered);
+	if (pPacket->m_nLength != sizeof(offered))
+	{
+		pPacket->Release();
+		return FALSE;
+	}
 
 	// Send files on download list to ed2k server (partials)
 	{
 		CQuickLock oLock( Transfers.m_pSection );
 
-		for ( POSITION pos = Downloads.GetIterator(); pos != NULL && ( m_nFilesSent < m_nFileLimit ); )
+		for (POSITION pos = Downloads.GetIterator(); pos != NULL && (offered < m_nFileLimit);)
 		{
 			const CDownload* pDownload = Downloads.GetNext( pos );
 			const QWORD nSize = pDownload->m_nSize;
@@ -779,7 +788,7 @@ BOOL CEDNeighbour::SendSharedFiles()
 				 ( ! pDownload->IsMoving() ) )
 			{
 				pPacket->WriteFile( pDownload, nSize, NULL, this, TRUE );
-				m_nFilesSent++;
+				offered++;
 			}
 		}
 	}
@@ -788,7 +797,7 @@ BOOL CEDNeighbour::SendSharedFiles()
 	{
 		CQuickLock oLock( Library.m_pSection );
 
-		for ( POSITION pos = LibraryMaps.GetFileIterator(); pos != NULL && ( m_nFilesSent < m_nFileLimit ); )
+		for (POSITION pos = LibraryMaps.GetFileIterator(); pos != NULL && (offered < m_nFileLimit);)
 		{
 			const CLibraryFile* pFile = LibraryMaps.GetNextFile( pos );
 			const QWORD nSize = pFile->GetSize();
@@ -800,17 +809,27 @@ BOOL CEDNeighbour::SendSharedFiles()
 			{
 				// Send the file to the ed2k server
 				pPacket->WriteFile( pFile, nSize, NULL, this, FALSE );
-				m_nFilesSent++;
+				offered++;
 			}
 		}
 	}
 
-	*(DWORD*)pPacket->m_pBuffer = m_nFilesSent;		// Correct the number of files sent
+	// Reserve zero-count OFFERFILES for explicit keepalive traffic.
+	if (offered == 0)
+	{
+		pPacket->Release();
+		return FALSE;
+	}
+
+	std::memcpy(pPacket->m_pBuffer, &offered, sizeof(offered));
 
 	// ZLIB compress if available
 	pPacket->m_bDeflate = bDeflate;
 
-	return Send( pPacket );
+	if (!Send(pPacket))
+		return FALSE;
+	m_nFilesSent = offered;
+	return TRUE;
 }
 
 // This function adds a download to the ed2k server file list.
@@ -829,7 +848,12 @@ BOOL CEDNeighbour::SendSharedDownload(const CDownloadWithTiger* pDownload)
 		return FALSE;	// Out of memory
 
 	// Send one file
-	pPacket->WriteLongLE( 1 );
+	pPacket->WriteLongLE(1);
+	if (pPacket->m_nLength != sizeof(DWORD))
+	{
+		pPacket->Release();
+		return FALSE;
+	}
 
 	// Send the file
 	pPacket->WriteFile( pDownload, pDownload->m_nSize, NULL, this, true );
@@ -837,10 +861,10 @@ BOOL CEDNeighbour::SendSharedDownload(const CDownloadWithTiger* pDownload)
 	// Compress if the server supports it
 	pPacket->m_bDeflate = bDeflate;
 
-	// Increment number of files sent
-	m_nFilesSent++;
-
-	return Send( pPacket );
+	if (!Send(pPacket))
+		return FALSE;
+	++m_nFilesSent;
+	return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////

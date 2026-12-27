@@ -1814,6 +1814,9 @@
     <ClInclude Include="EDPacket.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Ed2kServerOffer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="EDPartImporter.h">
       <Filter>Header Files</Filter>
     </ClInclude>

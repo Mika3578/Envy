@@ -8,6 +8,7 @@
 //
 
 #include "test_framework.h"
+#include "../Envy/Ed2kServerOffer.h"
 #include "../Envy/EDSourcePacketValidate.h"
 #include "../Envy/PacketLengthValidate.h"
 
@@ -891,8 +892,32 @@ static bool test_g2_sgp_reassembly_bounds()
 	return G2SgpFragmentCountOk(1) == TRUE && G2SgpFragmentCountOk(G2_SGP_FRAGMENT_MAX) == TRUE && G2SgpFragmentCountOk(0) == FALSE && G2SgpFragmentCountOk(static_cast<BYTE>(G2_SGP_FRAGMENT_MAX + 1)) == FALSE && G2SgpReassembledBytesOk(1) == TRUE && G2SgpReassembledBytesOk(G2_SGP_REASSEMBLED_MAX) == TRUE && G2SgpReassembledBytesOk(0) == FALSE && G2SgpReassembledBytesOk(G2_SGP_REASSEMBLED_MAX + 1) == FALSE && G2SgpEffectiveByteCap(0) == G2_SGP_REASSEMBLED_MAX && G2SgpEffectiveByteCap(G2_SGP_REASSEMBLED_MAX + 1) == G2_SGP_REASSEMBLED_MAX && G2SgpEffectiveByteCap(64u * 1024u) == 64u * 1024u && G2SgpReassembledBytesOk(64u * 1024u, 64u * 1024u) == TRUE && G2SgpReassembledBytesOk(64u * 1024u + 1, 64u * 1024u) == FALSE;
 }
 
+static bool test_ed2k_server_offer_identity()
+{
+	for (const bool partial : { false, true })
+	{
+		for (const auto id : { 0u, 42u, 0x00ffffffu, 0x01000000u, 0x2a0200c0u })
+		{
+			const auto offline = Ed2kServerOfferEndpoint(false, id, 4662, false, partial);
+			const auto legacy = Ed2kServerOfferEndpoint(true, id, 4662, false, partial);
+			const auto marker = Ed2kServerOfferEndpoint(true, id, 4662, true, partial);
+			if (offline.id || offline.port)
+				return false;
+			const bool high = id == 0x01000000u || id == 0x2a0200c0u;
+			if (legacy.id != (high ? id : 0u) || legacy.port != (high ? 4662 : 0))
+				return false;
+			const auto value = !id ? 0u : partial ? 0xfcfcfcfcu
+			                                      : 0xfbfbfbfbu;
+			if (marker.id != value || marker.port != (value & 0xffffu))
+				return false;
+		}
+	}
+	return true;
+}
+
 void register_protocol_parser_smoke_tests(TestSuite& suite)
 {
+	suite.add_test("ed2k_server_offer_identity", test_ed2k_server_offer_identity);
 	suite.add_test("ed2k_source_body_exact_fit", test_source_body_valid_exact);
 	suite.add_test("ed2k_source_body_empty", test_source_body_valid_empty);
 	suite.add_test("ed2k_source_body_truncated", test_source_body_truncated);

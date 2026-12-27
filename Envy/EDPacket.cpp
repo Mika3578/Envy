@@ -23,6 +23,7 @@
 #include "EDClient.h"
 #include "EDClients.h"
 #include "EDNeighbour.h"
+#include "Ed2kServerOffer.h"
 #include "PacketLengthValidate.h"
 #include "Buffer.h"
 #include "Network.h"
@@ -277,27 +278,11 @@ void CEDPacket::WriteFile(const CEnvyFile* pEnvyFile, QWORD nSize,
 	WORD nClientPort;
 	if ( pServer )
 	{
-		// If we have a 'new' ed2k server
-		if ( bDeflate )
-		{
-			if ( bPartial )
-			{
-				// Partial file
-				nClientID = 0xFCFCFCFC;
-				nClientPort = 0xFCFC;
-			}
-			else
-			{
-				// Complete file
-				nClientID = 0xFBFBFBFB;
-				nClientPort = 0xFBFB;
-			}
-		}
-		else
-		{
-			nClientID = pServer->GetID();
-			nClientPort = ntohs( Network.m_pHost.sin_port );
-		}
+		const auto endpoint = Ed2kServerOfferEndpoint(
+		    pServer->m_nState == nrsConnected, pServer->m_nClientID, ntohs(Network.m_pHost.sin_port),
+		    bDeflate, bPartial);
+		nClientID = endpoint.id;
+		nClientPort = endpoint.port;
 	}
 	else
 	{

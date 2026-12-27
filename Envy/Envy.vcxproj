@@ -1342,6 +1342,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="EDClients.h" />
     <ClInclude Include="EDNeighbour.h" />
     <ClInclude Include="EDPacket.h" />
+    <ClInclude Include="Ed2kServerOffer.h" />
     <ClInclude Include="EDSourcePacketValidate.h" />
     <ClInclude Include="PacketLengthValidate.h" />
     <ClInclude Include="KadSearchResDelivery.h" />
