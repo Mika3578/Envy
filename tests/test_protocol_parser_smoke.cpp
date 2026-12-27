@@ -436,6 +436,20 @@ static bool test_ed2k_hashset_payload_bounds()
 		&& Ed2kHashsetPayloadFits( 3, nExact + 1 ) == FALSE;
 }
 
+static bool test_ed2k_file_status_bounds()
+{
+	constexpr auto part = ED2K_HASHSET_PART_BYTES;
+	return Ed2kFileStatusFits(8 * part, 9, 2, 0) && Ed2kFileStatusFits(8 * part, 8, 1, 0) &&
+	       !Ed2kFileStatusFits(8 * part, 9, 1, 0) && !Ed2kFileStatusFits(8 * part, 8, 2, 0) &&
+	       !Ed2kFileStatusFits(8 * part, 7, 1, 0) && !Ed2kFileStatusFits(8 * part, 10, 2, 0) &&
+	       Ed2kFileStatusFits(8 * part + 1, 9, 2, 0) && !Ed2kFileStatusFits(8 * part + 1, 8, 1, 0) &&
+	       Ed2kFileStatusFits(8 * part, 0, 0, 0) && Ed2kFileStatusFits(8 * part, 0, 1, 0) &&
+	       !Ed2kFileStatusFits(8 * part, 0, 1, 1) && !Ed2kFileStatusFits(8 * part, 0, 2, 0) &&
+	       Ed2kFileStatusFits(65535 * part, 65535, 8192, 0) &&
+	       !Ed2kFileStatusFits(65536 * part, 1, 1, 0) && !Ed2kFileStatusFits(0, 0, 0, 0) &&
+	       !Ed2kFileStatusFits(~0ULL, 0, 0, 0);
+}
+
 static bool test_ed2k_chat_message_bounds()
 {
 	return Ed2kChatMessageLengthOk( 1, 1 ) == TRUE
@@ -958,6 +972,7 @@ void register_protocol_parser_smoke_tests(TestSuite& suite)
 	suite.add_test("ed2k_server_message_length", test_ed2k_server_message_length);
 	suite.add_test("ed2k_tag_uint64_remaining", test_ed2k_tag_uint64_remaining);
 	suite.add_test("ed2k_hashset_payload_bounds", test_ed2k_hashset_payload_bounds);
+	suite.add_test("ed2k_file_status_bounds", test_ed2k_file_status_bounds);
 	suite.add_test("ed2k_chat_message_bounds", test_ed2k_chat_message_bounds);
 	suite.add_test("bt_ut_metadata_size_ok", test_bt_ut_metadata_size_ok);
 	suite.add_test("bt_ut_metadata_size_zero", test_bt_ut_metadata_size_zero);

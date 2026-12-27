@@ -51,7 +51,7 @@ public:
 	BOOL	OnHashsetAnswer(CEDPacket* pPacket);
 	BOOL	OnHashsetAnswer2(CEDPacket* pPacket);
 	// Shared HASHSETANSWER / HASHSETANSWER2 payload apply after nBlocks is known.
-	// TRUE => secondary request sent; FALSE => caller should Close.
+	// On success the caller advances the request. That step can close the transfer.
 	BOOL	ApplyHashsetBlocks(CEDPacket* pPacket, DWORD nBlocks);
 	// False while a file of one ED2K part or more still lacks its part hashset:
 	// block data is then neither requested nor accepted (Ed2kHashsetPolicy.h).

@@ -264,8 +264,19 @@ void CDownloadTransferED2K::OnDropped()
 //////////////////////////////////////////////////////////////////////
 // CDownloadTransferED2K packet handlers
 
-BOOL CDownloadTransferED2K::OnFileReqAnswer(CEDPacket* /*pPacket*/)
+BOOL CDownloadTransferED2K::OnFileReqAnswer(CEDPacket* pPacket)
 {
+	if (m_nState != dtsRequesting || pPacket->GetRemaining() < Hashes::Ed2kHash::byteCount + 2)
+		return TRUE;
+
+	Hashes::Ed2kHash oED2K;
+	pPacket->Read(oED2K);
+	const WORD nNameBytes = pPacket->ReadShortLE();
+	if (m_pDownload->m_nSize == 0 || m_pDownload->m_nSize == SIZE_UNKNOWN)
+		return TRUE;
+	if (!validAndEqual(oED2K, m_pDownload->m_oED2K) || !nNameBytes || nNameBytes != pPacket->GetRemaining())
+		return TRUE;
+
 	theApp.Message( MSG_DEBUG, L"[ED2K] %s: Received FILEREQANSWER", (LPCTSTR)m_sAddress );
 
 	if ( m_pDownload->m_nSize <= ED2K_PART_SIZE )
@@ -283,8 +294,19 @@ BOOL CDownloadTransferED2K::OnFileReqAnswer(CEDPacket* /*pPacket*/)
 	return TRUE;
 }
 
-BOOL CDownloadTransferED2K::OnFileNotFound(CEDPacket* /*pPacket*/)
+BOOL CDownloadTransferED2K::OnFileNotFound(CEDPacket* pPacket)
 {
+	// A connection can be reused for another file before a delayed negative reply arrives.
+	if (m_nState != dtsRequesting && m_nState != dtsHashset && m_nState != dtsEnqueue && m_nState != dtsQueued)
+		return TRUE;
+	if (pPacket->GetRemaining() != Hashes::Ed2kHash::byteCount)
+		return TRUE;
+
+	Hashes::Ed2kHash oED2K;
+	pPacket->Read(oED2K);
+	if (!validAndEqual(oED2K, m_pDownload->m_oED2K))
+		return TRUE;
+
 	theApp.Message( MSG_ERROR, IDS_DOWNLOAD_FILENOTFOUND, (LPCTSTR)m_sAddress, (LPCTSTR)m_pDownload->GetDisplayName() );
 	theApp.Message( MSG_DEBUG, L"[ED2K] %s: File not found on client, closing", (LPCTSTR)m_sAddress );
 
@@ -294,61 +316,55 @@ BOOL CDownloadTransferED2K::OnFileNotFound(CEDPacket* /*pPacket*/)
 
 BOOL CDownloadTransferED2K::OnFileStatus(CEDPacket* pPacket)
 {
-	if ( m_nState <= dtsConnecting )
+	// Single-part downloads only ask for the file name.
+	if (m_nState != dtsRequesting || m_pDownload->m_nSize <= ED2K_PART_SIZE ||
+	    pPacket->GetRemaining() < Hashes::Ed2kHash::byteCount + 2)
 		return TRUE;
-
-	if ( pPacket->GetRemaining() < Hashes::Ed2kHash::byteCount + 2 )
-	{
-		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
-		Close( TRI_FALSE );
-		return FALSE;
-	}
 
 	Hashes::Ed2kHash oED2K;
-	pPacket->Read( oED2K );
+	pPacket->Read(oED2K);
+	if (!validAndEqual(oED2K, m_pDownload->m_oED2K))
+		return TRUE;
 
-	if ( validAndUnequal( oED2K, m_pDownload->m_oED2K ) )
+	const WORD nBlocks = pPacket->ReadShortLE();
+	const QWORD nSize = m_pDownload->m_nSize;
+	const DWORD nRemaining = pPacket->GetRemaining();
+	const BYTE nPadding = (nBlocks == 0 && nRemaining == 1) ? pPacket->ReadByte() : 0;
+	if (!Ed2kFileStatusFits(nSize, nBlocks, nRemaining, nPadding))
 	{
-		theApp.Message( MSG_ERROR, IDS_DOWNLOAD_WRONG_HASH, (LPCTSTR)m_sAddress, (LPCTSTR)m_pDownload->GetDisplayName() );
+		theApp.Message(MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType);
 		return TRUE;
 	}
 
-	DWORD nBlocks = pPacket->ReadShortLE();
-
-	if ( nBlocks == (DWORD)( ( m_pDownload->m_nSize + ED2K_PART_SIZE - 1 ) / ED2K_PART_SIZE ) )
+	m_pSource->m_oAvailable.clear();
+	m_pAvailable.clear();
+	if (nBlocks != 0)
 	{
-		m_pSource->m_oAvailable.clear();
+		const DWORD nDataParts = static_cast<DWORD>((nSize - 1) / ED2K_PART_SIZE + 1);
+		m_pAvailable.assign(nDataParts, false);
 
-		m_pAvailable.assign( nBlocks, false );
-
-		for ( DWORD nBlock = 0; nBlock < nBlocks && pPacket->GetRemaining(); )
+		for (DWORD nBlock = 0; nBlock < nBlocks;)
 		{
-			BYTE nByte = pPacket->ReadByte();
-
-			for ( int nBit = 0; nBit < 8 && nBlock < nBlocks; nBit++, nBlock++ )
+			const BYTE nByte = pPacket->ReadByte();
+			for (int nBit = 0; nBit < 8 && nBlock < nBlocks; ++nBit, ++nBlock)
 			{
-				if ( nByte & ( 1 << nBit ) )
-				{
-					QWORD nFrom = ED2K_PART_SIZE * nBlock;
-					QWORD nTo = nFrom + ED2K_PART_SIZE;
-					nTo = min( nTo, m_pDownload->m_nSize );
+				if (nBlock >= nDataParts || !(nByte & (1 << nBit)))
+					continue;
 
-					m_pSource->m_oAvailable.insert( m_pSource->m_oAvailable.end(), Fragments::Fragment( nFrom, nTo ) );
-					m_pAvailable[ nBlock ] = true;
-				}
+				const QWORD nFrom = ED2K_HASHSET_PART_BYTES * nBlock;
+				const QWORD nTo = min(nFrom + ED2K_HASHSET_PART_BYTES, nSize);
+				m_pSource->m_oAvailable.insert(m_pSource->m_oAvailable.end(), Fragments::Fragment(nFrom, nTo));
+				m_pAvailable[nBlock] = true;
 			}
 		}
-	}
-	else if ( nBlocks == 0 )
-	{
-		m_pSource->m_oAvailable.clear();
-		m_pAvailable.clear();
-	}
-	else
-	{
-		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
-		Close( TRI_FALSE );
-		return FALSE;
+
+		// An empty range list otherwise means the whole file is available.
+		if (m_pSource->m_oAvailable.empty())
+		{
+			m_pSource->m_tAttempt = GetTickCount() + Settings.eDonkey.ReAskTime * 500;
+			Close(TRI_TRUE);
+			return FALSE;
+		}
 	}
 
 	theApp.Message( MSG_DEBUG, L"[ED2K] %s: File status received, calling SendSecondaryRequest()", (LPCTSTR)m_sAddress );
@@ -387,8 +403,8 @@ BOOL CDownloadTransferED2K::OnHashsetAnswer(CEDPacket* pPacket)
 	theApp.Message( MSG_DEBUG, L"[ED2K] %s: Hashset validated, calling SendSecondaryRequest()", (LPCTSTR)m_sAddress );
 
 	DWORD nBlocks = pPacket->ReadShortLE();
-	if ( ApplyHashsetBlocks( pPacket, nBlocks ) )
-		return TRUE;
+	if (ApplyHashsetBlocks(pPacket, nBlocks))
+		return SendSecondaryRequest();
 
 	theApp.Message( MSG_DEBUG, L"[ED2K] %s: Hashset processing failed, closing", (LPCTSTR)m_sAddress );
 	Close( TRI_FALSE );
@@ -418,7 +434,7 @@ BOOL CDownloadTransferED2K::ApplyHashsetBlocks(CEDPacket* pPacket, DWORD nBlocks
 	if ( ! m_pDownload->SetHashset( pPacket->m_pBuffer + pPacket->m_nPosition, pPacket->GetRemaining() ) )
 		return FALSE;
 
-	return SendSecondaryRequest();
+	return TRUE;
 }
 
 BOOL CDownloadTransferED2K::OnHashsetAnswer2(CEDPacket* pPacket)
@@ -465,8 +481,8 @@ BOOL CDownloadTransferED2K::OnHashsetAnswer2(CEDPacket* pPacket)
 		}
 
 		DWORD nBlocks = pPacket->ReadShortLE();
-		if ( ApplyHashsetBlocks( pPacket, nBlocks ) )
-			return TRUE;
+		if (ApplyHashsetBlocks(pPacket, nBlocks))
+			return SendSecondaryRequest();
 	}
 
 	Close( TRI_FALSE );
