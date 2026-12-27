@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "EDPacket.h"
+#include "Ed2kCallbackRefusal.h"
 #include "EDClient.h"
 #include "EDClients.h"
 #include "EDNeighbour.h"
@@ -74,6 +75,7 @@ public:
 			{ ED2K_S2C_SERVERSTATUS, ED2K_PROTOCOL_EDONKEY, TRUE, FALSE, L"ServerStatus" },
 			{ ED2K_S2C_SERVERIDENT, ED2K_PROTOCOL_EDONKEY, TRUE, FALSE, L"ServerIdent" },
 			{ ED2K_S2C_CALLBACKREQUESTED, ED2K_PROTOCOL_EDONKEY, TRUE, FALSE, L"PushAnswer" },
+			{ ED2K_S2C_CALLBACKFAIL, ED2K_PROTOCOL_EDONKEY, TRUE, FALSE, L"CallbackFail" },
 
 			// Client - Server, Global (UDP)
 			{ ED2K_C2SG_SERVERSTATUSREQUEST, ED2K_PROTOCOL_EDONKEY, TRUE, TRUE, L"StatusRequest" },
@@ -696,6 +698,18 @@ CString CEDPacket::ToASCII() const
 					strOutput.Format( L"id: %u", nID );
 				}
 				break;
+
+			case ED2K_S2C_CALLBACKFAIL:
+			{
+				const auto refusal = Ed2kReadCallbackRefusal(m_pBuffer, m_nLength);
+				if (refusal.form == Ed2kCallbackRefusal::Form::Targeted)
+					strOutput.Format(L"target: %u, reason: %u", static_cast<unsigned>(refusal.target), static_cast<unsigned>(refusal.reason));
+				else if (refusal.form == Ed2kCallbackRefusal::Form::Invalid)
+					strOutput = L"Invalid callback refusal";
+				else
+					strOutput = L"Callback refused";
+				break;
+			}
 
 			case ED2K_S2C_CALLBACKREQUESTED:
 				if ( m_nLength >= 4 + 2 )

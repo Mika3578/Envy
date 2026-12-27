@@ -47,3 +47,13 @@ Sent once after login when `Network.m_pHost` IPv4 is still 0 and the peer is eMu
 - Live HighID↔LowID interop scenarios via the opt-in harness (`tools/interop/`, #160) — PUBLICIP, server callback, Buddy CALLBACK (not required CI)
 
 Do not claim complete LowID, firewalled, or eMule compatibility from this slice alone.
+
+## Server callback refusal (TCP 0x36)
+
+An empty refusal gives no target. An extended refusal starts with a nonzero
+LowID (four little-endian bytes) and one reason byte. The packet monitor
+shows the numeric reason, even when unknown. Trailing fields are ignored.
+The receiver counts a short nonempty body or an invalid ID as a drop.
+Neither form closes the server session or cancels an outstanding request.
+Peer retries still use the existing timeouts. Per-request correlation is
+not implemented. This is separate from the UDP 0x9E diagnostic label.
