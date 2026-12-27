@@ -53,7 +53,6 @@ CDownloadTransferED2K::CDownloadTransferED2K(CDownloadSource* pSource)
 	, m_pClient			( NULL )
 	, m_bHashset		( false )
 	, m_tRanking		( 0ul )
-	, m_bUDP			( false )
 	, m_pInflatePtr		( NULL )
 	, m_nInflateOffset	( 0ull )
 	, m_nInflateLength	( 0ull )
@@ -556,6 +555,7 @@ BOOL CDownloadTransferED2K::OnFileComment(CEDPacket* pPacket)
 
 BOOL CDownloadTransferED2K::OnStartUpload(CEDPacket* /*pPacket*/)
 {
+	m_oUdpReask.Reset();
 	SetState( dtsDownloading );
 	DEBUG_ONLY( theApp.Message( MSG_DEBUG, L"[ED2K] %s: STARTUPLOAD received, state -> DOWNLOADING", (LPCTSTR)m_sAddress ) );
 	m_pClient->m_mInput.tLast = GetTickCount();
@@ -703,6 +703,7 @@ BOOL CDownloadTransferED2K::SendPrimaryRequest()
 	//}
 
 	// This source is current requesting
+	m_oUdpReask.Reset();
 	SetState( dtsRequesting );
 
 	// Set the 'last requested' time
@@ -1127,30 +1128,35 @@ BOOL CDownloadTransferED2K::RunQueued(DWORD tNow)
 	ASSERT( m_pClient != NULL );
 	ASSERT( m_nState == dtsQueued );
 
-	if ( Settings.Downloads.QueueLimit > 0 && m_nQueuePos > Settings.Downloads.QueueLimit )
+	const DWORD nInterval = Settings.eDonkey.ReAskTime * 1000;
+	const DWORD nElapsed = tNow - m_tRequest;
+	if (Settings.Downloads.QueueLimit > 0 && m_nQueuePos > Settings.Downloads.QueueLimit)
 	{
 		theApp.Message( MSG_ERROR, IDS_DOWNLOAD_QUEUE_HUGE, (LPCTSTR)m_sAddress, (LPCTSTR)m_pDownload->GetDisplayName(), m_nQueuePos );
 		Close( TRI_FALSE );
 		return FALSE;
 	}
-	else if ( m_pClient->m_bConnected == FALSE && tNow > m_tRanking && tNow > m_tRanking + Settings.eDonkey.ReAskTime * 1000 + 20000 )
+	if (!m_pClient->m_bConnected && static_cast<LONG>(tNow - m_tRanking) > static_cast<LONG>(nInterval + Ed2kUdpReask::Window))
 	{
 		theApp.Message( MSG_ERROR, IDS_DOWNLOAD_QUEUE_TIMEOUT, (LPCTSTR)m_sAddress, (LPCTSTR)m_pDownload->GetDisplayName() );
 		Close( TRI_UNKNOWN );
 		return FALSE;
 	}
-	else if ( !( CEDPacket::IsLowID( m_pSource->m_pAddress.S_un.S_addr ) || m_pSource->m_bPushOnly ) &&
-				! Network.IsFirewalled(/*CHECK_BOTH*/CHECK_UDP) && m_pClient->m_nUDP > 0 && ! m_bUDP && tNow > m_tRequest &&	// Temp disable (??)
-				tNow > m_tRequest + Settings.eDonkey.ReAskTime * 1000 - 20000 )
+	if (m_oUdpReask.Due(nElapsed, nInterval) && m_pClient->m_nUDP && !m_pSource->m_bPushOnly &&
+	    !CEDPacket::IsLowID(m_pSource->m_pAddress.S_un.S_addr) && !Network.IsFirewalled(CHECK_UDP))
 	{
+		SOCKADDR_IN endpoint = m_pClient->m_pHost;
+		const WORD nPort = m_pClient->m_nUDP;
+		endpoint.sin_port = htons(nPort);
 		CEDPacket* pPing = CEDPacket::New( ED2K_C2C_UDP_REASKFILEPING, ED2K_PROTOCOL_EMULE );
 		pPing->Write( m_pDownload->m_oED2K );
-		Datagrams.Send( &m_pClient->m_pHost.sin_addr, m_pClient->m_nUDP, pPing );
-		m_bUDP = TRUE;
-		//m_tRequest = GetTickCount();
+		BOOL bSent = FALSE;
+		const BOOL bAccepted = Datagrams.Send(&endpoint, pPing, TRUE, nullptr, TRUE, &bSent);
+		m_oUdpReask.Record(endpoint.sin_addr.S_un.S_addr, nPort, tNow, nInterval - nElapsed, bAccepted && bSent);
 	}
-	else if ( tNow > m_tRequest && tNow > m_tRequest + Settings.eDonkey.ReAskTime * 1000 )
+	else if (static_cast<LONG>(nElapsed) >= static_cast<LONG>(nInterval))
 	{
+		m_oUdpReask.Reset();
 		m_tRequest = GetTickCount();
 
 		if ( m_pClient->IsOnline() )
@@ -1162,6 +1168,11 @@ BOOL CDownloadTransferED2K::RunQueued(DWORD tNow)
 	return TRUE;
 }
 
+bool CDownloadTransferED2K::ConsumeUdpReask(DWORD nAddress, WORD nPort)
+{
+	return m_nState == dtsQueued && m_oUdpReask.Consume(nAddress, nPort, GetTickCount());
+}
+
 //////////////////////////////////////////////////////////////////////
 // CDownloadTransferED2K queue rank update
 
@@ -1169,7 +1180,7 @@ void CDownloadTransferED2K::SetQueueRank(int nRank)
 {
 	m_tRequest	= m_tRanking = GetTickCount();
 	m_nQueuePos	= nRank;
-	m_bUDP		= FALSE;
+	m_oUdpReask.Reset();
 
 	SetState( dtsQueued );
 	ClearRequests();

@@ -57,6 +57,20 @@ Since no Examples folder exists in the repository, verification was performed ag
 
 ### eMule Extensions (ED2K_PROTOCOL_EMULE)
 
+**Peer UDP queue replies (advertised UDP v2)**
+
+- A queued direct source gets one UDP reask attempt in the last 20 seconds
+  before the TCP retry. Only a complete socket send opens the reply window.
+- C5/91 contains a two-byte rank. C5/92 and C5/93 have empty bodies.
+  Only one well-formed response from a unique matching IP and UDP port
+  can change the pending transfer. A new TCP request or rank cancels the wait.
+  Incoming pings cannot overwrite a known UDP port. A full queue schedules
+  a non-destructive retry using the configured interval.
+- eMule Community and aMule can accept a changed port on an unambiguous IP.
+  Envy leaves a port change to TCP. These replies have no hash or nonce,
+  so two generations on the same endpoint cannot always be distinguished.
+  Real NAT, reconnect and transfer validation remain open.
+
 **Advanced eMule Features:**
 - ✅ **ED2K_C2C_EMULEINFO** (0x01) - eMule capabilities exchange
 - ✅ **ED2K_C2C_EMULEINFOANSWER** (0x02) - eMule info response

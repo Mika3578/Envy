@@ -29,6 +29,7 @@
 #include "G1Packet.h"
 #include "G2Packet.h"
 #include "EDPacket.h"
+#include "Ed2kUdpReask.h"
 #include "KadHello.h"
 #include "DCPacket.h"
 #include "BTPacket.h"
@@ -832,9 +833,9 @@ BOOL CDatagrams::OnDatagram(const SOCKADDR_IN* pHost, const BYTE* pBuffer, DWORD
 	}
 
 	// Detect ED2K and KAD packets
-	// A Kad2 request without a body (BOOTSTRAP_REQ, PING) is exactly the two header bytes;
-	// the other ED2K UDP packets always carry a payload.
-	if (nLength > sizeof(ED2K_UDP_HEADER) || KadIsBodylessRequest(pBuffer, nLength))
+	// Queue-full and file-not-found replies consist of the two eMule header bytes.
+	if (nLength > sizeof(ED2K_UDP_HEADER) || KadIsBodylessRequest(pBuffer, nLength) ||
+	    Ed2kIsBodylessQueueReply(pBuffer, nLength))
 	{
 		const ED2K_UDP_HEADER* pMULE = (const ED2K_UDP_HEADER*)pBuffer;
 		switch ( pMULE->nProtocol )

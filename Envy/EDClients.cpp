@@ -30,6 +30,7 @@
 #include "Security.h"
 #include "Datagrams.h"
 #include "Downloads.h"
+#include "DownloadTransferED2K.h"
 #include "QueryHit.h"
 #include "SearchManager.h"
 
@@ -221,6 +222,41 @@ CEDClient* CEDClients::GetByIP(const IN_ADDR* pAddress) const
 	}
 
 	return NULL;
+}
+
+CEDClient* CEDClients::FindUdpPeer(const SOCKADDR_IN* pHost) const
+{
+	// OnPacket holds both the client and transfer locks.
+	const DWORD nAddress = pHost->sin_addr.S_un.S_addr;
+	const WORD nPort = ntohs(pHost->sin_port);
+	CEDClient* pMatch = nullptr;
+	for (CEDClient* pClient = m_pFirst; pClient; pClient = pClient->m_pEdNext)
+	{
+		if (pClient->m_pHost.sin_addr.S_un.S_addr != nAddress || pClient->m_nUDP != nPort)
+			continue;
+
+		// Multiple peers at the same endpoint cannot be distinguished on the wire.
+		if (pMatch)
+			return nullptr;
+		pMatch = pClient;
+	}
+
+	return pMatch;
+}
+
+CEDClient* CEDClients::TakeUdpReask(const SOCKADDR_IN* pHost, CEDPacket* pPacket) const
+{
+	// Envy advertises UDP v2. Only a rank is present in its ACK.
+	if (pPacket->m_nEdProtocol != ED2K_PROTOCOL_EMULE ||
+	    pPacket->GetRemaining() != (pPacket->m_nType == ED2K_C2C_UDP_REASKACK ? 2u : 0u))
+		return nullptr;
+
+	CEDClient* pMatch = FindUdpPeer(pHost);
+	CDownloadTransferED2K* pTransfer = pMatch ? pMatch->m_pDownloadTransfer : nullptr;
+	if (!pTransfer || pTransfer->m_pClient != pMatch || !pTransfer->ConsumeUdpReask(pHost->sin_addr.S_un.S_addr, ntohs(pHost->sin_port)))
+		return nullptr;
+
+	return pMatch;
 }
 
 CEDClient* CEDClients::GetByID(DWORD nClientID, IN_ADDR* pServer, const Hashes::Guid& oGUID) const
@@ -523,41 +559,32 @@ BOOL CEDClients::OnPacket(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 		switch ( pPacket->m_nType )
 		{
 		case ED2K_C2C_UDP_REASKFILEPING:
-			if ( CEDClient* pClient = GetByIP( &pHost->sin_addr ) )
+			if (pPacket->GetRemaining() < Hashes::Ed2kHash::byteCount || !pHost->sin_port)
+				break;
+			if (CEDClient* pClient = FindUdpPeer(pHost))
 			{
-				pClient->m_nUDP = ntohs( pHost->sin_port );
-
 				if ( ! pClient->OnUdpReask( pPacket ) )
 					Datagrams.Send( pHost, CEDPacket::New( ED2K_C2C_UDP_FILENOTFOUND, ED2K_PROTOCOL_EMULE ) );
 			}
-			else
+			else if (!GetByIP(&pHost->sin_addr))
 			{
 				Datagrams.Send( pHost, CEDPacket::New( ED2K_C2C_UDP_FILENOTFOUND, ED2K_PROTOCOL_EMULE ) );
 			}
 			break;
 
 		case ED2K_C2C_UDP_REASKACK:
-			if ( CEDClient* pClient = GetByIP( &pHost->sin_addr ) )
-			{
-				pClient->m_nUDP = ntohs( pHost->sin_port );
+			if (CEDClient* pClient = TakeUdpReask(pHost, pPacket))
 				pClient->OnUdpReaskAck( pPacket );
-			}
 			break;
 
 		case ED2K_C2C_UDP_QUEUEFULL:
-			if ( CEDClient* pClient = GetByIP( &pHost->sin_addr ) )
-			{
-				pClient->m_nUDP = ntohs( pHost->sin_port );
+			if (CEDClient* pClient = TakeUdpReask(pHost, pPacket))
 				pClient->OnUdpQueueFull( pPacket );
-			}
 			break;
 
 		case ED2K_C2C_UDP_FILENOTFOUND:
-			if ( CEDClient* pClient = GetByIP( &pHost->sin_addr ) )
-			{
-				pClient->m_nUDP = ntohs( pHost->sin_port );
+			if (CEDClient* pClient = TakeUdpReask(pHost, pPacket))
 				pClient->OnUdpFileNotFound( pPacket );
-			}
 			break;
 
 	#ifdef _DEBUG

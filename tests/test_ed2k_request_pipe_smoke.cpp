@@ -16,6 +16,7 @@
 
 #include "test_framework.h"
 #include "../Envy/Ed2kRequestPipePolicy.h"
+#include "../Envy/Ed2kUdpReask.h"
 #include "../Envy/DownloadSourceAttemptPathPolicy.h"
 
 static bool test_request_pipe_default_is_three()
@@ -133,8 +134,49 @@ static bool test_direct_endpoint_equals_without_guid()
 	           false, false, false, true, false, true, true, false);
 }
 
+static bool test_udp_reask_belongs_to_one_queue_attempt()
+{
+	constexpr std::uint8_t missing[] = { 0xc5, 0x92 };
+	constexpr std::uint8_t full[] = { 0xc5, 0x93 };
+	constexpr std::uint8_t shortAck[] = { 0xc5, 0x91 };
+	constexpr std::uint8_t server[] = { 0xe3, 0x92 };
+	constexpr std::uint8_t padded[] = { 0xc5, 0x92, 0x00 };
+	if (!Ed2kIsBodylessQueueReply(missing, 2) || !Ed2kIsBodylessQueueReply(full, 2) ||
+	    Ed2kIsBodylessQueueReply(shortAck, 2) || Ed2kIsBodylessQueueReply(server, 2) ||
+	    Ed2kIsBodylessQueueReply(missing, 1) || Ed2kIsBodylessQueueReply(padded, 3))
+		return false;
+
+	Ed2kUdpReask pending;
+	constexpr std::uint32_t interval = 1740000;
+	constexpr std::uint32_t sentAt = 0xfffffff0;
+	if (pending.Consume(1, 4665, sentAt) || pending.Due(interval - 20001, interval) ||
+	    !pending.Due(interval - 20000, interval) || pending.Due(interval, interval))
+		return false;
+
+	pending.Record(1, 4665, sentAt, 50, false);
+	if (pending.Due(interval - 10, interval) || pending.Consume(1, 4665, sentAt))
+		return false;
+
+	pending.Reset();
+	pending.Record(1, 4665, sentAt, 50, true);
+	if (pending.Consume(2, 4665, 1) || pending.Consume(1, 4675, 1) ||
+	    !pending.Consume(1, 4665, 33) || pending.Consume(1, 4665, 33))
+		return false;
+
+	pending.Reset();
+	pending.Record(1, 4665, sentAt, 50, true);
+	if (pending.Consume(1, 4665, 34))
+		return false;
+
+	pending.Reset();
+	pending.Record(1, 4665, sentAt, 50, true);
+	pending.Reset();
+	return !pending.Consume(1, 4665, 1) && pending.Due(interval - 1, interval);
+}
+
 void register_ed2k_request_pipe_smoke_tests(TestSuite& suite)
 {
+	suite.add_test("ed2k_udp_reask_ownership", test_udp_reask_belongs_to_one_queue_attempt);
 	suite.add_test("ed2k_request_pipe_default_three",
 	               test_request_pipe_default_is_three);
 	suite.add_test("ed2k_request_pipe_saturated_at_limit",

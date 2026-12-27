@@ -19,6 +19,7 @@
 #pragma once
 
 #include "DownloadTransfer.h"
+#include "Ed2kUdpReask.h"
 #include "zlib.h"
 
 class CEDClient;
@@ -34,8 +35,10 @@ public:
 	CEDClient*		m_pClient;
 	DWORD			m_tRanking;			// When queue ranking was last received
 	bool			m_bHashset;
-	bool			m_bUDP;
+	bool ConsumeUdpReask(DWORD nAddress, WORD nPort);
+
 protected:
+	Ed2kUdpReask m_oUdpReask;
 	z_streamp		m_pInflatePtr;
 	CBuffer*		m_pInflateBuffer;
 	QWORD			m_nInflateOffset;
