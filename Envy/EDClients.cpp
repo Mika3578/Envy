@@ -725,32 +725,40 @@ void CEDClients::CleanupStaleUDPSearchGUIDs()
 	}
 }
 
-BOOL CEDClients::OnServerSearchResult(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
+// The caller holds the server cache lock through decoding and any health update.
+static CHostCacheHostPtr FindED2KReplyServer(const SOCKADDR_IN* pHost, SOCKADDR_IN& pAddress, BOOL& bUnicode)
 {
-	CQuickLock oLock( HostCache.eDonkey.m_pSection );
-
-	CHostCacheHostPtr pServer = HostCache.eDonkey.Find( &pHost->sin_addr );
-	if ( pServer == NULL )
+	CHostCacheHostPtr pServer = HostCache.eDonkey.Find(&pHost->sin_addr);
+	if (!pServer)
 	{
-		theApp.Message( MSG_WARNING, L"eDonkey server %s:%u search result received, but server not found in host cache", (LPCTSTR)CString( inet_ntoa( pHost->sin_addr ) ), htons( pHost->sin_port ) );
-		return FALSE;
+		theApp.Message(MSG_WARNING, L"eDonkey server %s:%u search result received, but server not found in host cache",
+		               (LPCTSTR)CString(inet_ntoa(pHost->sin_addr)), ntohs(pHost->sin_port));
+		return nullptr;
 	}
 
-	const WORD nServerUDPPort = ntohs(pHost->sin_port);
 	if (!Ed2kServerReplyMatches(pServer->m_pAddress.s_addr, pServer->m_nPort, pHost->sin_addr.s_addr,
-	                            nServerUDPPort))
-		return FALSE;
+	                            ntohs(pHost->sin_port)))
+		return nullptr;
+
+	// Hits and LowID URLs identify the TCP server, even for UDP replies.
+	pAddress.sin_addr = pServer->m_pAddress;
+	pAddress.sin_port = htons(pServer->m_nPort);
+	const DWORD nFlags = pServer->m_nUDPFlags ? pServer->m_nUDPFlags : Settings.eDonkey.DefaultServerFlags;
+	bUnicode = (nFlags & ED2K_SERVER_UDP_UNICODE) != 0;
+	return pServer;
+}
+
+BOOL CEDClients::OnServerSearchResult(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
+{
+	CQuickLock oLock(HostCache.eDonkey.m_pSection);
 
 	SOCKADDR_IN pAddress = {};
-	pAddress.sin_addr = pServer->m_pAddress;
-	// Hits and LowID URLs identify the TCP server, even for UDP replies.
-	pAddress.sin_port = htons(pServer->m_nPort);
+	BOOL bUnicode = FALSE;
+	CHostCacheHostPtr pServer = FindED2KReplyServer(pHost, pAddress, bUnicode);
+	if (!pServer)
+		return FALSE;
 
-	// Extract unicode flag from server UDP flags
-	DWORD nServerFlags = ( pServer && pServer->m_nUDPFlags ) ? pServer->m_nUDPFlags : Settings.eDonkey.DefaultServerFlags;
-	BOOL bUnicode = ( nServerFlags & ED2K_SERVER_UDP_UNICODE ) != 0;
-
-	// Lookup search GUID for this UDP query
+	const WORD nServerUDPPort = ntohs(pHost->sin_port);
 	Hashes::Guid oSearchGUID = GetUDPSearchGUID( pHost->sin_addr.s_addr, nServerUDPPort, pPacket->m_nType );
 
 	// Decode packet and create hits
@@ -788,28 +796,13 @@ BOOL CEDClients::OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* p
 {
 	CQuickLock oLock( HostCache.eDonkey.m_pSection );
 
-	CHostCacheHostPtr pServer = HostCache.eDonkey.Find( &pHost->sin_addr );
-	if ( pServer == NULL )
-	{
-		theApp.Message( MSG_WARNING, L"eDonkey server %s:%u search result received, but server not found in host cache", (LPCTSTR)CString( inet_ntoa( pHost->sin_addr ) ), htons( pHost->sin_port ) );
+	SOCKADDR_IN pAddress = {};
+	BOOL bUnicode = FALSE;
+	CHostCacheHostPtr pServer = FindED2KReplyServer(pHost, pAddress, bUnicode);
+	if (!pServer)
 		return FALSE;
-	}
 
 	const WORD nServerUDPPort = ntohs(pHost->sin_port);
-	if (!Ed2kServerReplyMatches(pServer->m_pAddress.s_addr, pServer->m_nPort, pHost->sin_addr.s_addr,
-	                            nServerUDPPort))
-		return FALSE;
-
-	SOCKADDR_IN pAddress = {};
-	pAddress.sin_addr = pServer->m_pAddress;
-	// Hits and LowID URLs identify the TCP server, even for UDP replies.
-	pAddress.sin_port = htons(pServer->m_nPort);
-
-	// Extract unicode flag from server UDP flags
-	DWORD nServerFlags = ( pServer && pServer->m_nUDPFlags ) ? pServer->m_nUDPFlags : Settings.eDonkey.DefaultServerFlags;
-	BOOL bUnicode = ( nServerFlags & ED2K_SERVER_UDP_UNICODE ) != 0;
-
-	// Lookup search GUID for this UDP query
 	Hashes::Guid oSearchGUID = GetUDPSearchGUID( pHost->sin_addr.s_addr, nServerUDPPort, nOpcode );
 
 	// Assume UDP is stable
