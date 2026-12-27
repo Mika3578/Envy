@@ -59,6 +59,8 @@ protected:
 	void	Cleanup(BOOL bDequeue = TRUE);
 	void	Send(CEDPacket* pPacket, BOOL bRelease = TRUE);
 	BOOL	CheckRanking();		// Check the client's Q rank. Start upload or send notification if required.
+	template<typename Offset>
+	BOOL ReadPartRequests(CEDPacket* pPacket);
 	void	AddRequest(QWORD nOffset, QWORD nLength);
 	BOOL	ServeRequests();
 	BOOL	StartNextRequest();

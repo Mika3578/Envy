@@ -597,6 +597,11 @@ BOOL CDownloadTransferED2K::OnSendingPart(CEDPacket* pPacket)
 	QWORD nOffset = pPacket->ReadLongLE();
 	QWORD nEnd = pPacket->ReadLongLE();
 
+	return SubmitPartData(pPacket, nOffset, nEnd);
+}
+
+BOOL CDownloadTransferED2K::SubmitPartData(CEDPacket* pPacket, QWORD nOffset, QWORD nEnd)
+{
 	if (!Ed2kPartDataFits(nOffset, nEnd, m_pDownload->m_nSize, pPacket->GetRemaining()))
 	{
 		theApp.Message(MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType);
@@ -605,9 +610,9 @@ BOOL CDownloadTransferED2K::OnSendingPart(CEDPacket* pPacket)
 	}
 
 	const QWORD nLength = nEnd - nOffset;
-	/*BOOL bUseful =*/ m_pDownload->SubmitData( nOffset, pPacket->m_pBuffer + pPacket->m_nPosition, nLength );
+	m_pDownload->SubmitData(nOffset, pPacket->m_pBuffer + pPacket->m_nPosition, nLength);
 
-	m_oRequested.erase( Fragments::Fragment( nOffset, nOffset + nLength ) );
+	m_oRequested.erase(Fragments::Fragment(nOffset, nEnd));
 
 	m_pSource->AddFragment( nOffset, nLength, ( nOffset % ED2K_PART_SIZE ) ? TRUE : FALSE );
 
@@ -1220,25 +1225,7 @@ BOOL CDownloadTransferED2K::OnSendingPart64(CEDPacket* pPacket)
 	QWORD nEnd = pPacket->ReadLongLE();
 	nEnd |= static_cast<QWORD>(pPacket->ReadLongLE()) << 32;
 
-	if (!Ed2kPartDataFits(nOffset, nEnd, m_pDownload->m_nSize, pPacket->GetRemaining()))
-	{
-		theApp.Message(MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType);
-		Close(TRI_FALSE);
-		return FALSE;
-	}
-
-	const QWORD nLength = nEnd - nOffset;
-	/*BOOL bUseful =*/ m_pDownload->SubmitData( nOffset, pPacket->m_pBuffer + pPacket->m_nPosition, nLength );
-
-	m_oRequested.erase( Fragments::Fragment( nOffset, nOffset + nLength ) );
-
-	m_pSource->AddFragment( nOffset, nLength, ( nOffset % ED2K_PART_SIZE ) ? TRUE : FALSE );
-
-	m_nDownloaded += nLength;
-
-	m_pSource->SetValid();
-
-	return SendFragmentRequests();
+	return SubmitPartData(pPacket, nOffset, nEnd);
 }
 
 BOOL CDownloadTransferED2K::OnCompressedPart64(CEDPacket* pPacket)

@@ -72,6 +72,7 @@ protected:
 	BOOL	SendSecondaryRequest();
 	void	ClearRequests();
 	BOOL	RunQueued(DWORD tNow);
+	BOOL SubmitPartData(CEDPacket* pPacket, QWORD nOffset, QWORD nEnd);
 	// FALSE = inflateInit failed or stream cleaned / transfer closed.
 	BOOL EnsureCompressedPartStream(QWORD nBaseOffset, QWORD nBaseLength);
 	// A failed drain cleans up the stream and closes the transfer.

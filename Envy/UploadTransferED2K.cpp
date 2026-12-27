@@ -325,9 +325,10 @@ BOOL CUploadTransferED2K::OnQueueRelease(CEDPacket* /*pPacket*/)
 //////////////////////////////////////////////////////////////////////
 // CUploadTransferED2K part request
 
-BOOL CUploadTransferED2K::OnRequestParts(CEDPacket* pPacket)
+template<typename Offset>
+BOOL CUploadTransferED2K::ReadPartRequests(CEDPacket* pPacket)
 {
-	DWORD nOffset[2][3];
+	Offset nOffset[2][3];
 	if (pPacket->GetRemaining() != Hashes::Ed2kHash::byteCount + sizeof(nOffset))
 	{
 		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
@@ -375,6 +376,11 @@ BOOL CUploadTransferED2K::OnRequestParts(CEDPacket* pPacket)
 	ServeRequests();
 
 	return TRUE;
+}
+
+BOOL CUploadTransferED2K::OnRequestParts(CEDPacket* pPacket)
+{
+	return ReadPartRequests<DWORD>(pPacket);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -931,51 +937,5 @@ BOOL CUploadTransferED2K::OnStartUpload(CEDPacket* /*pPacket*/)
 
 BOOL CUploadTransferED2K::OnRequestParts64(CEDPacket* pPacket)
 {
-	QWORD nOffset[2][3];
-	if (pPacket->GetRemaining() != Hashes::Ed2kHash::byteCount + sizeof(nOffset))
-	{
-		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
-		Close();
-		return FALSE;
-	}
-
-	Hashes::Ed2kHash oED2K;
-	pPacket->Read( oED2K );
-
-	if ( validAndUnequal( oED2K, m_oED2K ) )
-	{
-		if ( ! Request( oED2K ) ) return FALSE;
-	}
-
-	if ( m_nState != upsQueued && m_nState != upsRequest && m_nState != upsUploading )
-	{
-		theApp.Message( MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType );
-		Close();
-		return FALSE;
-	}
-
-	pPacket->Read(nOffset, sizeof(nOffset));
-
-	for ( int nRequest = 0; nRequest < 3; nRequest++ )
-	{
-		if ( nOffset[1][nRequest] <= m_nSize )
-		{
-			// Valid (or null) request, Add non-null ranges to the list
-			if ( nOffset[0][nRequest] < nOffset[1][nRequest] )
-				AddRequest( nOffset[0][nRequest], nOffset[1][nRequest] - nOffset[0][nRequest] );
-		}
-		else
-		{
-			// Invalid request- had an impossible range.
-			theApp.Message( MSG_ERROR, IDS_UPLOAD_BAD_RANGE, (LPCTSTR)m_sAddress, (LPCTSTR)m_sName );
-			// They probably have an incorrent hash associated with a file.
-			// Calling close now will send "file not found" to stop them re-asking, then close the connection.
-			Close();
-			return FALSE;
-		}
-	}
-
-	ServeRequests();
-
-	return TRUE;
+	return ReadPartRequests<QWORD>(pPacket);
 }
