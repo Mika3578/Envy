@@ -380,12 +380,12 @@ static bool test_ed2k_file_comment_bounds()
 
 static bool test_ed2k_peer_directory_sizes()
 {
-	for (const auto client : { 0u, 3u, 40u })
+	for (const auto client : { 0u, 3u })
 	{
 		if (!Ed2kNativeDirectorySize(client, 1) || Ed2kNativeDirectorySize(client, 0))
 			return false;
 	}
-	for (const auto client : { 10u, 52u, 80u, 152u, 255u })
+	for (const auto client : { 10u, 40u, 41u, 52u, 80u, 152u, 255u })
 	{
 		if (Ed2kNativeDirectorySize(client, 1))
 			return false;
@@ -393,6 +393,8 @@ static bool test_ed2k_peer_directory_sizes()
 
 	constexpr std::uint64_t legacy = 4290048000ull;
 	constexpr std::uint64_t boundary = 1ull << 32;
+	if (Ed2kDirectorySizeAllowed(0, true) || Ed2kDirectorySizeAllowed(0, false))
+		return false;
 	if (Ed2kDirectorySizeAllowed(UINT64_MAX, true) || Ed2kDirectorySizeAllowed(UINT64_MAX, false))
 		return false;
 

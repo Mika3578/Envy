@@ -50,7 +50,7 @@ Since no Examples folder exists in the repository, verification was performed ag
 - ✅ **ED2K_C2C_ASKSHAREDDIRS** (0x5D) - Browse shared directories
 - ✅ **ED2K_C2C_VIEWSHAREDDIR** (0x5E) - View shared directory
 - ✅ **ED2K_C2C_ASKSHAREDDIRSANSWER** (0x5F) - Browse answer
-- ✅ **ED2K_C2C_VIEWSHAREDDIRANSWER** (0x60) - View directory answer. Count and emit shared files using the same eligibility check. Sizes above 4,290,048,000 bytes require local and remote large-file support. Versioned eMule, aMule and Shareaza peers use one compact FILESIZE tag, using UINT64 above UINT32_MAX. Other families and servers retain split size tags for compatibility with older readers. The software code selects encoding only and never grants access. See eMule ListenSocket.cpp and aMule BaseClient.cpp. Live browsing remains unverified.
+- ✅ **ED2K_C2C_VIEWSHAREDDIRANSWER** (0x60) - View directory answer. Count and emit shared files using the same eligibility check. Omit unknown and zero effective sizes. Sizes above 4,290,048,000 bytes require local and remote large-file support. Versioned eMule and aMule peers use one compact FILESIZE tag, using UINT64 above UINT32_MAX. Other families and servers retain split size tags for compatibility with older readers. The software code selects encoding only and never grants access. See eMule ListenSocket.cpp and aMule BaseClient.cpp. Live browsing remains unverified.
 - ✅ **ED2K_C2C_ASKSHAREDDIRSDENIED** (0x61) - Browse denied
 
 **Implementation Location:** `Envy/EDClient.cpp:1196-1270` (OnPacket switch statement)

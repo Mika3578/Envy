@@ -1,1 +1,1 @@
-Omit unsupported large files from ED2K directory listings and send a single file size tag to compatible eMule, aMule and Shareaza peers. Keep split sizes for older readers. Preserve the advertised directory count and existing sharing restrictions.
+Omit unknown, zero and unsupported large file sizes from ED2K directory listings and send a single file size tag to compatible eMule and aMule peers. Keep split sizes for Shareaza and other readers. Preserve the advertised directory count and existing sharing restrictions.

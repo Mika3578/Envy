@@ -13,7 +13,7 @@
 constexpr bool Ed2kDirectorySizeAllowed(std::uint64_t size, bool largeFiles) noexcept
 {
 	constexpr std::uint64_t legacyLimit = 4290048000ull;
-	return size != UINT64_MAX && (largeFiles || size <= legacyLimit);
+	return size != 0 && size != UINT64_MAX && (largeFiles || size <= legacyLimit);
 }
 
 struct Ed2kOfferedSize
@@ -27,8 +27,8 @@ struct Ed2kOfferedSize
 // family, which includes older Envy readers that narrow FILESIZE.
 constexpr bool Ed2kNativeDirectorySize(std::uint32_t client, std::uint32_t version) noexcept
 {
-	constexpr std::uint32_t emule = 0, amule = 3, shareaza = 40;
-	return version != 0 && (client == emule || client == amule || client == shareaza);
+	constexpr std::uint32_t emule = 0, amule = 3;
+	return version != 0 && (client == emule || client == amule);
 }
 
 constexpr Ed2kOfferedSize Ed2kFileSizeTags(std::uint64_t size, bool nativeSize) noexcept
