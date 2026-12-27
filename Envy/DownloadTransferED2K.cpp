@@ -328,7 +328,9 @@ BOOL CDownloadTransferED2K::OnFileStatus(CEDPacket* pPacket)
 
 	const WORD nBlocks = pPacket->ReadShortLE();
 	const QWORD nSize = m_pDownload->m_nSize;
-	if (!Ed2kFileStatusFits(nSize, nBlocks, pPacket->GetRemaining()))
+	const DWORD nRemaining = pPacket->GetRemaining();
+	const BYTE nPadding = (nBlocks == 0 && nRemaining == 1) ? pPacket->ReadByte() : 0;
+	if (!Ed2kFileStatusFits(nSize, nBlocks, nRemaining, nPadding))
 	{
 		theApp.Message(MSG_ERROR, IDS_ED2K_CLIENT_BAD_PACKET, (LPCTSTR)m_sAddress, pPacket->m_nType);
 		return TRUE;

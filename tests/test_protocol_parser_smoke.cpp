@@ -439,14 +439,15 @@ static bool test_ed2k_hashset_payload_bounds()
 static bool test_ed2k_file_status_bounds()
 {
 	constexpr auto part = ED2K_HASHSET_PART_BYTES;
-	return Ed2kFileStatusFits(8 * part, 9, 2) && Ed2kFileStatusFits(8 * part, 8, 1) &&
-	       !Ed2kFileStatusFits(8 * part, 9, 1) && !Ed2kFileStatusFits(8 * part, 8, 2) &&
-	       !Ed2kFileStatusFits(8 * part, 7, 1) && !Ed2kFileStatusFits(8 * part, 10, 2) &&
-	       Ed2kFileStatusFits(8 * part + 1, 9, 2) && !Ed2kFileStatusFits(8 * part + 1, 8, 1) &&
-	       Ed2kFileStatusFits(8 * part, 0, 0) && !Ed2kFileStatusFits(8 * part, 0, 1) &&
-	       Ed2kFileStatusFits(65535 * part, 65535, 8192) &&
-	       !Ed2kFileStatusFits(65536 * part, 1, 1) && !Ed2kFileStatusFits(0, 0, 0) &&
-	       !Ed2kFileStatusFits(~0ULL, 0, 0);
+	return Ed2kFileStatusFits(8 * part, 9, 2, 0) && Ed2kFileStatusFits(8 * part, 8, 1, 0) &&
+	       !Ed2kFileStatusFits(8 * part, 9, 1, 0) && !Ed2kFileStatusFits(8 * part, 8, 2, 0) &&
+	       !Ed2kFileStatusFits(8 * part, 7, 1, 0) && !Ed2kFileStatusFits(8 * part, 10, 2, 0) &&
+	       Ed2kFileStatusFits(8 * part + 1, 9, 2, 0) && !Ed2kFileStatusFits(8 * part + 1, 8, 1, 0) &&
+	       Ed2kFileStatusFits(8 * part, 0, 0, 0) && Ed2kFileStatusFits(8 * part, 0, 1, 0) &&
+	       !Ed2kFileStatusFits(8 * part, 0, 1, 1) && !Ed2kFileStatusFits(8 * part, 0, 2, 0) &&
+	       Ed2kFileStatusFits(65535 * part, 65535, 8192, 0) &&
+	       !Ed2kFileStatusFits(65536 * part, 1, 1, 0) && !Ed2kFileStatusFits(0, 0, 0, 0) &&
+	       !Ed2kFileStatusFits(~0ULL, 0, 0, 0);
 }
 
 static bool test_ed2k_chat_message_bounds()

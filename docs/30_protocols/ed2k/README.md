@@ -23,7 +23,9 @@ queued. A delayed or unrelated reply must not remove a different source.
 Files up to one part require no status request. Ignore an unsolicited
 status for these files. For larger files, FILESTATUS (0x50) requires the active hash, a 16-bit count and exactly
 one bit per announced part rounded up to whole bytes. Zero means the
-complete file. At exact multiples of 9,728,000 bytes, accept both the
+complete file. A zero count permits either no payload or a single zero
+byte as emitted by Envy, Shareaza and PeerProject for a library file.
+Reject other padding. At exact multiples of 9,728,000 bytes, accept both the
 data part count and the eMule count with an extra empty part. Read its
 bit if present and never expose it as a range. With a nonzero count
 and no available data parts, keep the source for a later request.
