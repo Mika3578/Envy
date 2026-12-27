@@ -2667,7 +2667,7 @@ BOOL CEDClient::OnViewSharedDir(CEDPacket* pPacket)
 				const bool largeFiles = m_bEmLargeFile && Settings.eDonkey.LargeFileSupport;
 				const auto canList = [largeFiles](CLibraryFile* file)
 				{
-					return file->IsShared() && Ed2kDirectorySizeAllowed(file->GetSize(), largeFiles);
+					return file->IsShared() && Ed2kSharedSizeAllowed(file->GetSize(), largeFiles);
 				};
 
 				DWORD nCount = 0;

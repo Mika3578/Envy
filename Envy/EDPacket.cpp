@@ -369,8 +369,9 @@ void CEDPacket::WriteFile(const CEnvyFile* pEnvyFile, QWORD nSize,
 	DWORD nTags = 2;	// File name and size are always present
 	const bool nativeSize = pClient && pClient->m_bEmLargeFile &&
 	                        Ed2kNativeDirectorySize(pClient->m_nEmCompatible, pClient->m_nSoftwareVersion);
-	const auto sizeTags = Ed2kFileSizeTags(nSize, nativeSize);
-	if (sizeTags.high)
+	const auto peerEncoding = nativeSize ? Ed2kSizeEncoding::NativePeer : Ed2kSizeEncoding::SplitPeer;
+	const auto sizeTags = Ed2kFileSizeTags(nSize, pServer ? Ed2kSizeEncoding::Server : peerEncoding);
+	if (sizeTags.writeHigh)
 		++nTags;
 	if ( pClient ) nTags += 2; //3;
 	if ( ! strType.IsEmpty() ) nTags++;
@@ -388,7 +389,7 @@ void CEDPacket::WriteFile(const CEnvyFile* pEnvyFile, QWORD nSize,
 
 	// File size
 	CEDTag(ED2K_FT_FILESIZE, sizeTags.primary).Write(this, bUnicode, bSmlTags);
-	if (sizeTags.high)
+	if (sizeTags.writeHigh)
 		CEDTag(ED2K_FT_FILESIZE_HI, sizeTags.high).Write(this, bUnicode, bSmlTags);
 
 	// Sources

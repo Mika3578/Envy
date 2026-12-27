@@ -1,1 +1,1 @@
-Omit unknown, zero and unsupported large file sizes from ED2K directory listings and send a single file size tag to compatible eMule and aMule peers. Keep split sizes for Shareaza and other readers. Preserve the advertised directory count and existing sharing restrictions.
+Respect large-file limits in ED2K server offers and directory replies. Skip empty or unknown sizes and use the transferred size for ED2K upload queue limits. Preserve split size fields for servers and older readers.

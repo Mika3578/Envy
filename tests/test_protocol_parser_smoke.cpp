@@ -378,7 +378,7 @@ static bool test_ed2k_file_comment_bounds()
 		&& Ed2kFileCommentLengthOk(ED2K_FILE_COMMENT_MAX + 1, ED2K_FILE_COMMENT_MAX + 1) == FALSE;
 }
 
-static bool test_ed2k_peer_directory_sizes()
+static bool test_ed2k_offered_file_sizes()
 {
 	for (const auto client : { 0u, 3u })
 	{
@@ -393,20 +393,34 @@ static bool test_ed2k_peer_directory_sizes()
 
 	constexpr std::uint64_t legacy = 4290048000ull;
 	constexpr std::uint64_t boundary = 1ull << 32;
-	if (Ed2kDirectorySizeAllowed(0, true) || Ed2kDirectorySizeAllowed(0, false))
-		return false;
-	if (Ed2kDirectorySizeAllowed(UINT64_MAX, true) || Ed2kDirectorySizeAllowed(UINT64_MAX, false))
+	constexpr std::uint64_t mib = 1ull << 20;
+	if (Ed2kServerSizeAllowed(mib - 1, 1, true, true) || !Ed2kServerSizeAllowed(mib, 1, false, false))
 		return false;
 
-	const std::uint64_t sizes[] = { 42, legacy, legacy + 1, boundary - 1, boundary, boundary + 7 };
+	const std::uint64_t sizes[] = { 0, 42, legacy - 1, legacy, legacy + 1, boundary - 1, boundary, boundary + 7, UINT64_MAX };
 	for (const auto size : sizes)
 	{
-		if (Ed2kDirectorySizeAllowed(size, false) != (size <= legacy) || !Ed2kDirectorySizeAllowed(size, true))
-			return false;
-		const auto peer = Ed2kFileSizeTags(size, true);
-		const auto server = Ed2kFileSizeTags(size, false);
-		if (peer.primary != size || peer.high || server.primary > UINT32_MAX ||
-		    server.primary + boundary * server.high != size)
+		const bool valid = size != 0 && size != UINT64_MAX;
+		for (bool local : { false, true })
+		{
+			for (bool remote : { false, true })
+			{
+				const bool expected = valid && (size <= legacy || (local && remote));
+				if (Ed2kSharedSizeAllowed(size, local && remote) != expected ||
+				    Ed2kServerSizeAllowed(size, 0, local, remote) != expected)
+					return false;
+			}
+		}
+
+		if (!valid)
+			continue;
+
+		const auto peer = Ed2kFileSizeTags(size, Ed2kSizeEncoding::NativePeer);
+		const auto split = Ed2kFileSizeTags(size, Ed2kSizeEncoding::SplitPeer);
+		const auto server = Ed2kFileSizeTags(size, Ed2kSizeEncoding::Server);
+		if (peer.primary != size || peer.high || peer.writeHigh || split.writeHigh != (size >= boundary) ||
+		    server.writeHigh != (size > legacy) || server.primary > UINT32_MAX ||
+		    server.primary + boundary * server.high != size || split.primary != server.primary || split.high != server.high)
 			return false;
 	}
 	return true;
@@ -986,7 +1000,7 @@ void register_protocol_parser_smoke_tests(TestSuite& suite)
 	suite.add_test("ed2k_tag_string_bounds", test_ed2k_tag_string_bounds);
 	suite.add_test("ed2k_unknown_tag_string_skip", test_ed2k_unknown_tag_string_skip);
 	suite.add_test("ed2k_file_comment_bounds", test_ed2k_file_comment_bounds);
-	suite.add_test("ed2k_peer_directory_sizes", test_ed2k_peer_directory_sizes);
+	suite.add_test("ed2k_offered_file_sizes", test_ed2k_offered_file_sizes);
 	suite.add_test("ed2k_ed_string_header", test_ed2k_ed_string_header);
 	suite.add_test("ed2k_ed_string_payload", test_ed2k_ed_string_payload);
 	suite.add_test("ed2k_long_ed_string_payload", test_ed2k_long_ed_string_payload);
