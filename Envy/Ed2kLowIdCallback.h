@@ -360,10 +360,18 @@ inline BOOL Ed2kLowIdConnectUsesServerPush(DWORD nClientId)
 	return Ed2kIsLowIdValue(nClientId);
 }
 
+// A cache entry can be reassigned while a classic UDP search is outstanding.
+// Compare in host port order without wrapping TCP + 4 into the low ports.
+inline constexpr bool Ed2kServerReplyMatches(DWORD serverIP, WORD tcp, DWORD senderIP, WORD udp) noexcept
+{
+	return serverIP != 0 && serverIP != 0xffffffffu && serverIP == senderIP && tcp != 0 &&
+	       static_cast<DWORD>(tcp) + 4u == udp;
+}
+
 // LowID names a peer only within the server endpoint that assigned it.
 // Sending OP_CALLBACKREQUEST is useful only if we can receive the peer's dial.
-// A source learned from a UDP server search records the server's UDP port
-// (TCP port + 4); a TCP search records the TCP port. Both name the same server.
+// Older saved sources may carry the UDP port (TCP + 4). New hits from
+// either transport store the TCP port. Keep accepting both legacy forms.
 inline BOOL Ed2kServerCallbackMayProceed(DWORD nPeerId, DWORD nLocalId, BOOL bConnected,
                                          WORD nSourceServerPort, WORD nConnectedServerPort)
 {
