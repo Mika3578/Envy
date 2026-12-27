@@ -69,3 +69,26 @@ constexpr bool Ed2kPartHashsetPayloadComplete(std::uint64_t nSize, std::uint64_t
 	return !Ed2kSizeNeedsPartHashset(nSize) ||
 	       nBytes == Ed2kExpectedPartHashCount(nSize) * kEd2kHashsetDigestBytes;
 }
+
+// FILESTATUS has a 16-bit count. At an exact part boundary the final
+// hash covers zero bytes and cannot make an incomplete download useful.
+template<typename RangePresent>
+bool Ed2kHasVerifiedDataPart(std::uint64_t size, const std::uint8_t* states, std::uint32_t count,
+                             std::uint8_t verified, RangePresent present)
+{
+	if (!states || size <= kEd2kHashsetPartSize || size == kEd2kHashsetSizeUnknown ||
+	    count > UINT16_MAX || count != Ed2kExpectedPartHashCount(size))
+		return false;
+
+	for (std::uint32_t part = 0; part < count; ++part)
+	{
+		if (states[part] != verified)
+			continue;
+
+		const auto offset = part * kEd2kHashsetPartSize;
+		const auto remaining = size - offset;
+		if (remaining && present(offset, remaining < kEd2kHashsetPartSize ? remaining : kEd2kHashsetPartSize))
+			return true;
+	}
+	return false;
+}

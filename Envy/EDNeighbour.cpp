@@ -42,6 +42,10 @@
 #include "Schema.h"
 #include "XML.h"
 
+#include <cstring>
+#include <memory>
+#include <vector>
+
 #ifdef _DEBUG
 #undef THIS_FILE
 static char THIS_FILE[] = __FILE__;
@@ -163,6 +167,10 @@ BOOL CEDNeighbour::OnRun()
 				return FALSE;
 			}
 		}
+
+		// Recheck late validation and resumed downloads without calling the network from a verifier.
+		if (m_nClientID && m_oOfferSchedule.Due(tNow))
+			SendSharedFiles();
 	}
 
 	return TRUE;
@@ -742,105 +750,131 @@ BOOL CEDNeighbour::SendLogin()
 
 BOOL CEDNeighbour::SendSharedFiles()
 {
-	bool bDeflate = ( m_nTCPFlags & ED2K_SERVER_TCP_DEFLATE ) != 0;
-
-	// Set the limits for number of files sent to the ed2k server
+	using Outcome = Ed2kOfferSchedule::Outcome;
+	m_oOfferSchedule.Record(GetTickCount(), Outcome::Busy);
 	m_nFileLimit = Settings.eDonkey.MaxShareCount;
-
 	{
-		CQuickLock oLock( HostCache.eDonkey.m_pSection );
-
-		CHostCacheHost *pServer = HostCache.eDonkey.Find( &m_pHost.sin_addr );
-		if ( pServer && ( pServer->m_nFileLimit > 10 ) )
-			m_nFileLimit = min( m_nFileLimit, pServer->m_nFileLimit );
+		CQuickLock oLock(HostCache.eDonkey.m_pSection);
+		const auto* server = HostCache.eDonkey.Find(&m_pHost.sin_addr);
+		if (server && server->m_nFileLimit)
+			m_nFileLimit = min(m_nFileLimit, server->m_nFileLimit);
 	}
 
-	CEDPacket* pPacket = CEDPacket::New( ED2K_C2S_OFFERFILES );
-	if ( ! pPacket )
-		return FALSE;	// Out of memory
+	const DWORD limit = Ed2kOfferSchedule::Capacity(m_nFileLimit, m_nFilesSent);
+	if (!limit)
+		return FALSE;
 
-	m_nFilesSent = 0;
+	const auto release = [](CEDPacket* p)
+	{ p->Release(); };
+	std::unique_ptr<CEDPacket, decltype(release)> packet(CEDPacket::New(ED2K_C2S_OFFERFILES), release);
+	if (!packet)
+		return FALSE;
 
-	pPacket->WriteLongLE( m_nFilesSent );		// Write number of files. (Update this later)
+	DWORD offered = 0;
+	packet->WriteLongLE(offered);
+	if (packet->m_nLength != sizeof(offered))
+		return FALSE;
 
-	// Send files on download list to ed2k server (partials)
+	// Keep only file metadata while switching from Transfers to Library.
+	std::vector<CEnvyFile> partials;
+	std::set<Hashes::Ed2kHash> batch;
+	std::size_t next = 0;
 	{
-		CQuickLock oLock( Transfers.m_pSection );
+		CSingleLock lock(&Transfers.m_pSection);
+		if (!lock.Lock(0))
+			return FALSE;
 
-		for ( POSITION pos = Downloads.GetIterator(); pos != NULL && ( m_nFilesSent < m_nFileLimit ); )
+		// A list edit can invalidate a saved POSITION. Resume by ordinal instead.
+		POSITION pos = Downloads.GetIterator();
+		for (std::size_t i = 0; pos && i < m_nOfferCursor; ++i)
+			Downloads.GetNext(pos);
+
+		std::size_t checked = 0;
+		while (pos && partials.size() < limit && checked < 256)
 		{
-			const CDownload* pDownload = Downloads.GetNext( pos );
-			const QWORD nSize = pDownload->m_nSize;
+			CDownload* download = Downloads.GetNext(pos);
+			++checked;
+			const auto& hash = download->m_oED2K;
+			if (!hash || m_oOfferedFiles.count(hash) || !IsGoodSize(download->m_nSize) ||
+			    download->IsCompleted() || download->IsMoving() || !download->IsShared() ||
+			    !download->IsStarted() || !download->HasVerifiedEd2kPart() || !batch.insert(hash).second)
+				continue;
 
-			if ( ( pDownload->m_oED2K ) &&
-				 ( IsGoodSize( nSize ) ) &&
-				 ( pDownload->IsStarted() ) &&
-				 ( ! pDownload->NeedHashset() ) &&
-				 ( ! pDownload->IsMoving() ) )
+			auto& snapshot = partials.emplace_back();
+			snapshot.m_oED2K = hash;
+			snapshot.m_nSize = download->m_nSize;
+			snapshot.m_sName = download->m_sName;
+		}
+		if (pos)
+			next = m_nOfferCursor + checked;
+	}
+
+	const DWORD cookie = Library.GetCookie();
+	const bool scanLibrary = m_bLibraryPending || m_nOfferLibraryCookie != cookie;
+	bool moreFiles = false;
+	if (scanLibrary || !partials.empty())
+	{
+		CSingleLock lock(&Library.m_pSection);
+		if (!lock.Lock(0))
+			return FALSE;
+
+		const auto canUpload = [](const CLibraryFile* file)
+		{ return UploadQueues.CanUpload(PROTOCOL_ED2K, file); };
+		std::set<Hashes::Ed2kHash> deferred;
+		for (const auto& partial : partials)
+		{
+			const auto* file = LibraryMaps.LookupFileByED2K(partial.m_oED2K, TRUE, TRUE);
+			const auto source = Ed2kResolvePartialOffer(partial.m_nSize, file, canUpload);
+			if (source == Ed2kOfferSource::Defer)
 			{
-				pPacket->WriteFile( pDownload, nSize, NULL, this, TRUE );
-				m_nFilesSent++;
+				deferred.insert(batch.extract(partial.m_oED2K));
+				continue;
+			}
+			if (source == Ed2kOfferSource::Complete)
+				packet->WriteFile(file, partial.m_nSize, nullptr, this, false);
+			else
+				packet->WriteFile(&partial, partial.m_nSize, nullptr, this, true);
+			++offered;
+		}
+
+		POSITION pos = scanLibrary ? LibraryMaps.GetFileIterator() : nullptr;
+		while (pos && offered < limit)
+		{
+			const CLibraryFile* file = LibraryMaps.GetNextFile(pos);
+			const auto& hash = file->m_oED2K;
+			if (!hash || deferred.count(hash) || m_oOfferedFiles.count(hash) || batch.count(hash))
+				continue;
+
+			const QWORD size = file->GetSize();
+			if (file->IsShared() && IsGoodSize(size) && canUpload(file))
+			{
+				batch.insert(hash);
+				packet->WriteFile(file, size, nullptr, this, false);
+				++offered;
 			}
 		}
+		moreFiles = pos != nullptr;
 	}
 
-	// Send files in library to ed2k server (Complete files)
+	if (offered)
 	{
-		CQuickLock oLock( Library.m_pSection );
+		std::memcpy(packet->m_pBuffer, &offered, sizeof(offered));
+		packet->m_bDeflate = (m_nTCPFlags & ED2K_SERVER_TCP_DEFLATE) != 0;
+		if (!Send(packet.get(), FALSE))
+			return FALSE;
 
-		for ( POSITION pos = LibraryMaps.GetFileIterator(); pos != NULL && ( m_nFilesSent < m_nFileLimit ); )
-		{
-			const CLibraryFile* pFile = LibraryMaps.GetNextFile( pos );
-			const QWORD nSize = pFile->GetSize();
-
-			if ( ( pFile->m_oED2K ) &&
-				 ( pFile->IsShared() ) &&
-				 ( IsGoodSize( nSize ) ) &&
-				 ( UploadQueues.CanUpload( PROTOCOL_ED2K, pFile ) ) )
-			{
-				// Send the file to the ed2k server
-				pPacket->WriteFile( pFile, nSize, NULL, this, FALSE );
-				m_nFilesSent++;
-			}
-		}
+		// Commit only after queue admission. A refused batch stays eligible on this server.
+		m_oOfferedFiles.merge(batch);
+		m_nFilesSent += offered;
+		m_oOfferSchedule.Record(GetTickCount(), Outcome::Published);
 	}
+	else if (next)
+		m_oOfferSchedule.Record(GetTickCount(), Outcome::MoreCandidates);
 
-	*(DWORD*)pPacket->m_pBuffer = m_nFilesSent;		// Correct the number of files sent
-
-	// ZLIB compress if available
-	pPacket->m_bDeflate = bDeflate;
-
-	return Send( pPacket );
-}
-
-// This function adds a download to the ed2k server file list.
-BOOL CEDNeighbour::SendSharedDownload(const CDownloadWithTiger* pDownload)
-{
-	bool bDeflate = ( m_nTCPFlags & ED2K_SERVER_TCP_DEFLATE ) != 0;
-
-	// Don't send this file if we aren't properly connected yet, don't have an ed2k hash/hashset, or have already sent too many files.
-	if ( m_nState < nrsConnected ) return FALSE;
-	if ( ! pDownload->m_oED2K || pDownload->NeedHashset() ) return FALSE;
-	if ( ! IsGoodSize( pDownload->m_nSize ) ) return FALSE;
-	if ( m_nFilesSent >= m_nFileLimit ) return FALSE;
-
-	CEDPacket* pPacket = CEDPacket::New( ED2K_C2S_OFFERFILES );
-	if ( ! pPacket )
-		return FALSE;	// Out of memory
-
-	// Send one file
-	pPacket->WriteLongLE( 1 );
-
-	// Send the file
-	pPacket->WriteFile( pDownload, pDownload->m_nSize, NULL, this, true );
-
-	// Compress if the server supports it
-	pPacket->m_bDeflate = bDeflate;
-
-	// Increment number of files sent
-	m_nFilesSent++;
-
-	return Send( pPacket );
+	m_nOfferCursor = next;
+	m_nOfferLibraryCookie = cookie;
+	m_bLibraryPending = moreFiles;
+	return offered != 0;
 }
 
 //////////////////////////////////////////////////////////////////////

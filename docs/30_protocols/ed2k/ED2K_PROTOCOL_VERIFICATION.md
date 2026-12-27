@@ -91,6 +91,11 @@ Since no Examples folder exists in the repository, verification was performed ag
 - ✅ **ED2K_C2S_LOGINREQUEST** (0x01) - Server login
 - ✅ **ED2K_C2S_GETSERVERLIST** (0x14) - Get server list
 - ✅ **ED2K_C2S_OFFERFILES** (0x15) - Offer shared files
+  - The initial list and later partial updates require a shared, open download larger than one part, a matching hashset and a verified data part with no missing bytes. A trailing empty part does not qualify. Completed files use the library path.
+  - A matching shared library file takes precedence. If its size disagrees or its queue refuses the file, the partial is deferred. Only hashes in a queued batch consume the connection quota. A reconnect starts with fresh state.
+  - Classic offers carry at most 200 entries, subject to the configured count and a known nonzero server soft limit. Leave at least 60 seconds between accepted publications. A pass checks up to 256 download candidates at a time. An empty slice with more candidates can continue after one second. Idle or unsuccessful scans retry after 15 seconds. The library is revisited for additional batches and after changes.
+  - The accelerated offer extension is not negotiated. This path does not withdraw earlier offers on invalidation or repeat a queued hash when a partial completes.
+  - A local queue result does not prove receipt by a server. Real peer qualification with Kad disabled is pending.
 - ✅ **ED2K_C2S_SEARCHREQUEST** (0x16) - Search request
 - ✅ **ED2K_C2S_SEARCHUSER** (0x1A) - Search user/browse
 - ✅ **ED2K_C2S_GETSOURCES** (0x19) - Get file sources

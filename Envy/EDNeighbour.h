@@ -19,9 +19,11 @@
 #pragma once
 
 #include "Neighbour.h"
+#include "Ed2kOfferPolicy.h"
+
+#include <set>
 
 class CEDPacket;
-class CDownloadWithTiger;
 
 
 class CEDNeighbour : public CNeighbour
@@ -41,9 +43,14 @@ public:
 	CList< Hashes::Guid > m_pQueries;
 
 public:
-	BOOL	SendSharedDownload(const CDownloadWithTiger* pDownload);
 	DWORD	GetID() const;
 private:
+	Ed2kOfferSchedule m_oOfferSchedule;
+	DWORD m_nOfferLibraryCookie = 0;
+	std::size_t m_nOfferCursor = 0;
+	bool m_bLibraryPending = true;
+	std::set<Hashes::Ed2kHash> m_oOfferedFiles;
+
 	BOOL	OnPacket(CEDPacket* pPacket);
 	BOOL	OnRejected(CEDPacket* pPacket);
 	BOOL	OnServerMessage(CEDPacket* pPacket);
