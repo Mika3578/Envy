@@ -765,7 +765,12 @@ BOOL CEDNeighbour::SendSharedFiles()
 
 	DWORD offered = 0;
 
-	pPacket->WriteLongLE(offered); // Write number of files. (Update this later)
+	pPacket->WriteLongLE(offered);
+	if (pPacket->m_nLength != sizeof(offered))
+	{
+		pPacket->Release();
+		return FALSE;
+	}
 
 	// Send files on download list to ed2k server (partials)
 	{
@@ -809,6 +814,13 @@ BOOL CEDNeighbour::SendSharedFiles()
 		}
 	}
 
+	// Reserve zero-count OFFERFILES for explicit keepalive traffic.
+	if (offered == 0)
+	{
+		pPacket->Release();
+		return FALSE;
+	}
+
 	std::memcpy(pPacket->m_pBuffer, &offered, sizeof(offered));
 
 	// ZLIB compress if available
@@ -836,7 +848,12 @@ BOOL CEDNeighbour::SendSharedDownload(const CDownloadWithTiger* pDownload)
 		return FALSE;	// Out of memory
 
 	// Send one file
-	pPacket->WriteLongLE( 1 );
+	pPacket->WriteLongLE(1);
+	if (pPacket->m_nLength != sizeof(DWORD))
+	{
+		pPacket->Release();
+		return FALSE;
+	}
 
 	// Send the file
 	pPacket->WriteFile( pDownload, pDownload->m_nSize, NULL, this, true );

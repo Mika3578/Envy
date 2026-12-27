@@ -90,7 +90,7 @@ Since no Examples folder exists in the repository, verification was performed ag
 **Server Communication:**
 - ✅ **ED2K_C2S_LOGINREQUEST** (0x01) - Server login
 - ✅ **ED2K_C2S_GETSERVERLIST** (0x14) - Get server list
-- ✅ **ED2K_C2S_OFFERFILES** (0x15) - Offer shared files. Record the session ID before the first offer. Legacy entries carry the assigned HighID and listening TCP port, or six zero bytes for LowID. With TCP compression negotiated, complete and partial entries use six FB or FC bytes respectively. The quota counter advances when CEDNeighbour::Send returns true. This does not verify a buffer write, socket delivery or server acceptance. See eMule Community SharedFileList.cpp and aMule KnownFile.cpp. Live interoperation remains unverified.
+- ✅ **ED2K_C2S_OFFERFILES** (0x15) - Offer shared files. Record the session ID before the first offer. Legacy entries carry the assigned HighID and listening TCP port, or six zero bytes for LowID. With TCP compression negotiated, complete and partial entries use six FB or FC bytes respectively. Skip initial publication when there are no eligible files. Abort either offer if the four-byte count could not be written. The quota counter advances when CEDNeighbour::Send returns true. This does not verify a buffer write, socket delivery or server acceptance. See eMule Community SharedFileList.cpp and aMule KnownFile.cpp. Live interoperation remains unverified.
 - ✅ **ED2K_C2S_SEARCHREQUEST** (0x16) - Search request
 - ✅ **ED2K_C2S_SEARCHUSER** (0x1A) - Search user/browse
 - ✅ **ED2K_C2S_GETSOURCES** (0x19) - Get file sources
