@@ -277,6 +277,18 @@ inline BOOL Ed2kHashsetPayloadFits(DWORD nBlocks, DWORD nRemaining)
 // ED2K_PART_SIZE).
 constexpr std::uint64_t ED2K_HASHSET_PART_BYTES = 9500ULL * 1024ULL;
 
+// A zero count means complete. For exact multiples, eMule includes a
+// terminal empty part while some clients report only the data parts.
+// In either case the bitmap length follows the count sent on the wire.
+inline bool Ed2kFileStatusFits(std::uint64_t nFileSize, std::uint16_t nParts, std::uint32_t nRemaining)
+{
+	if (nFileSize == 0 || nFileSize == UINT64_MAX || nRemaining != (nParts + 7u) / 8u)
+		return false;
+
+	const auto nDataParts = (nFileSize - 1) / ED2K_HASHSET_PART_BYTES + 1;
+	return nParts == 0 || nParts == nDataParts || nParts == nFileSize / ED2K_HASHSET_PART_BYTES + 1;
+}
+
 enum class Ed2kHashsetAnswer
 {
 	Ok,
