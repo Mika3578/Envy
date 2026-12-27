@@ -362,8 +362,8 @@ inline BOOL Ed2kLowIdConnectUsesServerPush(DWORD nClientId)
 
 // LowID names a peer only within the server endpoint that assigned it.
 // Sending OP_CALLBACKREQUEST is useful only if we can receive the peer's dial.
-// A source learned from a UDP server search records the server's UDP port
-// (TCP port + 4); a TCP search records the TCP port. Both name the same server.
+// Older saved sources may carry the UDP port (TCP + 4). New hits from
+// either transport store the TCP port. Keep accepting both legacy forms.
 inline BOOL Ed2kServerCallbackMayProceed(DWORD nPeerId, DWORD nLocalId, BOOL bConnected,
                                          WORD nSourceServerPort, WORD nConnectedServerPort)
 {

@@ -737,14 +737,15 @@ BOOL CEDClients::OnServerSearchResult(const SOCKADDR_IN* pHost, CEDPacket* pPack
 
 	SOCKADDR_IN pAddress = {};
 	pAddress.sin_addr = pServer->m_pAddress;
-	pAddress.sin_port = htons( pServer->m_nPort + 4 );
+	// Hits and LowID URLs identify the TCP server, even for UDP replies.
+	pAddress.sin_port = htons(pServer->m_nPort);
 
 	// Extract unicode flag from server UDP flags
 	DWORD nServerFlags = ( pServer && pServer->m_nUDPFlags ) ? pServer->m_nUDPFlags : Settings.eDonkey.DefaultServerFlags;
 	BOOL bUnicode = ( nServerFlags & ED2K_SERVER_UDP_UNICODE ) != 0;
 
 	// Lookup search GUID for this UDP query
-	WORD nServerUDPPort = htons( pHost->sin_port );
+	const WORD nServerUDPPort = ntohs(pHost->sin_port);
 	Hashes::Guid oSearchGUID = GetUDPSearchGUID( pHost->sin_addr.s_addr, nServerUDPPort, pPacket->m_nType );
 
 	// Decode packet and create hits
@@ -791,14 +792,15 @@ BOOL CEDClients::OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* p
 
 	SOCKADDR_IN pAddress = {};
 	pAddress.sin_addr = pServer->m_pAddress;
-	pAddress.sin_port = htons( pServer->m_nPort + 4 );
+	// Hits and LowID URLs identify the TCP server, even for UDP replies.
+	pAddress.sin_port = htons(pServer->m_nPort);
 
 	// Extract unicode flag from server UDP flags
 	DWORD nServerFlags = ( pServer && pServer->m_nUDPFlags ) ? pServer->m_nUDPFlags : Settings.eDonkey.DefaultServerFlags;
 	BOOL bUnicode = ( nServerFlags & ED2K_SERVER_UDP_UNICODE ) != 0;
 
 	// Lookup search GUID for this UDP query
-	WORD nServerUDPPort = htons( pHost->sin_port );
+	const WORD nServerUDPPort = ntohs(pHost->sin_port);
 	Hashes::Guid oSearchGUID = GetUDPSearchGUID( pHost->sin_addr.s_addr, nServerUDPPort, nOpcode );
 
 	// Assume UDP is stable

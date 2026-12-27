@@ -3,7 +3,29 @@
 Status: **partial** — not complete firewalled / Buddy support.
 Related: #87, #160.
 
-## Existing classic server callback (unchanged)
+## Classic server callback
+
+Both single and concatenated UDP search and source replies use the cached
+TCP server port for the hit identity and LowID URL. The search GUID lookup
+uses the UDP sender port. Earlier saved sources may still name TCP + 4.
+The callback gate accepts that legacy form, so two TCP endpoints four
+ports apart on one address can still be ambiguous. No saved URL is rewritten.
+
+### UDP result regression procedure
+
+1. Seed a test server at 192.0.2.1, TCP 4661. Register a search on UDP
+   4665. Deliver a single 0x99 search result and then two concatenated
+   results for a LowID peer with ID 1234. Repeat with 0x9B source replies.
+2. Check both receive handlers. The GUID lookup must use the actual UDP
+   sender port. The hit identity and parsed LowID URL must name TCP 4661.
+   A callback on the listening HighID client must use that server and send
+   the target ID as four little-endian bytes. Repeat at TCP 65531 and UDP
+   65535. Verify a HighID hit still resolves to its direct peer address.
+3. Check an older URL naming port 4665 still reaches a server on 4661.
+   Record the separate same-IP ambiguity if an alternate TCP server is
+   four ports below the stored port. Do not treat it as a verified match.
+
+### Existing flow
 
 Envy already supports ED2K server-mediated LowID push:
 
