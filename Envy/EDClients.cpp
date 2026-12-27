@@ -574,8 +574,8 @@ BOOL CEDClients::OnPacket(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 // Server status packet received
 BOOL CEDClients::OnServerStatus(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 {
-	DWORD nLen = pPacket->GetRemaining();
-	if ( nLen < 4 )
+	const DWORD nLen = pPacket->GetRemaining();
+	if (nLen < Ed2kUdpStatusRequest::MinimumReplyBytes)
 		return FALSE;
 
 	// Read in and check the key value to make sure we requested this update
@@ -589,61 +589,29 @@ BOOL CEDClients::OnServerStatus(const SOCKADDR_IN* pHost, CEDPacket* pPacket)
 		theApp.Message( MSG_WARNING, L"eDonkey server %s:%u status received, but server not found in host cache", (LPCTSTR)CString( inet_ntoa( pHost->sin_addr ) ), htons( pHost->sin_port ) );
 		return FALSE;
 	}
-	if ( pServer->m_nKeyValue != nKey )
-	{
-		theApp.Message( MSG_WARNING, L"eDonkey server %s:%u status received, but server key does not match", (LPCTSTR)CString( inet_ntoa( pHost->sin_addr ) ), htons( pHost->sin_port ) );
+	if (!pServer->m_oEd2kStatus.Consume(nKey, pServer->m_nPort, ntohs(pHost->sin_port),
+	                                    GetTickCount64()))
 		return FALSE;
-	}
 
-	// Assume UDP is stable
-	Datagrams.SetStable();
-
-	//theApp.Message( MSG_INFO, L"Server status received from %s",
-	//	( ! pServer->m_sName.IsEmpty() ) ? pServer->m_sName : (LPCTSTR)CString( inet_ntoa( m_pLastServer ) ) );
-
-	// Read in the status packet
-	DWORD nUsers = 0, nFiles = 0, nMaxUsers = 0, nFileLimit = 1000, nUDPFlags = 0;
-	if ( nLen >= 12 )
+	const DWORD nUsers = pPacket->ReadLongLE();
+	pPacket->ReadLongLE(); // Indexed files
+	const DWORD nMaxUsers = nLen >= 16 ? pPacket->ReadLongLE() : 0;
+	DWORD nFileLimit = 1000;
+	if (nLen >= 24)
 	{
-		// Current users and files indexed
-		nUsers = pPacket->ReadLongLE();
-		nFiles = pPacket->ReadLongLE();
-
-		if ( nLen >= 16 )
-		{
-			// Maximum users allowed
-			nMaxUsers = pPacket->ReadLongLE();
-
-			if ( nLen >= 24 )
-			{
-				// Client file limit. (Maximum files you can send to the server)
-				nFileLimit = pPacket->ReadLongLE();	// Soft limit. (Files over this are ignored)
-				pPacket->ReadLongLE();				// Hard limit. (Obey previous, it saves bandwidth)
-
-				if ( nLen >= 28 )
-				{
-					// UDP Flags. (This is important, it determines search types, etc.)
-					nUDPFlags = pPacket->ReadLongLE();
-
-					if ( nLen >= 32 )
-					{
-						// Low ID users.
-						pPacket->ReadLongLE();		// We don't use this
-
-						if ( nLen >= 40 )
-						{
-							// UDP Obfuscation Port
-							pPacket->ReadShortLE();	// We don't use this
-							// TCP Obfuscation Port
-							pPacket->ReadShortLE();	// We don't use this
-							// Server Key
-							pPacket->ReadLongLE();	// We don't use this
-						}
-					}
-				}
-			}
-		}
+		nFileLimit = pPacket->ReadLongLE(); // Soft limit
+		pPacket->ReadLongLE();              // Hard limit
 	}
+	const DWORD nUDPFlags = nLen >= 28 ? pPacket->ReadLongLE() : 0;
+	if (nLen >= 32)
+		pPacket->ReadLongLE(); // LowID users
+	if (nLen >= 40)
+	{
+		pPacket->ReadShortLE(); // Obfuscated UDP port
+		pPacket->ReadShortLE(); // Obfuscated TCP port
+		pPacket->ReadLongLE();  // Server key
+	}
+	Datagrams.SetStable();
 
 	// Update the server variables
 	pServer->m_tAck			= 0;

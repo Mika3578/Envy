@@ -625,6 +625,8 @@ void CHostCacheList::OnResolve(LPCTSTR szAddress, const IN_ADDR* pAddress, WORD 
 		m_Hosts.erase( std::find_if( m_Hosts.begin(), m_Hosts.end(),
 			std::bind2nd( is_host(), pHost ) ) );
 
+		if (pHost->m_pAddress.s_addr != pAddress->s_addr || pHost->m_nPort != nPort)
+			pHost->ResetEd2kStatus();
 		pHost->m_pAddress = *pAddress;
 		pHost->m_nPort = nPort;
 		pHost->m_sCountry = theApp.GetCountryCode( pHost->m_pAddress );
@@ -661,7 +663,10 @@ void CHostCacheList::OnFailure(const IN_ADDR* pAddress, WORD nPort, bool bRemove
 
 		// Clear current IP address to re-resolve name later
 		if ( ! pHost->m_sAddress.IsEmpty() )
+		{
+			pHost->ResetEd2kStatus();
 			pHost->m_pAddress.s_addr = INADDR_ANY;
+		}
 
 		if ( ! pHost->m_bPriority && ( bRemove || pHost->m_nFailures > Settings.Connection.FailureLimit ) )
 			Remove( pHost );
@@ -772,7 +777,7 @@ void CHostCacheList::PruneOldHosts(DWORD tNow)
 			break;
 
 		case PROTOCOL_ED2K:
-			if ( pHost->m_tAck && tNow > pHost->m_tAck + Settings.Connection.TimeoutHandshake )
+			if (pHost->m_oEd2kStatus.Expire(GetTickCount64()) && pHost->m_tAck)
 			{
 				pHost->m_tAck = 0;
 				pHost->m_tFailure = pHost->m_tStats;
@@ -1721,8 +1726,12 @@ bool CHostCacheHost::Update(WORD nPort, DWORD tSeen, LPCTSTR pszVendor, DWORD nU
 {
 	bool bChanged = FALSE;
 
-	if ( nPort )
+	if (nPort)
+	{
+		if (m_nPort != nPort)
+			ResetEd2kStatus();
 		m_nUDPPort = m_nPort = nPort;
+	}
 
 	if ( m_nProtocol == PROTOCOL_ED2K && nPort )
 		m_nUDPPort += 4;

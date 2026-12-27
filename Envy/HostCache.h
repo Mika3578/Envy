@@ -27,6 +27,7 @@ class CHostCacheList;
 class CHostCache;
 
 #include "VendorCache.h"
+#include "Ed2kUdpStatus.h"
 
 
 class CHostCacheHost
@@ -66,6 +67,7 @@ public:
 	DWORD		m_tQuery;			// G2/ED2K/BitTorrentDHT query time (in seconds)
 	DWORD		m_tAck; 			// Time when we sent something requires acknowledgment (0 - not required)
 	DWORD		m_tStats;			// ED2K stats UDP request
+	Ed2kUdpStatusRequest m_oEd2kStatus;
 	DWORD		m_tFailure; 		// Last failure time
 	DWORD		m_nFailures;		// Failures counter
 	DWORD		m_nDailyUptime;		// Daily uptime (G1)
@@ -106,6 +108,15 @@ protected:
 	friend class CHostCacheList;
 
 private:
+	void ResetEd2kStatus() noexcept
+	{
+		if (m_nProtocol == PROTOCOL_ED2K)
+		{
+			m_oEd2kStatus = {};
+			m_tAck = 0;
+		}
+	}
+
 	CHostCacheHost(const CHostCacheHost&);
 	CHostCacheHost& operator=(const CHostCacheHost&);
 };

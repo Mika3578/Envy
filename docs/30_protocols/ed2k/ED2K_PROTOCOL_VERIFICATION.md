@@ -111,6 +111,15 @@ Since no Examples folder exists in the repository, verification was performed ag
 
 ### Client-to-Server Communication (UDP)
 
+A 0x96 status request uses the server TCP port plus four. Only a full
+datagram send creates a pending challenge. The 0x97 reply must contain
+the challenge, user count and file count (12 bytes) and arrive from the
+requested endpoint within the handshake timeout. A valid reply consumes
+the challenge. Short, mismatched, duplicate and late replies cannot update
+server capabilities or reachability. Status requests are not restored
+from the host cache. A server address or TCP port change cancels a pending
+request. The challenge correlates replies but does not authenticate peers.
+
 **UDP Server Communication:**
 - ✅ **ED2K_C2SG_SEARCHREQUEST** (0x98) - UDP search
 - ✅ **ED2K_C2SG_GETSOURCES** (0x9A) - UDP get sources

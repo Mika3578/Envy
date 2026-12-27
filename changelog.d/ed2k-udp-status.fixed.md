@@ -1,0 +1,1 @@
+**ED2K server status** - Update UDP reachability, load and server capabilities only for a complete status reply matching a recent request to that server. Ignore duplicates and replies from a different port.
