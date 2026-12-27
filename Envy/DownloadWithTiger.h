@@ -61,7 +61,7 @@ public:
 	BOOL		SetHashset(BYTE* pSource, DWORD nSource);
 	BOOL		NeedTigerTree() const;
 	BOOL		NeedHashset() const;
-	bool		HasVerifiedEd2kPart();
+	bool HasVerifiedEd2kPart();
 
 	void		ResetVerification();
 	void		ClearVerification();
