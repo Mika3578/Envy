@@ -26,6 +26,7 @@
 #include "EDSourcePacketValidate.h"
 #include "PacketLengthValidate.h"
 #include "SecureIdentPolicy.h"
+#include "Ed2kDirectoryListing.h"
 #include "Ed2kHelloCapabilities.h"
 #include "Ed2kLowIdCallback.h"
 #include "Ed2kMuleInfoWire.h"
@@ -2663,12 +2664,17 @@ BOOL CEDClient::OnViewSharedDir(CEDPacket* pPacket)
 			CLibraryFolder* pFolder = LibraryFolders.GetFolderByName( strDir );
 			if ( pFolder && pFolder->IsShared() )
 			{
-				// Count files
+				const bool largeFiles = m_bEmLargeFile && Settings.eDonkey.LargeFileSupport;
+				const auto canList = [largeFiles](CLibraryFile* file)
+				{
+					return file->IsShared() && Ed2kDirectorySizeAllowed(file->GetSize(), largeFiles);
+				};
+
 				DWORD nCount = 0;
 				for ( POSITION pos = pFolder->GetFileIterator(); pos; )
 				{
 					CLibraryFile* pFile = pFolder->GetNextFile( pos );
-					if ( pFile->IsShared() )
+					if (canList(pFile))
 						nCount++;
 				}
 
@@ -2684,7 +2690,7 @@ BOOL CEDClient::OnViewSharedDir(CEDPacket* pPacket)
 					{
 						CLibraryFile* pFile = pFolder->GetNextFile( pos );
 
-						if ( ! pFile->IsShared() )
+						if (!canList(pFile))
 							continue;
 
 						--nCount;

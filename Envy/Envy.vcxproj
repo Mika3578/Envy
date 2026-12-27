@@ -1338,6 +1338,7 @@ $(EnvyCrashPostBuildCmd)</Command>
     <ClInclude Include="DownloadWithTiger.h" />
     <ClInclude Include="DownloadWithTorrent.h" />
     <ClInclude Include="DownloadWithTransfers.h" />
+    <ClInclude Include="Ed2kDirectoryListing.h" />
     <ClInclude Include="EDClient.h" />
     <ClInclude Include="EDClients.h" />
     <ClInclude Include="EDNeighbour.h" />

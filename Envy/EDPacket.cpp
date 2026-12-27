@@ -22,6 +22,7 @@
 #include "EDPacket.h"
 #include "EDClient.h"
 #include "EDClients.h"
+#include "Ed2kDirectoryListing.h"
 #include "EDNeighbour.h"
 #include "PacketLengthValidate.h"
 #include "Buffer.h"
@@ -366,7 +367,11 @@ void CEDPacket::WriteFile(const CEnvyFile* pEnvyFile, QWORD nSize,
 
 	// Set the number of tags present
 	DWORD nTags = 2;	// File name and size are always present
-	if ( nSize > MAX_SIZE_32BIT ) nTags++;
+	const bool nativeSize = pClient && pClient->m_bEmLargeFile &&
+	                        Ed2kNativeDirectorySize(pClient->m_nEmCompatible, pClient->m_nSoftwareVersion);
+	const auto sizeTags = Ed2kFileSizeTags(nSize, nativeSize);
+	if (sizeTags.high)
+		++nTags;
 	if ( pClient ) nTags += 2; //3;
 	if ( ! strType.IsEmpty() ) nTags++;
 	if ( ! strTitle.IsEmpty() ) nTags++;
@@ -382,9 +387,9 @@ void CEDPacket::WriteFile(const CEnvyFile* pEnvyFile, QWORD nSize,
 	CEDTag( ED2K_FT_FILENAME, pEnvyFile->m_sName ).Write( this, bUnicode, bSmlTags );
 
 	// File size
-	CEDTag( ED2K_FT_FILESIZE, (DWORD)nSize ).Write( this, bUnicode, bSmlTags );
-	if ( nSize > MAX_SIZE_32BIT )
-		CEDTag( ED2K_FT_FILESIZE_HI,(DWORD)( nSize >> 32 ) ).Write( this, bUnicode, bSmlTags );
+	CEDTag(ED2K_FT_FILESIZE, sizeTags.primary).Write(this, bUnicode, bSmlTags);
+	if (sizeTags.high)
+		CEDTag(ED2K_FT_FILESIZE_HI, sizeTags.high).Write(this, bUnicode, bSmlTags);
 
 	// Sources
 	//if ( pClient )
