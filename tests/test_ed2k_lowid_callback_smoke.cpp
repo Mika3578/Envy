@@ -194,6 +194,35 @@ static bool test_callback_clear_allows_retry_after_failed_push()
 
 // ---- LowID identity / classic server callback ----
 
+static bool test_server_callback_endpoint_consumption()
+{
+	struct Packet
+	{
+		BYTE data[23] = { 1, 2, 3, 4, 0x36, 0x12, 0xff };
+		DWORD remaining;
+		DWORD GetRemaining() const { return remaining; }
+		void Read(void* dst, int size)
+		{
+			memcpy(dst, data, size);
+			remaining -= size;
+		}
+	} packet = {};
+
+	DWORD ip = 0;
+	WORD port = 0;
+	for (DWORD len = 0; len < 6; ++len)
+	{
+		packet.remaining = len;
+		if (Ed2kReadServerCallback(packet, ip, port) || packet.remaining != len || ip || port)
+			return false;
+	}
+	packet.remaining = 6;
+	if (!Ed2kReadServerCallback(packet, ip, port) || packet.remaining || ip != 0x04030201u || port != 0x1236)
+		return false;
+	packet.remaining = 23;
+	return Ed2kReadServerCallback(packet, ip, port) && packet.remaining == 17 && ip == 0x04030201u && port == 0x1236;
+}
+
 static bool test_server_callback_requested_parse()
 {
 	BYTE raw[6] = { 0x01, 0x02, 0x03, 0x04, 0x36, 0x12 };
@@ -209,6 +238,37 @@ static bool test_server_callback_requested_parse()
 static bool test_lowid_connect_uses_server_push()
 {
 	return Ed2kLowIdConnectUsesServerPush(12345u) == TRUE && Ed2kLowIdConnectUsesServerPush(0x04030201u) == FALSE;
+}
+
+static bool test_server_id_change_replaces_tcp_flags()
+{
+	struct FlagsTail
+	{
+		DWORD remaining;
+		DWORD reads = 0;
+
+		DWORD GetRemaining() const { return remaining; }
+		DWORD ReadLongLE()
+		{
+			++reads;
+			return 0x11u;
+		}
+	};
+
+	for (DWORD length = 0; length < sizeof(DWORD); ++length)
+	{
+		FlagsTail full{ 4 };
+		DWORD flags = Ed2kReadIdChangeTcpFlags(full);
+		if (flags != 0x11u || full.reads != 1)
+			return false;
+
+		FlagsTail legacy{ length };
+		flags = Ed2kReadIdChangeTcpFlags(legacy);
+		if (flags != 0 || legacy.reads != 0)
+			return false;
+	}
+	FlagsTail extended{ 8 };
+	return Ed2kReadIdChangeTcpFlags(extended) == 0x11u && extended.reads == 1;
 }
 
 static bool test_server_callback_eligibility()
@@ -279,7 +339,9 @@ void register_ed2k_lowid_callback_smoke_tests(TestSuite& suite)
 	suite.add_test("ed2k_callback_disconnect_clear", test_callback_disconnect_clears);
 	suite.add_test("ed2k_callback_clear_retry", test_callback_clear_allows_retry_after_failed_push);
 	suite.add_test("ed2k_server_callback_parse", test_server_callback_requested_parse);
+	suite.add_test("ED2K callback consumes only a complete endpoint", test_server_callback_endpoint_consumption);
 	suite.add_test("ed2k_lowid_uses_server_push", test_lowid_connect_uses_server_push);
+	suite.add_test("ed2k_idchange_replaces_tcp_flags", test_server_id_change_replaces_tcp_flags);
 	suite.add_test("ed2k_server_callback_eligibility", test_server_callback_eligibility);
 	suite.add_test("ed2k_lowid_identity_no_collide", test_lowid_same_id_different_server_no_collide);
 	suite.add_test("ed2k_reask_min_bytes", test_reask_min_bytes_documented);
