@@ -23,6 +23,7 @@
 #include "EDClient.h"
 #include "EDPacket.h"
 #include "Ed2kLockOrder.h"
+#include "Ed2kLowIdCallback.h"
 #include "Kademlia.h"
 #include "Transfers.h"
 
@@ -735,6 +736,11 @@ BOOL CEDClients::OnServerSearchResult(const SOCKADDR_IN* pHost, CEDPacket* pPack
 		return FALSE;
 	}
 
+	const WORD nServerUDPPort = ntohs(pHost->sin_port);
+	if (!Ed2kServerReplyMatches(pServer->m_pAddress.s_addr, pServer->m_nPort, pHost->sin_addr.s_addr,
+	                            nServerUDPPort))
+		return FALSE;
+
 	SOCKADDR_IN pAddress = {};
 	pAddress.sin_addr = pServer->m_pAddress;
 	// Hits and LowID URLs identify the TCP server, even for UDP replies.
@@ -745,7 +751,6 @@ BOOL CEDClients::OnServerSearchResult(const SOCKADDR_IN* pHost, CEDPacket* pPack
 	BOOL bUnicode = ( nServerFlags & ED2K_SERVER_UDP_UNICODE ) != 0;
 
 	// Lookup search GUID for this UDP query
-	const WORD nServerUDPPort = ntohs(pHost->sin_port);
 	Hashes::Guid oSearchGUID = GetUDPSearchGUID( pHost->sin_addr.s_addr, nServerUDPPort, pPacket->m_nType );
 
 	// Decode packet and create hits
@@ -790,6 +795,11 @@ BOOL CEDClients::OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* p
 		return FALSE;
 	}
 
+	const WORD nServerUDPPort = ntohs(pHost->sin_port);
+	if (!Ed2kServerReplyMatches(pServer->m_pAddress.s_addr, pServer->m_nPort, pHost->sin_addr.s_addr,
+	                            nServerUDPPort))
+		return FALSE;
+
 	SOCKADDR_IN pAddress = {};
 	pAddress.sin_addr = pServer->m_pAddress;
 	// Hits and LowID URLs identify the TCP server, even for UDP replies.
@@ -800,7 +810,6 @@ BOOL CEDClients::OnServerSearchResultRaw(const SOCKADDR_IN* pHost, const BYTE* p
 	BOOL bUnicode = ( nServerFlags & ED2K_SERVER_UDP_UNICODE ) != 0;
 
 	// Lookup search GUID for this UDP query
-	const WORD nServerUDPPort = ntohs(pHost->sin_port);
 	Hashes::Guid oSearchGUID = GetUDPSearchGUID( pHost->sin_addr.s_addr, nServerUDPPort, nOpcode );
 
 	// Assume UDP is stable

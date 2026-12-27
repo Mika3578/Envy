@@ -226,14 +226,24 @@ static bool test_server_callback_eligibility()
 	       !Ed2kServerCallbackMayProceed(nHighId, nHighId, TRUE, nPort, nPort);
 }
 
-// Sources found through a UDP server search carry the server's UDP port
-// (TCP port + 4) as their server port, as in legacy, while the connected
-// server is identified by its TCP port. Both must reach the callback gate.
+// New replies must identify the exact classic UDP endpoint. Older saved
+// sources may still carry a UDP port at the callback gate.
 static bool test_server_callback_accepts_udp_search_server_port()
 {
 	constexpr DWORD nLowId = 12345u;
 	constexpr DWORD nHighId = 0x04030201u;
 	constexpr WORD nTcp = 4661;
+	constexpr DWORD server = 0x010200c0u;
+	if (!Ed2kServerReplyMatches(server, nTcp, server, nTcp + 4) ||
+	    !Ed2kServerReplyMatches(server, 65531, server, 65535) ||
+	    Ed2kServerReplyMatches(server, nTcp + 4, server, nTcp + 4) ||
+	    Ed2kServerReplyMatches(server, nTcp, server + 1, nTcp + 4) ||
+	    Ed2kServerReplyMatches(0, nTcp, 0, nTcp + 4) ||
+	    Ed2kServerReplyMatches(0xffffffffu, nTcp, 0xffffffffu, nTcp + 4) ||
+	    Ed2kServerReplyMatches(server, 0, server, 4) ||
+	    Ed2kServerReplyMatches(server, 65532, server, 0) ||
+	    Ed2kServerReplyMatches(server, 65535, server, 3))
+		return false;
 	return Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, nTcp, nTcp) &&
 	       Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, nTcp + 4, nTcp) &&
 	       !Ed2kServerCallbackMayProceed(nLowId, nHighId, TRUE, nTcp + 5, nTcp) &&

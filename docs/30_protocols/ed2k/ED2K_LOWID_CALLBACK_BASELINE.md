@@ -5,9 +5,15 @@ Related: #87, #160.
 
 ## Classic server callback
 
-Both single and concatenated UDP search and source replies use the cached
-TCP server port for the hit identity and LowID URL. The search GUID lookup
-uses the UDP sender port. Earlier saved sources may still name TCP + 4.
+Both single and concatenated UDP search and source replies must match the
+cached IPv4 address and the classic UDP port (TCP + 4). Reject a mismatch
+before looking up the search GUID, decoding results, marking UDP stable or
+updating server health. The TCP port must be in the range 1 through 65531.
+An accepted hit and LowID URL use that TCP port. The search GUID lookup
+uses the UDP sender port. This checks endpoint consistency only. Alternate
+obfuscated ports require separate negotiation and are outside this path.
+
+Earlier saved sources may still name TCP + 4.
 The callback gate accepts that legacy form, so two TCP endpoints four
 ports apart on one address can still be ambiguous. No saved URL is rewritten.
 
@@ -21,7 +27,12 @@ ports apart on one address can still be ambiguous. No saved URL is rewritten.
    A callback on the listening HighID client must use that server and send
    the target ID as four little-endian bytes. Repeat at TCP 65531 and UDP
    65535. Verify a HighID hit still resolves to its direct peer address.
-3. Check an older URL naming port 4665 still reaches a server on 4661.
+3. Change the cached TCP port to 4665 before a reply from UDP 4665 arrives.
+   Both the raw handler and the single-packet fallback must ignore that
+   delayed reply. There must be no hit, ACK reset or server health update.
+   Repeat with TCP 65532 and UDP 0. A reply from UDP 4669 can belong to
+   the new server at TCP 4665.
+4. Check an older URL naming port 4665 still reaches a server on 4661.
    Record the separate same-IP ambiguity if an alternate TCP server is
    four ports below the stored port. Do not treat it as a verified match.
 
