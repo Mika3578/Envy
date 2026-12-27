@@ -104,27 +104,31 @@ BOOL CEDNeighbour::ConnectTo(const IN_ADDR* pAddress, WORD nPort, BOOL bAutomati
 
 BOOL CEDNeighbour::Send(CPacket* pPacket, BOOL bRelease, BOOL /*bBuffered*/)
 {
-	if ( pPacket && pPacket->m_nProtocol == PROTOCOL_ED2K )
+	if (!pPacket || pPacket->m_nProtocol != PROTOCOL_ED2K)
+		return FALSE;
+
+	auto* packet = static_cast<CEDPacket*>(pPacket);
+	packet->SmartDump(&m_pHost, FALSE, TRUE, (DWORD_PTR)this);
+
+	bool queued;
+	if (m_pZOutput)
+		queued = packet->TryAppendTcp(m_pZOutput);
+	else
 	{
-		pPacket->SmartDump( &m_pHost, FALSE, TRUE, (DWORD_PTR)this );
-
-		m_nOutputCount++;
-		Statistics.Current.eDonkey.Outgoing++;
-
-		if ( m_pZOutput )
-			pPacket->ToBuffer( m_pZOutput );
-		else
-			Write( pPacket );
-
-		QueueRun();
-
-		if ( bRelease )
-			pPacket->Release();
-
-		return TRUE;
+		CLockedBuffer output(GetOutput());
+		queued = packet->TryAppendTcp(output);
 	}
 
-	return FALSE;
+	// QueueRun may write immediately. Release the output lock first.
+	if (queued)
+	{
+		++m_nOutputCount;
+		++Statistics.Current.eDonkey.Outgoing;
+		QueueRun();
+	}
+	if (bRelease)
+		packet->Release();
+	return queued;
 }
 
 //////////////////////////////////////////////////////////////////////

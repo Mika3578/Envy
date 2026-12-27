@@ -104,6 +104,7 @@ public:
 	CString				ReadLongEDString(BOOL bUnicode);
 	void				WriteLongEDString(LPCTSTR psz, BOOL bUnicode);
 	void				WriteFile(const CEnvyFile* pFile, QWORD nSize, const CEDClient* pClient, const CEDNeighbour* pServer = NULL, bool bPartial = false);
+	bool TryAppendTcp(CBuffer* pBuffer);
 	BOOL				Deflate();
 	// Unzip packed protocol packets. nMaxOutput 0 (or omitted) uses
 	// ED2K_PACKED_INFLATE_MAX (512 KiB); there is no unlimited packed inflate.
@@ -183,6 +184,7 @@ public:
 	friend class CEDPacket::CEDPacketPool;
 
 private:
+	void PrepareForWrite();
 	CEDPacket(const CEDPacket&);
 	CEDPacket& operator=(const CEDPacket&);
 };

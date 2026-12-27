@@ -247,12 +247,16 @@ BOOL CNeighbour::SendQuery(const CQuerySearch* pSearch, CPacket* pPacket, BOOL b
 		return FALSE;
 	}
 
-	// If this is local (do), set the last query time this CG1Neighbour object remembers to now
-	if ( bLocal )
-		m_tLastQuery = static_cast< DWORD >( time( NULL ) );
+	// An ED2K query only starts its cooldown once the complete frame is queued.
+	const bool ed2k = m_nProtocol == PROTOCOL_ED2K;
+	if (ed2k && !Send(pPacket, FALSE, !bLocal))
+		return FALSE;
 
-	// Send the packet to the remote computer
-	Send( pPacket, FALSE, ! bLocal );	// Submit !bLocal as the value for bBuffered (do)
+	if (bLocal)
+		m_tLastQuery = static_cast<DWORD>(time(NULL));
+
+	if (!ed2k)
+		Send(pPacket, FALSE, !bLocal);
 
 	return TRUE;
 }

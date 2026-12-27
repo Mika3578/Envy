@@ -24,6 +24,7 @@
 #include "EDClients.h"
 #include "EDNeighbour.h"
 #include "PacketLengthValidate.h"
+#include "Ed2kTcpFrame.h"
 #include "Buffer.h"
 #include "Network.h"
 #include "Kademlia.h"
@@ -434,27 +435,37 @@ void CEDPacket::WriteFile(const CEnvyFile* pEnvyFile, QWORD nSize,
 //////////////////////////////////////////////////////////////////////
 // CEDPacket buffers
 
-void CEDPacket::ToBuffer(CBuffer* pBuffer, bool bTCP)
+void CEDPacket::PrepareForWrite()
 {
-	// ZLIB compress if available
-	if ( m_bDeflate )
+	if (m_bDeflate)
 	{
 		m_bDeflate = FALSE;
 		Deflate();
 	}
+}
 
-	if ( bTCP )
+bool CEDPacket::TryAppendTcp(CBuffer* pBuffer)
+{
+	static_assert(sizeof(ED2K_TCP_HEADER) == ED2K_TCP_FRAME_HEADER_SIZE);
+	if (!pBuffer || m_nLength > m_nBuffer || (m_nLength && !m_pBuffer))
+		return false;
+
+	PrepareForWrite();
+	return Ed2kAppendTcpFrame(*pBuffer, m_nEdProtocol, m_nType, m_pBuffer, m_nLength);
+}
+
+void CEDPacket::ToBuffer(CBuffer* pBuffer, bool bTCP)
+{
+	if (bTCP)
 	{
-		ED2K_TCP_HEADER pHeader = { m_nEdProtocol, m_nLength + 1, m_nType };
-		pBuffer->Add( &pHeader, sizeof( pHeader ) );
-		pBuffer->Add( m_pBuffer, m_nLength );
+		TryAppendTcp(pBuffer);
+		return;
 	}
-	else // UDP
-	{
-		ED2K_UDP_HEADER pHeader = { m_nEdProtocol, m_nType };
-		pBuffer->Add( &pHeader, sizeof( pHeader ) );
-		pBuffer->Add( m_pBuffer, m_nLength );
-	}
+
+	PrepareForWrite();
+	ED2K_UDP_HEADER pHeader = { m_nEdProtocol, m_nType };
+	pBuffer->Add(&pHeader, sizeof(pHeader));
+	pBuffer->Add(m_pBuffer, m_nLength);
 }
 
 CEDPacket* CEDPacket::ReadBuffer(CBuffer* pBuffer)

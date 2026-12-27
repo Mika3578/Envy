@@ -10,6 +10,7 @@
 #include "test_framework.h"
 #include "../Envy/EDSourcePacketValidate.h"
 #include "../Envy/PacketLengthValidate.h"
+#include "../Envy/Ed2kTcpFrame.h"
 
 #include <array>
 #include <cstdio>
@@ -72,6 +73,44 @@ static bool test_source_ex2_answer_malformed_count()
 // --- Packet length / underflow guards (PR #69 restore) ---
 
 static constexpr DWORD kEd2kTcpHeaderSize = 1u + 4u + 1u;	// protocol + length + type
+
+static bool test_ed2k_tcp_frame_append()
+{
+	struct Output
+	{
+		std::array<std::uint8_t, 18> data{ 0x11, 0x22 };
+		std::uint32_t m_nLength = 2;
+		unsigned reservations = 0;
+		bool refuse = true;
+
+		bool EnsureBuffer(std::uint32_t bytes) noexcept
+		{
+			++reservations;
+			return !refuse && bytes <= data.size() - m_nLength;
+		}
+
+		std::uint8_t* GetDataEnd() noexcept
+		{
+			return data.data() + m_nLength;
+		}
+	} output;
+
+	const auto original = output.data;
+	const std::uint8_t id[] = { 0x78, 0x56, 0x34, 0x12 };
+	if (Ed2kAppendTcpFrame(output, 0xe3, 0x1c, id, sizeof(id)) || output.data != original || output.m_nLength != 2 ||
+	    output.reservations != 1)
+		return false;
+
+	output.refuse = false;
+	if (Ed2kAppendTcpFrame(output, 0xe3, 0x1c, nullptr, 1) || Ed2kAppendTcpFrame(output, 0xe3, 0x1c, id, UINT32_MAX) ||
+	    Ed2kAppendTcpFrame(output, 0xe3, 0x1c, id, UINT32_MAX - 6) || output.reservations != 1)
+		return false;
+
+	const std::array<std::uint8_t, 18> expected{ 0x11, 0x22, 0xe3, 5, 0, 0, 0, 0x1c, 0x78, 0x56, 0x34, 0x12, 0xe3, 1, 0, 0, 0, 0x14 };
+	return Ed2kAppendTcpFrame(output, 0xe3, 0x1c, id, sizeof(id)) &&
+	       Ed2kAppendTcpFrame(output, 0xe3, 0x14, nullptr, 0) && output.reservations == 3 &&
+	       output.m_nLength == expected.size() && output.data == expected;
+}
 
 static bool test_ed2k_readbuffer_length_zero()
 {
@@ -903,6 +942,7 @@ void register_protocol_parser_smoke_tests(TestSuite& suite)
 	suite.add_test("ed2k_source_ex2_version_range", test_source_ex2_version_supported_range);
 	suite.add_test("ed2k_source_ex2_answer_truncated", test_source_ex2_answer_malformed_count);
 
+	suite.add_test("ed2k_tcp_frame_append", test_ed2k_tcp_frame_append);
 	suite.add_test("ed2k_readbuffer_length_zero", test_ed2k_readbuffer_length_zero);
 	suite.add_test("ed2k_readbuffer_length_one", test_ed2k_readbuffer_length_one_empty_body);
 	suite.add_test("ed2k_readbuffer_exceeds_buffer", test_ed2k_readbuffer_length_exceeds_buffer);
