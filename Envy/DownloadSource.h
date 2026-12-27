@@ -25,6 +25,7 @@
 
 class CQueryHit;
 class CEDClient;
+class CEnvyURL;
 
 
 class CDownloadSource
@@ -34,13 +35,15 @@ public:
 	CDownloadSource(const CDownload* pDownload, const CQueryHit* pHit);
 	CDownloadSource(const CDownload* pDownload, DWORD nClientID, WORD nClientPort, DWORD nServerIP, WORD nServerPort, const Hashes::Guid& oGUID);
 	CDownloadSource(const CDownload* pDownload, const Hashes::BtGuid& oGUID, const IN_ADDR* pAddress, WORD nPort);
-	CDownloadSource(const CDownload* pDownload, LPCTSTR pszURL, BOOL bHashAuth = FALSE, FILETIME* pLastSeen = NULL, int nRedirectionCount = 0);
+	CDownloadSource(const CDownload* pDownload, LPCTSTR pszURL, BOOL bHashAuth = FALSE, FILETIME* pLastSeen = NULL, int nRedirectionCount = 0,
+	                const CEnvyURL* pParsedURL = nullptr);
 	~CDownloadSource();
 
 private:
 	CDownloadTransfer*	m_pTransfer;
 
 	inline void Construct(const CDownload* pDownload);
+	void ApplyResolvedURL(const CEnvyURL& pURL);
 
 public:
 	CDownload*			m_pDownload;

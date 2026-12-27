@@ -13,6 +13,25 @@ Envy already supports ED2K server-mediated LowID push:
 
 This path is preserved. Phase 1 does **not** replace it.
 
+## Source URLs and restart
+
+A push source uses a decimal LowID (1 through 16777215), an at sign and
+the callback server. An explicit port is decimal (1 through 65535).
+An omitted port defaults to 4661. Direct sources keep the peer address.
+For a push URL the download list filters the resolved server address and
+uses that same resolution when constructing the source.
+
+On reload the peer port is zero and the LowID comes from the URL.
+Check the archived port and any numeric server address before adding
+that source. For a hostname keep the saved address without a DNS lookup.
+Skip an inconsistent record after reading it, then load the next one.
+Preserve the stored port, including the older UDP representation accepted
+by the classic callback gate. The archive has no TCP or UDP marker.
+
+Exercise a LowID of 127 on an allowed server, an excluded server with
+a valid LowID, a hostname whose next answer differs, an inconsistent
+record followed by a valid one, and a direct peer. Repeat after restart.
+
 ## Phase-1 C2C opcodes
 
 | Opcode | Wire | Runtime |

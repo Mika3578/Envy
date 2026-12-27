@@ -499,12 +499,17 @@ BOOL CDownloadWithSources::AddSourceURL(LPCTSTR pszURL, FILETIME* pLastSeen, int
 		 pURL.m_nAction != CEnvyURL::uriSource )
 		return FALSE;	// Wrong URL type
 
-	if ( pURL.m_pAddress.s_addr != INADDR_ANY && pURL.m_pAddress.s_addr != INADDR_NONE )
+	const IN_ADDR* pAddress = &pURL.m_pAddress;
+	if (pURL.m_nProtocol == PROTOCOL_ED2K && !pURL.m_nPort)
 	{
-		if ( Network.IsFirewalledAddress( &pURL.m_pAddress, TRUE ) ||
-			 Network.IsReserved( &pURL.m_pAddress ) )
-			return FALSE;	// Unreachable URL
+		// A LowID is scoped to the callback server. It is not a peer IPv4 address.
+		pAddress = &pURL.m_pServerAddress;
+		if (!pURL.m_nServerPort || pAddress->s_addr == INADDR_ANY || pAddress->s_addr == INADDR_NONE)
+			return FALSE;
 	}
+	if (pAddress->s_addr != INADDR_ANY && pAddress->s_addr != INADDR_NONE &&
+	    (Network.IsFirewalledAddress(pAddress, TRUE) || Network.IsReserved(pAddress)))
+		return FALSE;
 
 	CQuickLock pLock( Transfers.m_pSection );
 
@@ -527,8 +532,11 @@ BOOL CDownloadWithSources::AddSourceURL(LPCTSTR pszURL, FILETIME* pLastSeen, int
 		return TRUE;
 	}
 
-	return	AddSource( &pURL, FALSE ) &&
-			AddSourceInternal( new CDownloadSource( static_cast< const CDownload* >( this ), pszURL, bHashAuth, pLastSeen, nRedirectionCount ) );
+	// Keep the checked endpoint even if a subsequent DNS answer would differ.
+	const CEnvyURL* pParsedURL = pURL.m_nProtocol == PROTOCOL_ED2K ? &pURL : nullptr;
+	return AddSource(&pURL, FALSE) &&
+	       AddSourceInternal(new CDownloadSource(static_cast<const CDownload*>(this), pszURL, bHashAuth, pLastSeen,
+	                                             nRedirectionCount, pParsedURL));
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -567,6 +575,13 @@ BOOL CDownloadWithSources::AddSourceInternal(CDownloadSource* pSource)
 {
 	if ( ! pSource )
 		return FALSE;	// Out of memory
+
+	// A hit or exchanged source can set its push flag before URL parsing fails.
+	if (pSource->m_nProtocol == PROTOCOL_NULL && !_tcsnicmp(pSource->m_sURL, L"ed2kftp://", 10))
+	{
+		delete pSource;
+		return FALSE;
+	}
 
 	// Check/Reject if source is invalid
 	if ( ! pSource->m_bPushOnly )
@@ -1201,6 +1216,22 @@ int CDownloadWithSources::GetSourceColor()
 	return GetRandomNum( 0u, SRC_COLORS - 1 );
 }
 
+// A source without a peer port stores its LowID only in the URL. Keep the
+// archived server for names and compare literal addresses without DNS.
+static bool RestoreED2KPushSource(CDownloadSource& source)
+{
+	if (!source.m_bPushOnly || !source.m_nServerPort || !source.m_pServerAddress.s_addr ||
+	    source.m_pServerAddress.s_addr == INADDR_NONE || _tcsnicmp(source.m_sURL, L"ed2kftp://", 10) != 0)
+		return false;
+
+	CEnvyURL url;
+	if (!url.Parse(source.m_sURL, FALSE) || url.m_nPort || url.m_nServerPort != source.m_nServerPort ||
+	    (url.m_pServerAddress.s_addr && url.m_pServerAddress.s_addr != source.m_pServerAddress.s_addr))
+		return false;
+	source.m_pAddress = url.m_pAddress;
+	return true;
+}
+
 //////////////////////////////////////////////////////////////////////
 // CDownloadWithSources serialize
 
@@ -1241,17 +1272,10 @@ void CDownloadWithSources::Serialize(CArchive& ar, int nVersion)	// DOWNLOAD_SER
 			// Load details from disk
 			pSource->Serialize( ar, nVersion );
 
-			// Extract ed2k client ID from url (m_pAddress) because it wasn't saved
-			if ( ! pSource->m_nPort && _tcsnicmp( pSource->m_sURL, L"ed2kftp://", 10 ) == 0 )
-			{
-				CString strURL = pSource->m_sURL.Mid( 10 );
-				if ( ! strURL.IsEmpty() )
-					_stscanf( strURL, L"%lu", &pSource->m_pAddress.S_un.S_addr );
-			}
+			if (pSource->m_nProtocol == PROTOCOL_ED2K && !pSource->m_nPort && !RestoreED2KPushSource(*pSource))
+				continue;
 
-			// Add to the list no more than ~500 sources
-			//if ( nSources < (DWORD_PTR)Settings.Downloads.SourcesWanted )
-				InternalAdd( pSource.Detach() );
+			InternalAdd(pSource.Detach());
 		}
 
 		if ( ar.ReadCount() )
