@@ -786,6 +786,19 @@ static bool test_ggep_readggep_bounded_iterator_callsite()
 		&& hitGgep.find( "CGGEPBoundedIterator" ) != std::string::npos;
 }
 
+static bool test_ed2k_part_frame_lengths()
+{
+	constexpr auto boundary = 1ULL << 32;
+	return Ed2kPartDataFits(boundary - 1, boundary + 1, boundary + 1, 2) &&
+	       !Ed2kPartDataFits(0, boundary + 1, boundary + 1, 1) &&
+	       !Ed2kPartDataFits(0, 3, 2, 3) && !Ed2kPartDataFits(3, 2, 4, 1) &&
+	       !Ed2kPartDataFits(1, 1, 2, 0) && !Ed2kPartDataFits(0, 2, 3, 3) &&
+	       Ed2kPartInputFits(10, 0, 0, 1) && Ed2kPartInputFits(10, 7, 2, 1) &&
+	       !Ed2kPartInputFits(10, 7, 2, 2) && !Ed2kPartInputFits(10, 11, 0, 1) &&
+	       !Ed2kPartInputFits(10, 7, 4, 1) && !Ed2kPartInputFits(0, 0, 0, 1) &&
+	       !Ed2kPartInputFits(1, 0, 0, 0);
+}
+
 static bool test_ed2k_compressedpart_inflate_ok()
 {
 	const std::uint64_t nPart = ED2K_COMPRESSEDPART_INFLATE_MAX;
@@ -986,6 +999,7 @@ void register_protocol_parser_smoke_tests(TestSuite& suite)
 	suite.add_test( "ggep_traverse_index_bound", test_ggep_traverse_index_bound );
 	suite.add_test( "ggep_item_count_dword_storage", test_ggep_item_count_dword_storage );
 	suite.add_test( "ggep_readggep_bounded_iterator_callsite", test_ggep_readggep_bounded_iterator_callsite );
+	suite.add_test("ed2k_part_frame_lengths", test_ed2k_part_frame_lengths);
 	suite.add_test( "ed2k_compressedpart_inflate_ok", test_ed2k_compressedpart_inflate_ok );
 	suite.add_test( "ed2k_compressedpart_accept_before_submit", test_ed2k_compressedpart_accept_before_submit );
 	suite.add_test("g1_wrapped_payload_ok", test_g1_wrapped_payload_ok);

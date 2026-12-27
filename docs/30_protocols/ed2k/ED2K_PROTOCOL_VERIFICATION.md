@@ -43,6 +43,18 @@ Since no Examples folder exists in the repository, verification was performed ag
 - ✅ **ED2K_C2C_STARTUPLOAD** (0x55) - Start upload
 - ✅ **ED2K_C2C_FINISHUPLOAD** (0x57) - Finish upload
 - ✅ **ED2K_C2C_REQUESTPARTS** (0x47) - Request file parts
+  - Current transfer checks apply to both offset widths. A request has
+    one file hash and six offsets, exactly 40 bytes for 0x47 or 64 for
+    0xA3. Check this before switching files or adding ranges.
+  - A plain data frame must match its own nonempty half-open range within
+    the file. The range can be smaller than the original request.
+  - Compressed frames repeat a 32-bit stream total after a 32- or 64-bit
+    base offset. A chunk can be as short as one byte. Its bytes, previously
+    consumed input and buffered input must fit the announced total. The
+    stream must finish exactly at that total. The decompressed output
+    remains subject to the part and file limits. Earlier data can already
+    have been submitted before a later chunk fails. File verification is
+    still necessary. Real peer testing remains pending.
 - ✅ **ED2K_C2C_SENDINGPART** (0x46) - Sending file part
 - ✅ **ED2K_C2C_HASHSETREQUEST** (0x51) - Hash set request
 - ✅ **ED2K_C2C_HASHSETANSWER** (0x52) - Hash set answer
