@@ -285,15 +285,21 @@ BOOL CManagedSearch::ExecuteNeighbours(const DWORD tTicks, const DWORD tSecs)
 			 pNeighbour->m_oMoreResultsGUID &&
 			 IsEqualGUID( pNeighbour->m_oMoreResultsGUID ) )
 		{
-			// Request more results
-			pNeighbour->Send( CEDPacket::New( ED2K_C2S_MORERESULTS ) );
-			((CEDNeighbour*)pNeighbour)->m_pQueries.AddTail( pNeighbour->m_oMoreResultsGUID );
+			CEDPacket* pMore = CEDPacket::New(ED2K_C2S_MORERESULTS);
+			if (!pMore)
+				continue;
+			const BOOL sent = pNeighbour->Send(pMore, FALSE);
+			pMore->Release();
+			if (!sent)
+				continue;
+			static_cast<CEDNeighbour*>(pNeighbour)->m_pQueries.AddTail(pNeighbour->m_oMoreResultsGUID);
 			// Reset "more results" indicator
 			pNeighbour->m_oMoreResultsGUID.clear();
 			// Set timer
 			m_tMoreResults = tTicks;
 			m_pNodes.SetAt( nAddress, tSecs );
 
+			++nCount;
 			theApp.Message( MSG_DEBUG | MSG_FACILITY_SEARCH, L"Asking ed2k neighbour for additional search results" );
 			continue;
 		}
@@ -381,16 +387,25 @@ BOOL CManagedSearch::ExecuteNeighbours(const DWORD tTicks, const DWORD tSecs)
 		}
 
 		// Try to send the search
-		if ( pPacket != NULL )
+		const bool ed2k = pNeighbour->m_nProtocol == PROTOCOL_ED2K;
+		bool sent = false;
+		if (pPacket != NULL)
 		{
-			// Set the last query time for this host for this search
-			m_pNodes.SetAt( nAddress, tSecs );
+			if (!ed2k)
+				m_pNodes.SetAt(nAddress, tSecs);
 
-			if ( pNeighbour->SendQuery( m_pSearch, pPacket, TRUE ) )
+			sent = pNeighbour->SendQuery(m_pSearch, pPacket, TRUE) != FALSE;
+			if (sent)
 			{
-				// Reset the last "search more" sent to this neighbour (if applicable)
-				pNeighbour->m_oMoreResultsGUID.clear();
-				m_tMoreResults = 0;
+				if (ed2k)
+					m_pNodes.SetAt(nAddress, tSecs);
+
+				// A source lookup does not replace a pending text continuation.
+				if (!ed2k || static_cast<CEDPacket*>(pPacket)->m_nType == ED2K_C2S_SEARCHREQUEST)
+				{
+					pNeighbour->m_oMoreResultsGUID.clear();
+					m_tMoreResults = 0;
+				}
 
 				// Display message in system window
 				theApp.Message( MSG_INFO, IDS_NETWORK_SEARCH_SENT, m_pSearch->GetSearch(),
@@ -411,7 +426,8 @@ BOOL CManagedSearch::ExecuteNeighbours(const DWORD tTicks, const DWORD tSecs)
 			pPacket->Release();
 		}
 
-		nCount++;
+		if (!ed2k || sent)
+			++nCount;
 	}
 
 	return ( nCount > 0 );
