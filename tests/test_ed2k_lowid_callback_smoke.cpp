@@ -9,6 +9,7 @@
 
 #include "test_framework.h"
 #include "../Envy/Ed2kLowIdCallback.h"
+#include "../Envy/Ed2kSourceUrl.h"
 
 #include <string.h>
 
@@ -206,6 +207,27 @@ static bool test_server_callback_requested_parse()
 	return Ed2kServerCallbackRequestedParse(raw, 5, &nIp, &nPort) == FALSE;
 }
 
+static bool test_lowid_source_authority()
+{
+	using Ed2kSourceUrl::ParsePushAuthority;
+	const auto first = ParsePushAuthority(L"1@server", 4661);
+	const auto last = ParsePushAuthority(L"16777215@198.51.100.1:65535", 4661);
+	const auto decimal = ParsePushAuthority(L"000127@server:004661", 4661);
+	if (!first || first->clientId != 1 || first->host != L"server" || first->port != 4661 ||
+	    !last || last->clientId != 16777215 || last->host != L"198.51.100.1" || last->port != 65535 ||
+	    !decimal || decimal->clientId != 127 || decimal->port != 4661)
+		return false;
+
+	for (auto bad : { L"1", L"@host", L"1@", L"1@host@other", L"0@host", L"16777216@host", L"4294967297@host",
+	                  L"1x@host", L" 1@host", L"+1@host", L"1@host:", L"1@host:0", L"1@host:65536",
+	                  L"1@host:65537", L"1@host:-1", L"1@host:0x1235", L"1@host:4661junk", L"1@host:1:2" })
+	{
+		if (ParsePushAuthority(bad, 4661))
+			return false;
+	}
+	return !ParsePushAuthority(std::wstring_view(L"1@a\0b", 5), 4661);
+}
+
 static bool test_lowid_connect_uses_server_push()
 {
 	return Ed2kLowIdConnectUsesServerPush(12345u) == TRUE && Ed2kLowIdConnectUsesServerPush(0x04030201u) == FALSE;
@@ -282,6 +304,7 @@ void register_ed2k_lowid_callback_smoke_tests(TestSuite& suite)
 	suite.add_test("ed2k_lowid_uses_server_push", test_lowid_connect_uses_server_push);
 	suite.add_test("ed2k_server_callback_eligibility", test_server_callback_eligibility);
 	suite.add_test("ed2k_lowid_identity_no_collide", test_lowid_same_id_different_server_no_collide);
+	suite.add_test("ed2k_lowid_source_authority", test_lowid_source_authority);
 	suite.add_test("ed2k_reask_min_bytes", test_reask_min_bytes_documented);
 }
 

@@ -202,9 +202,9 @@ CDownloadSource::CDownloadSource(const CDownload* pDownload,
 // CDownloadSource construction from URL
 
 CDownloadSource::CDownloadSource(const CDownload* pDownload, LPCTSTR pszURL,
-	BOOL bHashAuth, FILETIME* pLastSeen, int nRedirectionCount)
-	: m_oAvailable		( pDownload->m_nSize )
-	, m_oPastFragments	( pDownload->m_nSize )
+                                 BOOL bHashAuth, FILETIME* pLastSeen, int nRedirectionCount, const CEnvyURL* pParsedURL)
+    : m_oAvailable(pDownload->m_nSize)
+    , m_oPastFragments(pDownload->m_nSize)
 {
 	Construct( pDownload );
 
@@ -223,7 +223,10 @@ CDownloadSource::CDownloadSource(const CDownload* pDownload, LPCTSTR pszURL,
 
 	m_nRedirectionCount = nRedirectionCount;
 
-	ResolveURL();
+	if (pParsedURL)
+		ApplyResolvedURL(*pParsedURL);
+	else
+		ResolveURL();
 }
 
 void CDownloadSource::Construct(const CDownload* pDownload)
@@ -284,6 +287,12 @@ BOOL CDownloadSource::ResolveURL()
 		return FALSE;
 	}
 
+	ApplyResolvedURL(pURL);
+	return TRUE;
+}
+
+void CDownloadSource::ApplyResolvedURL(const CEnvyURL& pURL)
+{
 	m_bSHA1		|= static_cast< BOOL >( bool( pURL.m_oSHA1 ) );
 	m_bTiger	|= static_cast< BOOL >( bool( pURL.m_oTiger ) );
 	m_bED2K		|= static_cast< BOOL >( bool( pURL.m_oED2K ) );
@@ -320,8 +329,6 @@ BOOL CDownloadSource::ResolveURL()
 
 	m_sCountry		= theApp.GetCountryCode( m_pAddress );
 	m_sCountryName	= theApp.GetCountryName( m_pAddress );
-
-	return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////

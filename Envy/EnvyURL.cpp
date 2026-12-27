@@ -20,6 +20,7 @@
 #include "Settings.h"
 #include "Envy.h"
 #include "EnvyURL.h"
+#include "Ed2kSourceUrl.h"
 #include "Transfer.h"
 #include "QuerySearch.h"
 #include "Network.h"
@@ -507,17 +508,21 @@ BOOL CEnvyURL::ParseFTP(LPCTSTR pszURL, BOOL bResolve)
 
 BOOL CEnvyURL::ParseED2KFTP(LPCTSTR pszURL, BOOL bResolve)
 {
-	//if ( _tcsnicmp( pszURL, L"ed2kftp://", 10 ) != 0 ) return FALSE;
+	if (_tcsnicmp(pszURL, L"ed2kftp://", 10) != 0)
+		return FALSE;
 
 	Clear();
 
 	CString strURL = pszURL + 10;
-	BOOL bPush = FALSE;
 
-	int nSlash = strURL.Find( L'/' );
-	if ( nSlash < 7 ) return FALSE;
+	int nSlash = strURL.Find(L'/');
+	if (nSlash <= 0)
+		return FALSE;
 
-	m_sAddress	= strURL.Left( nSlash );
+	m_sAddress = strURL.Left(nSlash);
+	const int nAt = m_sAddress.Find(L'@');
+	if (nAt < 0 && nSlash < 7)
+		return FALSE;
 	strURL		= strURL.Mid( nSlash + 1 );
 
 	nSlash = strURL.Find( L'/' );
@@ -532,36 +537,41 @@ BOOL CEnvyURL::ParseED2KFTP(LPCTSTR pszURL, BOOL bResolve)
 	if ( _stscanf( strURL, L"%I64u", &nSize ) != 1 || ! nSize ) return FALSE;
 	m_nSize = nSize;
 
-	nSlash = m_sAddress.Find( L'@' );
-
-	if ( nSlash > 0 )
+	SOCKADDR_IN saHost = {};
+	const WORD nDefaultPort = protocolPorts[PROTOCOL_ED2K];
+	if (nAt >= 0)
 	{
-		strHash = m_sAddress.Left( nSlash );
-		m_sAddress = m_sAddress.Mid( nSlash + 1 );
-		if ( _stscanf( strHash, L"%lu", &m_pAddress.S_un.S_addr ) != 1 ) return FALSE;
-		bPush = TRUE;
-	}
+		const auto endpoint = Ed2kSourceUrl::ParsePushAuthority(
+		    std::wstring_view(m_sAddress.GetString(), m_sAddress.GetLength()), nDefaultPort);
+		if (!endpoint)
+			return FALSE;
 
-	SOCKADDR_IN saHost;
-	BOOL bResult = Network.Resolve( m_sAddress, protocolPorts[ PROTOCOL_ED2K ], &saHost, bResolve );
+		const CString host(endpoint->host.data(), static_cast<int>(endpoint->host.size()));
+		if (!Network.Resolve(host, endpoint->port, &saHost, bResolve))
+			return FALSE;
+		// During offline restore only a deferred name may have no resolved IPv4.
+		if (!saHost.sin_addr.s_addr &&
+		    (bResolve || endpoint->host.find_first_not_of(L"0123456789.") == std::wstring_view::npos))
+			return FALSE;
 
-	if ( bPush )
-	{
-		m_pServerAddress	= saHost.sin_addr;
-		m_nServerPort		= htons( saHost.sin_port );
-		m_nPort				= 0;
+		m_pAddress.s_addr = endpoint->clientId;
+		m_pServerAddress = saHost.sin_addr;
+		m_nServerPort = endpoint->port;
+		m_sAddress = m_sAddress.Mid(nAt + 1);
 	}
 	else
 	{
-		m_pAddress	= saHost.sin_addr;
-		m_nPort		= htons( saHost.sin_port );
+		if (!Network.Resolve(m_sAddress, nDefaultPort, &saHost, bResolve))
+			return FALSE;
+		m_pAddress = saHost.sin_addr;
+		m_nPort = ntohs(saHost.sin_port);
 	}
 
 	m_sURL		= pszURL;
 	m_nProtocol	= PROTOCOL_ED2K;
 	m_nAction	= uriDownload;
 
-	return bResult;
+	return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////
