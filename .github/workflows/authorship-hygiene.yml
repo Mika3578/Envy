@@ -11,6 +11,10 @@ name: Authorship hygiene
 # - Both jobs load the scanner from the base SHA. Only the base workflow
 #   controls the invocation independently of changes in the PR.
 # - Permissions stay read-only. No secrets beyond GITHUB_TOKEN are used.
+# - `edited` re-runs when the PR title or description changes, so cleaning a
+#   leaked session URL from the body re-triggers authorship-hygiene.
+# - Scanner stderr/annotations redact private URLs, session ids, emails, and
+#   home paths; do not echo raw matches into logs.
 # See: https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
 
 on:

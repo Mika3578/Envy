@@ -1,0 +1,1 @@
+**Authorship hygiene private-session FAIL** - CI fails on private AI session/project URLs, hidden HTML attribution comments, auto Requested-by thread lines, and local home paths in PR text; scanner logs redact matches.
