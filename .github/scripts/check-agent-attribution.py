@@ -72,7 +72,7 @@ PRIVATE_SESSION_TOKEN_RE = re.compile(
 )
 LOCAL_HOME_PATH_RE = re.compile(
     r"(?i)(?:^|[\s\"'`=(])(?:/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|"
-    r"[A-Z]:\\Users\\[A-Za-z0-9._-]+|~/(?:[A-Za-z0-9._-]+/)+)"
+    r"[A-Z]:\\Users\\[A-Za-z0-9._-]+)"
 )
 # Redact secrets/PII from CI annotations and stderr (never echo matches raw).
 REDACT_PATTERNS = (

@@ -631,6 +631,12 @@ Built from /Users/example/src/Envy
 EOF
 expect_fail "local home path in PR body" --pr-body "$TMP/pr-local-path.md"
 
+cat >"$TMP/pr-tilde-path-ok.md" <<'EOF'
+## Validation
+Install uses source ~/.nvm/nvm.sh from the environment bootstrap.
+EOF
+expect_pass "portable tilde path without a user home directory" --pr-body "$TMP/pr-tilde-path-ok.md"
+
 cat >"$TMP/pr-tool-mention-ok.md" <<'EOF'
 ## Summary
 Clarify Copilot review classification and Cursor Cloud Agent draft rules.
